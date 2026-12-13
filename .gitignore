@@ -60,3 +60,5 @@ bridge/*Draft*.txt
 /mcp/TflexAssistantGuide.exe
 
 /CAD-Packages/
+
+/pdm.config.json

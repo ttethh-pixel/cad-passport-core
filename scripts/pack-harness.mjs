@@ -32,6 +32,10 @@ if(process.argv[3]){
   for(const name of ['TflexAssistantBridge.dll','TflexAssistantBridge.tfa'])
     await copyFile(path.join(build,name),path.join(out,'native/selection/bin',name));
 }
+await copy('pdm.config.example.json');
+await walk('docs/pdm-assembly',rel=>rel.endsWith('.md'));
+await walk('mcp/pdm',rel=>rel.endsWith('.mjs'));
+await walk('mcp/assembly',rel=>rel.endsWith('.mjs')||rel.endsWith('/components.json'));
 await walk('mcp/vision',rel=>/\.(mjs|onnx|txt)$/.test(rel));
 for(const dep of ['onnxruntime-web','onnxruntime-common','@techstark/opencv-js']){
   const base='mcp/node_modules/'+dep;

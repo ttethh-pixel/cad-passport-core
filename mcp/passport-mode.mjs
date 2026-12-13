@@ -3,6 +3,7 @@ export function passportMode({passport_mode='auto',user_request=''}) {
   if(!['auto','fresh'].includes(passport_mode)||typeof user_request!=='string')throw Error('INVALID_PASSPORT_MODE');
   if(passport_mode==='fresh')return 'fresh';
   const text=user_request.toLowerCase().replaceAll('ё','е').replace(/\s+/gu,' ');
+  if(/(?:с нуля|только по (?:этому |исходному )?(?:pdf|пдф)|from scratch)/u.test(text))return 'fresh';
   if(/(?:без|не используй|не брать|не бери|игнорируй|отключи)\s+(?:(?:готов\p{L}*|стар\p{L}*|существующ\p{L}*|локальн\p{L}*)\s+)?(?:паспорт|библиотек|cad-packages|баз[уы])/u.test(text))return 'fresh';
   if(/\b(?:create|make|generate|prepare|rebuild|write)\b.{0,60}\bpassport\b|\bpassport\b.{0,40}\bfrom scratch\b/u.test(text))return 'fresh';
   const verb='(?:состав|постро|созда|создай|сдела|подготов|сформир|собер|собра|сгенер|разработ|оформ|заполн|подготавл|напиш|написа|разбер)\\p{L}*';

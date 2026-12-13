@@ -66,10 +66,11 @@ export function validatePackageSteps(plan){
   }
   return plan.steps;
 }
-export async function lookupPackage(sha,folder=root){
+export async function lookupPackage(sha,folder=root,source,{operationsOnly=false}={}){
   try{
-    const dir=await realpath(folder);
-    const index=JSON.parse(clean(await local(dir,'index.json',4*1024*1024)));
+    const dir=source?undefined:await realpath(folder);
+    const read=source?(file,max)=>source.read(file,max):(file,max)=>local(dir,file,max);
+    const index=JSON.parse(clean(await read('index.json',4*1024*1024)));
     if(!Array.isArray(index)||!/^[0-9a-f]{64}$/.test(sha))return {reason:'INVALID_INDEX_OR_HASH'};
     const hits=index.filter(row=>Object.values(row.source_sha256??{}).includes(sha));
     if(hits.length!==1)return {reason:hits.length?'AMBIGUOUS_PACKAGE':'NO_MATCH'};
@@ -78,11 +79,16 @@ export async function lookupPackage(sha,folder=root){
     const files=Object.entries(sheets);
     if(files.length>16)throw Error('PACKAGE_SHEETS');
     for(const [name,hash] of files){
-      if(!/^[\w.-]+\.(png|jpe?g)$/i.test(name)||digest(await local(dir,task+'/source/'+name,32*1024*1024))!==hash)
+      if(!/^[\w.-]+\.(png|jpe?g)$/i.test(name)||digest(await read(task+'/source/'+name,32*1024*1024))!==hash)
         return {reason:'PACKAGE_SHEET_CHANGED'};
     }
-    const passport=clean(await local(dir,task+'/passport.md',96000));
-    const notes=clean(await local(dir,task+'/construction-notes.md',96000));
+    let passport;
+    try{passport=clean(await read(task+'/passport.md',96000));}
+    catch(e){
+      if(['ENOENT','PDM_SOURCE_MISSING'].includes(e.code))return {reason:'PDM_SOURCE_MISSING',missing:'passport',task};
+      throw e;
+    }
+    const notes=clean(await read(task+'/construction-notes.md',96000));
     if(!passport||!notes)throw Error('PACKAGE_EMPTY');
     const meta=hits[0];
     if(status==='review_required')return {reason:'PACKAGE_REVIEW_REQUIRED',task,
@@ -90,18 +96,20 @@ export async function lookupPackage(sha,folder=root){
     if(meta.route==='step'&&status!=='step_verified'||status==='step_verified'&&meta.route!=='step')
       return {reason:'UNVERIFIED_PACKAGE'};
     if(meta.route==='step'){
+      if(operationsOnly)return {reason:'OPERATIONS_UNAVAILABLE',task,
+        data:{task,status,route:'step',step_count:0}};
       const filename=task+'/reference.step';
-      if(digest(await local(dir,filename,64*1024*1024))!==meta.step_sha256)return {reason:'PACKAGE_STEP_CHANGED'};
+      if(digest(await read(filename,64*1024*1024))!==meta.step_sha256)return {reason:'PACKAGE_STEP_CHANGED'};
       const m=meta.expected;
       if(!Array.isArray(m?.size_mm)||m.size_mm.length!==3||![...m.size_mm,m.volume_mm3].every(v=>Number.isFinite(v)&&v>0))
         return {reason:'INVALID_STEP_MEASUREMENT'};
       const data={task,status,sheets,passport,notes,route:'step',step_count:1,step_sha256:meta.step_sha256,expected:m};
-      return {data,steps:[],stepPath:path.join(dir,filename),package_id:digest(JSON.stringify([sha,data]))};
+      return {data,steps:[],stepPath:source?await source.stepPath(filename):path.join(dir,filename),package_id:digest(JSON.stringify([sha,data]))};
     }
     let steps,plan_file,converted_axis=false;
     for(const file of ['workflow-candidate.json','codemode/source.cs','experimental-codemode/source.cs']){
       let raw;
-      try{raw=await local(dir,task+'/'+file);}catch(e){if(e.code==='ENOENT')continue;throw e;}
+      try{raw=await read(task+'/'+file);}catch(e){if(e.code==='ENOENT')continue;throw e;}
       const plan=JSON.parse(clean(raw));
       steps=validatePackageSteps(plan);
       converted_axis=plan.steps.some(t=>t.id==='revolve_profile');
@@ -110,6 +118,7 @@ export async function lookupPackage(sha,folder=root){
     }
     if(!steps)return {reason:'PACKAGE_PLAN_MISSING'};
     const data={task,status,sheets,passport,notes,route:'operations',plan_file,converted_axis,step_count:steps.length};
+    if(meta.expected&&status==='native_verified')data.expected=meta.expected;
     return {data,steps,package_id:digest(JSON.stringify([sha,data,steps]))};
   }catch(e){
     return {reason:e.code==='ENOENT'?'PACKAGE_NOT_AVAILABLE':'PACKAGE_INVALID',detail:e.code??String(e.message).slice(0,180)};

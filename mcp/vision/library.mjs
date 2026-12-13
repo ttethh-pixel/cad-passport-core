@@ -53,8 +53,9 @@ function refs(rows){
   }
   return list;
 }
-async function selected(dir,item,method,details){
-  const pkg=await lookupPackage(item.source,dir);
+async function selected(dir,item,method,details,options){
+  const pkg=await lookupPackage(item.source,dir,undefined,options);
+  if(pkg.missing==='passport'||pkg.reason==='PACKAGE_PLAN_MISSING')return pkg;
   if(!pkg.data||pkg.data.task!==item.task)return {reason:'PACKAGE_CHANGED'};
   return {...pkg,match:{method,task:item.task,file:item.file,sha256:item.hash,...details},reference:item};
 }
@@ -67,8 +68,8 @@ export async function verifySelection(store,r,ref,folder=root){
   if(pkg.data?.task!==ref.task)throw Error('PACKAGE_CHANGED');
   return pkg;
 }
-export async function findPackage(store,r,data,folder=root){
-  const direct=await lookupPackage(r.source.sha256,folder);
+export async function findPackage(store,r,data,folder=root,options){
+  const direct=await lookupPackage(r.source.sha256,folder,undefined,options);
   if(direct.data)return {...direct,match:{method:'sha256',task:direct.data.task}};
   if(direct.reason!=='NO_MATCH')return direct;
   try{
@@ -84,7 +85,7 @@ export async function findPackage(store,r,data,folder=root){
         if(bytes&&(!ref.pdfHash||ref.pdfHash===r.pdf.sha256)&&sha(bytes)===r.pdf.sha256)exact.push({...ref,hash:r.pdf.sha256});
       }
       if(exact.length>1)return {reason:'AMBIGUOUS_PACKAGE'};
-      if(exact.length===1)return selected(dir,exact[0],'pdf_sha256');
+      if(exact.length===1)return selected(dir,exact[0],'pdf_sha256',undefined,options);
     }
     const input=await decode(inputBytes,false);
     if(Math.min(input.width,input.height)<560)return {reason:'LOW_RESOLUTION'};
@@ -121,6 +122,6 @@ export async function findPackage(store,r,data,folder=root){
     if(new Set(matches.map(x=>x.ref.task)).size!==1||scores.length>6&&scores[6].score>.95)
       return {reason:'AMBIGUOUS_PACKAGE'};
     const {ref,fit,diff}=matches[0];
-    return selected(dir,ref,'visual',{alignment:diff,score:+fit.score.toFixed(4)});
+    return selected(dir,ref,'visual',{alignment:diff,score:+fit.score.toFixed(4)},options);
   }catch{return {reason:'VISUAL_INDEX_UNAVAILABLE'};}
 }

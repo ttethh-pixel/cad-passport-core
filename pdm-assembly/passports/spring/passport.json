@@ -1,0 +1,174 @@
+{
+  "task": 124,
+  "task_namespace": "A01/D124",
+  "lib": "PDM",
+  "source": "00.00.05 Пружина",
+  "step": "Архив/Ручной пресс/Модели/00.00.05 Пружина.step",
+  "meta": {
+    "part_id": "00.00.05",
+    "part_name": "Пружина",
+    "assembly": "Ручной пресс",
+    "case_id": "A01",
+    "bom_id": "D124",
+    "quantity": 1,
+    "revision": null,
+    "material": null,
+    "tolerances": null
+  },
+  "status": "review_required",
+  "mode": "assisted",
+  "sources": {
+    "grb": {
+      "path": "Проекты/НПК-1/Ручной пресс/Модели/00.00.05 Пружина.grb",
+      "sha256": "87de34c8b8f9c1887fdbe8699ea1c7f3d438dff7b69a41f25dcf370d476680b0"
+    },
+    "step": {
+      "path": "Архив/Ручной пресс/Модели/00.00.05 Пружина.step",
+      "sha256": "94bac99d6519ed54726ed21ffdd8c5eebd3470173f2fe3e59ed354e0908dfa7c"
+    },
+    "png": {
+      "path": "Проекты/НПК-1/Ручной пресс/Чертежи/00.00.05 Пружина.png",
+      "sha256": "c2fe62f7af6211c168045dc36dd5bad8656190cdcf37dfc5dcf58f092e5c6f9c"
+    },
+    "pdf": {
+      "path": "Архив/Ручной пресс/Чертежи/00.00.05 Пружина.pdf",
+      "sha256": "38c807e4068ba415b7d569a2d13ea366b9f4b87275bc212e58cca83556133731"
+    }
+  },
+  "geometry": {
+    "solids": 1,
+    "valid": true,
+    "bounds": [
+      162.8996578,
+      -18.0627656,
+      155.7808927,
+      199.0999991,
+      19.1808214,
+      246.0000001
+    ],
+    "size_mm": [
+      36.2003413,
+      37.243587,
+      90.2191074
+    ],
+    "volume_mm3": 21654.5846282,
+    "center_mm": [
+      180.9346005,
+      0.6175838,
+      201.7226287
+    ],
+    "surfaces": {
+      "Plane": 4,
+      "BSplineSurface": 1
+    },
+    "cylinders": [],
+    "cones": [],
+    "step_sha256": "94bac99d6519ed54726ed21ffdd8c5eebd3470173f2fe3e59ed354e0908dfa7c"
+  },
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "occurrence": "D124-1",
+  "checks": {
+    "native_run": false,
+    "independent_replay": {
+      "valid": true,
+      "solids": 1,
+      "volume_mm3": 21663.935125166925,
+      "volume_delta_mm3": 9.35049697,
+      "engine": "OpenCascade"
+    }
+  },
+  "centerline": {
+    "file": "centerline.csv",
+    "sha256": "43bec05fbab7cfb8604435378a3e3ff8d11f570137d7247961e4b383be92aa24",
+    "samples": 1601,
+    "start_mm": [
+      165.90000000000003,
+      1.1,
+      246.0
+    ],
+    "end_mm": [
+      178.92502046249996,
+      14.955635972249999,
+      155.81720889374998
+    ],
+    "turns_estimate": 8.228059602528898,
+    "mean_coil_diameter_mm": 30.2,
+    "wire_diameter_mm": 6,
+    "main_pitch_estimate_mm": 12,
+    "datum_mm": [
+      181,
+      1.1,
+      246
+    ],
+    "direction": [
+      0,
+      -0.012217000835247169,
+      -0.999925369660452
+    ],
+    "trim_planes": [
+      {
+        "face": 4,
+        "point_mm": [
+          181.0,
+          1.1,
+          246.0
+        ],
+        "normal": [
+          -0.0,
+          -0.012221309000175842,
+          -0.999925317014387
+        ],
+        "keep_point_mm": [
+          181,
+          0.55,
+          201
+        ]
+      },
+      {
+        "face": 5,
+        "point_mm": [
+          181.0,
+          0.0,
+          156.0
+        ],
+        "normal": [
+          0.0,
+          0.012221309000175842,
+          0.999925317014387
+        ],
+        "keep_point_mm": [
+          181,
+          0.55,
+          201
+        ]
+      }
+    ]
+  },
+  "interfaces": [
+    {
+      "mates": [
+        "D104",
+        "S100",
+        "D118"
+      ],
+      "state": "installed",
+      "check": "clearance_and_seats"
+    }
+  ],
+  "recipe": {
+    "route": "variable_pitch_sweep",
+    "supported_by_package": false,
+    "steps": [
+      "interpolate_centerline",
+      "normal_circle_d6",
+      "sweep",
+      "trim_face_4",
+      "trim_face_5",
+      "measure"
+    ],
+    "fallback": "verified_source_step"
+  }
+}
