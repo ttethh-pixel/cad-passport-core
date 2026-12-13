@@ -13,6 +13,14 @@ def make(steps,noops=None):
   elif name=='create_cylinder':
    h=length(a['height_mm']);v=cq.Vector(*dict(X=(1,0,0),Y=(0,1,0),Z=(0,0,1))[a['axis']])
    r=cq.Solid.makeCylinder(length(a['diameter_mm'])/2,h,cq.Vector(*a['center_mm'])-v.multiply(h/2),v)
+  elif name=='create_cone':
+   # T-FLEX puts the larger diameter at base_mm.
+   small=a['diameter1_mm'];large=length(a['diameter2_mm'])
+   assert 0<=small<large
+   r=cq.Solid.makeCone(large/2,small/2,length(a['height_mm']),cq.Vector(*a['base_mm']))
+  elif name=='transform_operation':
+   if a['rotation_deg']!=[180,0,0]:raise ValueError('unsupported rotation')
+   r=ref('target').rotate((0,0,0),(1,0,0),180).translate(tuple(a['translation_mm']))
   elif name=='boolean':
    x,y=ref('target'),ref('tool')
    if a['type']=='Subtract':r=x.cut(y)
