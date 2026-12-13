@@ -29,6 +29,10 @@ export async function manual126(client,ref,caption_answers,tasks){
  const check=async local_answers=>{
    const res=await client.tool('tflex_interpret_sheet',{...ref,caption_answers,local_answers});
    assert(!res.ready_for_construction&&res.local_review126.review_only);
+   if(['local','combined'].includes(process.env.TFLEX_STUDY_128)){
+     assert(res.local_review128?.review_only);
+     return {...res.local_review126,geometry128:res.local_review128};
+   }
    return res.local_review126;
  };
  const good=await check(answers);
@@ -39,5 +43,16 @@ export async function manual126(client,ref,caption_answers,tasks){
  assert(trial.chains.some(c=>c.total_id==='L94'&&c.conflict));
  assert(trial.rows.find(a=>a.label_id==='L9').codes.includes('VERIFY_SYMBOL'));
  assert(trial.rows.find(a=>a.label_id==='L28').codes.includes('VERIFY_DIRECTION'));
- return {review:good,negative:trial.rows.filter(r=>r.codes.length).map(r=>[r.label_id,r.codes])};
+ const checks128=[];
+ if(good.geometry128){
+   const path=r=>r.geometry128.chains.find(c=>c.total_id==='L94');
+   assert(path(good).consistent&&!path(trial).consistent);
+   for(const [patch,code] of [[{unit:'cm'},'VERIFY_UNITS'],[{axis:'Z'},'VERIFY_DIRECTION'],
+     [{text:'Ø45',kind:'diameter'},'NON_LINEAR'],[{from:'other'},'VERIFY_JOINTS']]){
+     const bad=await check(answers.map(a=>a.label_id==='L92'?{...a,...patch}:a));
+     assert(!path(bad).consistent&&path(bad).codes.includes(code));
+     checks128.push({patch,result:path(bad)});
+   }
+ }
+ return {review:good,...(checks128.length&&{checks128}),negative:trial.rows.filter(r=>r.codes.length).map(r=>[r.label_id,r.codes])};
 }

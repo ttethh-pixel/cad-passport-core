@@ -1,3 +1,8 @@
+import {joint128} from './joint128.mjs';
+import {reconcile128} from './local128.mjs';
+import {detail128} from './detail128.mjs';
+import {overall128} from './overall128.mjs';
+import {opposing128} from './opposing128.mjs';
 import {checkLocal126} from './local126.mjs';
 import {addRows126} from './chain126.mjs';
 import {tips126} from './tips126.mjs';
@@ -272,6 +277,10 @@ export async function runVision(store,name,a,preview){
       value.dimensions.links.push(...tips126(c.src,await labels(c),value,process.env.TFLEX_STUDY_126!=='tips',['refine','combined'].includes(process.env.TFLEX_STUDY_126)));
     if(['rows','combined'].includes(process.env.TFLEX_STUDY_126))
       addRows126(c.src,await labels(c),value,c.layers);
+    const mode128=process.env.TFLEX_STUDY_127==='combined'&&process.env.TFLEX_STUDY_128;
+    if(['detect','assign','combined'].includes(mode128))opposing128(c.src,await labels(c),value,mode128);
+    if(['late','fine','combined'].includes(mode128))overall128(c.src,await labels(c),value,mode128);
+    if(['joint','detail','combined'].includes(mode128))detail128(c.src,await labels(c),value);
     let crops124;
     if(process.env.TFLEX_STUDY_123==='combined'){
       if(['chain','combined','guarded'].includes(process.env.TFLEX_STUDY_124))chain124(value.dimensions);
@@ -297,6 +306,7 @@ export async function runVision(store,name,a,preview){
       if(['local','combined'].includes(process.env.TFLEX_STUDY_127)){
         const groups=local127(value.dimensions);
         if(groups)value.dimensions.local127=groups;
+        if(mode128==='joint')joint128(value.dimensions);
       }
       if(process.env.TFLEX_STUDY_126==='combined')recover127(c.src,value,process.env.TFLEX_STUDY_127);
       if(['tight','refine','combined'].includes(process.env.TFLEX_STUDY_126)){
@@ -382,6 +392,8 @@ export async function runVision(store,name,a,preview){
       extra.local_tasks125=localTasks125(result,extra.caption_evidence124);
     if(a.local_answers!==undefined)
       extra.local_review126=checkLocal126(extra.local_tasks125,a.local_answers);
+    if(extra.local_review126&&result.dimensions.local127&&['local','combined'].includes(process.env.TFLEX_STUDY_128))
+      extra.local_review128=reconcile128(result.dimensions.local127,extra.local_review126);
     return {...base,...result,...extra};
   }
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){
