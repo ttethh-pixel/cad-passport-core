@@ -155,7 +155,7 @@ async function labels(c){
 }
 async function drawing(c){
   const found=await labels(c);
-  if(enabled117('color'))c.chroma??=chroma117(c.src,found);
+  if(enabled117('color')||['layout','combined'].includes(process.env.TFLEX_STUDY_118))c.chroma??=chroma117(c.src,found);
   c.drawing??=graphics(c.chroma?.src??c.src,null,found);
   return c.drawing;
 }
@@ -211,7 +211,9 @@ export async function runVision(store,name,a,preview){
   async function projections(){
     const g=await drawing(c);
     const l=c.layers??=layers(c.chroma?.src??c.src,g,await labels(c));
-    return c.projectionReport??=viewReport(l,c.chroma?.src??c.src);
+    const boxes=['layout','combined'].includes(process.env.TFLEX_STUDY_118)&&c.chroma?.regions;
+    const trim118=['trim','combined'].includes(process.env.TFLEX_STUDY_118);
+    return c.projectionReport??=viewReport(boxes||trim118?{...l,component_boxes:boxes,trim118}:l,c.chroma?.src??c.src);
   }
   async function sheet(){
     if(c.interpretation?.revision===r.revision)return c.interpretation.value;
@@ -243,7 +245,10 @@ export async function runVision(store,name,a,preview){
     const data={roles,material,dimensions,hypotheses,families:reading.families,
       brief,anchors,axial,
       warnings:reading.warnings,timings_ms,units:'source_px',next:'tflex_assess_shape'};
-    if(enabled117('budget'))data.budget117=(await drawing(c)).budget117;
+    if(enabled117('budget')||['budget','combined'].includes(process.env.TFLEX_STUDY_118))data.budget117=(await drawing(c)).budget117;
+    if(value.report.parallel118)data.parallel118=value.report.parallel118;
+    if(value.report.views.some(v=>v.trim118))data.trim118=true;
+    if(value.report.views.some(v=>v.registration118))data.registration118={review_only:true,source:'colour_components'};
     if(c.chroma)data.chroma117=c.chroma.evidence;
     if(enabled117('nominals'))data.nominal_prompt117=nominalPrompt117(data,c.src);
     if(enabled117('pad'))data.pad_brief117='После единственной заготовки допускается цилиндрическая бобышка ["pad",D,x,y,высота,"max"] от верхней плоскости основания либо "min" от нижней. Высота без толщины основания. Не применяй turn как вторую заготовку. Для отверстий по углам прямоугольника запиши отдельные hole, pattern только по окружности. Неподдерживаемые рёбра оставь в unresolved.';

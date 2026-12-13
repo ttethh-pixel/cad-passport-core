@@ -1,14 +1,15 @@
 // The public detector verifies at most 120 candidate centres. Avoid paying
 // for thousands of radius searches on a dense sheet. The threshold remains
 // unchanged on small windows and on sheets with sparse linework.
-export function circleBudget117(count,area,oldVotes,edgeMask){
+export function circleBudget117(count,area,oldVotes,edgeMask,smallPass){
  if(oldVotes!==35||!Number.isSafeInteger(count)||!Number.isSafeInteger(area)||
    area<640000||area>1210000||count<42000||count<area*.055||count>area*.09)return oldVotes;
  const {cols:w,rows:h,data}=edgeMask??{};
  if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1||w*h!==area||data?.length!==area)return oldVotes;
  // A regular pattern of small holes can disappear at high vote thresholds.
  // Even one isolated, approximately circular Canny boundary vetoes this path.
- const visited=new Uint8Array(area),queue=new Int32Array(count);
+ const visited=new Uint8Array(area),queue=new Int32Array(count),repeated=smallPass&&new Map();
+ let preserve=false;
  for(let j=0;j<area;j++){
   if(!data[j]||visited[j])continue;
   let l=w,r=0,t=h,b=0,end=1;
@@ -24,6 +25,20 @@ export function circleBudget117(count,area,oldVotes,edgeMask){
    }
   }
   const dx=r-l,dy=b-t;
+  // Centre lines split small rims into arcs or connect them to crosses.
+  // Repeated compact components are a reason to try smaller radii separately,
+  // not a count of drillings. Compare inclusive bounds and ink mass to
+  // tolerate rasterisation differences. Never add circles from these votes.
+  const width=dx+1,height=dy+1;
+  if(repeated&&end>=24&&Math.min(width,height)>=8&&Math.max(width,height)<=120){
+   const key=[Math.round(width/3),Math.round(height/3),Math.round(end/16)].join(',');
+   const frequency=(repeated.get(key)??0)+1;
+   if(frequency>=8){
+    smallPass.maxRadius=Math.max(smallPass.maxRadius??0,Math.min(48,Math.max(12,Math.min(width,height)+3)));
+    smallPass.repetitions=Math.max(smallPass.repetitions??0,frequency);
+   }
+   repeated.set(key,frequency);
+  }
   if(dx<9||Math.abs(dx-dy)>2||end<2.5*dx||end>4.5*dx)continue;
   const radius=(dx+dy)/4;
   let support=0;
@@ -31,9 +46,12 @@ export function circleBudget117(count,area,oldVotes,edgeMask){
    const k=queue[i],x=k%w,y=(k-x)/w;
    if(Math.abs(Math.hypot(x-(l+r)/2,y-(t+b)/2)-radius)<=1.5)support++;
   }
-  if(support>.87*end)return oldVotes;
+  if(support>.87*end){
+   if(!repeated)return oldVotes;
+   preserve=true;
+  }
  }
- return 75;
+ return preserve?oldVotes:75;
 }
 
 // Analysis copy only. Never change the source, its coordinate system or
@@ -96,6 +114,7 @@ export function chroma117(src,labels=[]){
  // Opposite sides of a box or isolated labels must not establish an
  // entire geometry layer. Require multiple drawing-sized components.
  const q=new Int32Array(count);
+ const regions=[];
  let bodies=0,frames=0,points=0,end=0;
  function visit(j){if(layer[j]===1){layer[j]=2;q[end++]=j;}}
  for(let seed=0;seed<n;seed++){
@@ -124,6 +143,7 @@ export function chroma117(src,labels=[]){
    for(let k=0;k<end;k++)layer[q[k]]=3;
   }else if(dx*dy>=.003*n&&dx>=.045*w&&dy>=.04*h&&end>=dx+dy&&end<.28*dx*dy){
    bodies++;points+=end;
+   if(regions.length<32)regions.push([left,top,dx,dy]);
   }
  }
  if(bodies<2||points<count*.12)return skip;
@@ -146,6 +166,6 @@ export function chroma117(src,labels=[]){
   }
  }
  if(boosted<points*.08)return skip;
- return {src:{...src,data},evidence:{code:'CHROMA_MASK',review_only:true,
+ return {src:{...src,data},regions:faded?[]:regions,evidence:{code:'CHROMA_MASK',review_only:true,
   palette:faded?'faded':peak,bodies,frames,boosted,removed}};
 }

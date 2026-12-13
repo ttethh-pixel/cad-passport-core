@@ -1,0 +1,43 @@
+// Use a clean process for each variant. Input is images only, no model endpoint or reference geometry.
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {McpClient} from '../tests/mcp-client.mjs';
+const [kit,out,...images]=process.argv.slice(2);
+if(!kit||!out||!images.length)throw Error('node scripts/mcp-only.mjs <kit> <new-output> <input.png|input.jpg> ...');
+fs.mkdirSync(out);
+const client=new McpClient(path.resolve(kit,'mcp/engineer-server.mjs'),{args:['--dsh-vision'],
+ env:{TFLEX_ASSISTANT_DATA:path.resolve(out,'data')},timeout:120000});
+const jobs=new Set();
+try{
+ const version=(await client.initialize()).serverInfo.version;
+ for(const [i,input] of images.entries()){
+  const dir=path.resolve(out,String(i+1));
+  fs.mkdirSync(dir);
+  const bytes=fs.readFileSync(input);
+  const sha=createHash('sha256').update(bytes).digest('hex');
+  const file=path.join(dir,bytes[0]===255?'source.jpg':'source.png');
+  fs.writeFileSync(file,bytes);
+  const ref={},timer={};
+  async function call(key,args={}){
+   const t=performance.now();
+   const res=await client.request('tools/call',{name:'tflex_'+key,arguments:{...ref,...args}});
+   timer[key]=+(0.001*(performance.now()-t)).toFixed(4);
+   const data=res.structuredContent;
+   if(res.isError||!data||data.ready_for_construction)throw Error(key+': '+res.content[0]?.text?.slice(0,200));
+   fs.writeFileSync(path.join(dir,key+'.json'),JSON.stringify(data,null,1));
+   return data;
+  }
+  const p=await call('prepare_drawing_passport',{image_path:file,passport_mode:'fresh',user_request:'Составь паспорт с нуля',include_fragments:true});
+  if(p.package_lookup!=='SKIPPED_BY_REQUEST'||p.cad_package||p.source.sha256!==sha||!p.drawing_id||jobs.has(p.drawing_id))throw Error('Isolation');
+  jobs.add(p.drawing_id);Object.assign(ref,{drawing_id:p.drawing_id,revision:p.revision});
+  await call('detect_labels');
+  const raw=await call('start_analysis'),s=await call('interpret_sheet');
+  const row={index:i+1,sha,version,study:process.env.TFLEX_STUDY_117??'',views:s.material.views.map(v=>v.box),
+    roles:s.roles.views.map(v=>v.role),registration:!!s.registration118,study118:process.env.TFLEX_STUDY_118??'',regions:s.roles.views.length,layout:s.roles.layout?.status??null,links:s.dimensions.links.length,
+    tasks:s.reading_tasks.length,detected:raw.detected,chroma:!!s.chroma117,budget:s.budget117?.votes??null,
+    seconds:timer,total_s:+Object.values(timer).reduce((a,b)=>a+b,0).toFixed(4)};
+  fs.appendFileSync(path.join(out,'jobs.jsonl'),JSON.stringify(row)+'\n');
+  console.log(row.index,row.regions,row.layout,row.links,row.tasks,row.total_s);
+ }
+}finally{client.close()}
