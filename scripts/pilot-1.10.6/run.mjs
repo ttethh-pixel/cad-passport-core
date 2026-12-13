@@ -6,9 +6,11 @@ const api=process.env.STRATA_API??'http://127.0.0.1:8080/v1/'
 const packages=process.env.CAD_PACKAGES??'CAD-Packages'
 const model=(await(await fetch(api+'models')).json()).data[0].id
 const independent=process.env.PILOT_INDEPENDENT==='1'
-const root=independent?'independent/':''
+const specimen=process.env.PILOT_SPECIMEN
+if(specimen&&independent)throw Error('Choose only one panel')
+const root=specimen?'specimen/':independent?'independent/':''
 const panel=independent?JSON.parse(fs.readFileSync(new URL('./independent-panel.json',import.meta.url))).samples:[]
-const ids=independent?panel.map(x=>x.id):[1003,1022,1038,1007,1029,1055,2004,2011,1053,2006]
+const ids=specimen?[3001]:independent?panel.map(x=>x.id):[1003,1022,1038,1007,1029,1055,2004,2011,1053,2006]
 const now=()=>performance.now()/1000,sha=b=>crypto.createHash('sha256').update(b).digest('hex')
 const scenarios=independent?['combined','combined2']:['control','grid','local','contour','coverage','patch','combined','control2','combined2']
 for(const tag of (process.argv.length>2?process.argv.slice(2):scenarios)){
@@ -24,9 +26,11 @@ for(const id of ids){
  if(fs.existsSync(dir))throw Error('Use an empty run directory')
  fs.mkdirSync(dir,{recursive:true})
  const save=(k,o)=>fs.writeFileSync(dir+k+'.json',JSON.stringify(o,null,1))
- const src=fs.readFileSync(path.join(packages,String(id),'source/input.png'))
+ const file=specimen?'source.jpg':'source.png'
+ const src=fs.readFileSync(specimen||path.join(packages,String(id),'source/input.png'))
+ if(specimen&&sha(src)!=='b9c7d885ea709b26ec53b1c468b922029a2067a667cb1a883d8fd2ba1c125e2f')throw Error('Unexpected drawing')
  if(independent&&sha(src)!==panel.find(x=>x.id===id).sha256)throw Error('independent image changed')
- fs.writeFileSync(dir+'source.png',src)
+ fs.writeFileSync(dir+file,src)
  const start=now(),ref={},time={},r={id,tag,version,model,sha256:sha(src),time,stage:'initial'}
  async function call(k,name,args={}){
  const t=now(),res=await client.request('tools/call',{name:'tflex_'+name,arguments:{...ref,...args}})
@@ -60,7 +64,7 @@ for(const id of ids){
  return answer}
  return {error:'JSON'}
  }
- const {o:p}=await call('prepare','prepare_drawing_passport',{image_path:path.resolve(dir+'source.png'),passport_mode:'fresh',user_request:'Составь паспорт с нуля',include_fragments:true})
+ const {o:p}=await call('prepare','prepare_drawing_passport',{image_path:path.resolve(dir+file),passport_mode:'fresh',user_request:'Составь паспорт с нуля',include_fragments:true})
  if(p.package_lookup!=='SKIPPED_BY_REQUEST'||p.cad_package||p.source.sha256!==r.sha256)throw Error('source')
  Object.assign(ref,{drawing_id:p.drawing_id,revision:p.revision})
  await call('labels','detect_labels')
