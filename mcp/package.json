@@ -1,6 +1,6 @@
 {
   "name": "tflex-mcp-harness",
-  "version": "1.10.8",
+  "version": "1.10.9",
   "description": "MCP для DeepSeek Harness и T-FLEX CAD 17",
   "license": "MIT",
   "type": "module",

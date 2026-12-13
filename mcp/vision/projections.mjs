@@ -1,3 +1,5 @@
+import {sparse119} from './sparse119.mjs';
+import {oblique119} from './oblique119.mjs';
 import {register118,parallelPair118,trim118} from './registration118.mjs';
 // Only compare coordinates on the same source sheet. A consistent layout
 // is a hypothesis, not a choice of projection convention or proof of a bore.
@@ -179,6 +181,31 @@ export function projectionHypotheses(g={}){
    }
   }
  }
+ let recovery119;
+ const mode=process.env.TFLEX_STUDY_119;
+ if(g.source119&&mode){
+  const original=views.map(v=>v.box);
+  const sparse=views.length<4&&!layout_candidates.length&&['sparse','combined'].includes(mode);
+  const oblique=views.length===5&&layout_candidates.filter(l=>l.status==='candidate').length===1&&['oblique','combined'].includes(mode);
+  const boxes=sparse?sparse119(g.source119,original):oblique?oblique119(g.source119,original):null;
+  if(boxes?.length===4){
+   const rebuilt=boxes.map((box,i)=>{
+    const old=views.find(v=>v.box===box);
+    if(old)return old;
+    const iso=oblique||i===3;
+    const strokes=segments.filter(s=>inside(s.a,box)&&inside(s.b,box));
+    const rings=circles.filter(c=>inside(c.center,box)&&c.radius<=Math.min(...box.slice(2))*.52);
+    return {box,span_px:box.slice(2),id:oblique?'P_iso':'P'+(i+1),axes:null,strokes,rings,
+     kind_hint:iso?'possible_axonometric':'unassigned',iso119:iso};
+   });
+   const pairs=relate(rebuilt),layouts119=layouts(rebuilt,pairs);
+   const valid=layouts119.filter(l=>l.status==='candidate');
+   if(valid.length===1&&(!oblique||['front','side','plan'].every(k=>valid[0][k]===layout_candidates.find(l=>l.status==='candidate')[k]))){
+    views=rebuilt;links=pairs;layout_candidates=layouts119;
+    recovery119={method:sparse?'sparse':'oblique',review_only:true};
+   }
+  }
+ }
  const features=[],warnings=[];
  for(const v of views)for(const c of v.rings){
   const evidence=[];
@@ -198,6 +225,6 @@ export function projectionHypotheses(g={}){
  if(links.some(l=>l.status==='check_scale_or_span'))warnings.push('CHECK_VIEW_SCALE_OR_SPAN');
  if(layout_candidates.some(l=>l.status==='check_depth'))warnings.push('CHECK_DEPTH');
  if(features.length)warnings.push('VERIFY_MATERIAL_AND_DEPTH_IN_SECTION');
- return {...(parallel&&{parallel118:parallel}),status:links.some(l=>l.status==='candidate')?'review':'insufficient',units:'source_px',
+ return {...(recovery119&&{recovery119}),...(parallel&&{parallel118:parallel}),status:links.some(l=>l.status==='candidate')?'review':'insufficient',units:'source_px',
   views:views.map(({strokes,rings,...item})=>item),links,layout_candidates,features,warnings};
 }
