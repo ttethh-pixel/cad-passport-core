@@ -1,4 +1,5 @@
 import cv from '@techstark/opencv-js';
+import {ringCandidates} from './radial.mjs';
 import {clip,valid,center,contains} from './regions.mjs';
 export const ready=new Promise(resolve=>{if(cv.Mat)resolve();else cv.onRuntimeInitialized=()=>resolve();});
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -106,6 +107,7 @@ export async function graphics(src,region,labels=[]){
         }else if(n<56&&best>=24&&Math.abs(R/(s*q)-r)<.6)arcs.push({center:[cx,cy],radius:r,support:n/72});
       }
     }
+    circles.push(...ringCandidates(cv,mask,src,ink,[x,y,w,h],s,circles));
     // Peak radial ink support refines the first tolerance-band hit.
     for(const circle of circles){
       const [cx,cy]=circle.center,r=circle.radius;

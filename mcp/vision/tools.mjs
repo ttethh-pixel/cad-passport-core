@@ -1,4 +1,5 @@
 import {shapeDraft,catalogue} from './shape.mjs';
+import {reviewEvidence} from './crosscheck.mjs';
 import {stage} from './stage.mjs';
 import {draftBindings,checkRules,examine} from './repair.mjs';
 import {compareNative} from './compare.mjs';
@@ -38,6 +39,9 @@ const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'inte
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
   tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли.',{}],
+  tflex_shape_evidence:['Для черновика покажи возможные опоры, ссылки и противоречия с независимым чтением листа. Только проверка без записи.',
+    {draft:{type:'object'},offset:page.offset,limit:{type:'integer',minimum:1,maximum:16},
+     reading:obj({size_mm:list(num,3,3),through_bore:{type:'boolean'},stepped:{type:'boolean'},nonrectangular_outline:{type:'boolean'}},[])},['draft']],
   tflex_assess_shape:['Проверь форму без записи. draft содержит datum, description, size_mm, ops, views, evidence и unresolved. Пример синтаксиса в skill.',{draft:{type:'object'}},['draft']],
   tflex_commit_shape:['Записать новый компактный паспорт с привязками и проверками. При недоказанных значениях допуск блокируется.',{draft:{type:'object'}},['draft']],
   tflex_stage_passport:['Запиши промежуточный паспорт до компиляции. draft содержит description, datum, size_mm, views, rows, operations, gaps, rules. Ошибки строк сохраняются, допуск не выдаётся.',{draft:{type:'object'}},['draft']],
@@ -148,6 +152,10 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
   if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),views:(await drawing(c)).views};
+  if(name==='tflex_shape_evidence'){
+    const g=await drawing(c);
+    return {...base,...reviewEvidence(r,c.src,g,a.draft,shapeDraft(r,g,a.draft),a.reading,a.offset,a.limit)};
+  }
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
     const draft=shapeDraft(r,await drawing(c),a.draft);
     if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems};
@@ -163,8 +171,11 @@ export async function runVision(store,name,a,preview){
       record={drawing_id:r.drawing_id,revision:saved.revision};
     }
     const next=await runVision(store,'tflex_next_analysis_step',{drawing_id:r.drawing_id,revision:record.revision});
-    if(next.batch_id)return {...next,next:'tflex_read_and_continue',instruction:'Повтори tflex_read_and_continue, передай revision, tile, limit, offset, batch_id, observation и rows по порядку вырезок.'};
-    if(next.next==='tflex_prepare_parameters')return {...base,revision:record.revision,fragments:[],next:'tflex_shape_catalogue',pending:next.pending,questions:next.questions,issues:next.issues};
+    if(next.batch_id)return {...next,next:'tflex_read_and_continue',instruction:'Повтори tflex_read_and_continue. Скопируй drawing_id, revision, tile, limit, offset и batch_id из этого ответа. Добавь observation и rows по порядку вырезок, для пустой пачки rows=[].'};
+    if(next.next==='tflex_prepare_parameters')return {...base,revision:record.revision,fragments:[],next:'tflex_shape_catalogue',
+      pending:next.pending,questions:next.questions,issues:next.issues,provisional_views:next.provisional_views,
+      anchors:next.anchors,scales:next.scales,supports:next.supports,
+      instruction:'Вызови tflex_shape_catalogue с drawing_id и revision из этого ответа. Проверь предполагаемые опоры, масштаб и связи по видам чертежа.'};
     return next;
   }
   if(name==='tflex_stage_passport'){

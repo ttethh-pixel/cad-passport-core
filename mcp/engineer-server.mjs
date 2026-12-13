@@ -2521,7 +2521,7 @@ async function message(m){
   if(!('id'in m))return;
   const reply={jsonrpc:'2.0',id:m.id};
   try{
-    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:dsh?'1.8.0':'0.2.0'},instructions};
+    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:dsh?'1.9.0-rc.1':'0.2.0'},instructions};
     else if(m.method==='ping')reply.result={};
     else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)):tools};
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};

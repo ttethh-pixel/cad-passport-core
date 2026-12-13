@@ -157,3 +157,16 @@ test('retain numeric leaders with trailing text and keep pattern quantities sepa
  assert.equal(parseMark('12хØ8 PCD 136').pitch_diameter_mm,136);
  assert.equal(parseMark('9×Ø3 по Ø42 БЦД').quantity,9);
 });
+test('a tolerance on repeated holes preserves the pitch circle and does not become a nominal diameter',()=>{
+ const expected={kind:'diameter',quantity:7,value_mm:3.2,tolerance_mm:.08,pitch_diameter_mm:58};
+ const rows=mapRows(found,[
+  {text:'7× ⌀3,2 ±0,08 EQUALLY SPACED ON Ø58 PCD',role:'size'},
+  {text:'7xØ3.2±0.08 по БЦД 58',role:'note'}
+ ]);
+ for(const row of rows){
+  assert.equal(row.role,'size');
+  assert.deepEqual(row.mark,expected);
+ }
+ assert.equal(parseMark('7xØ3.2 ± ON Ø58 PCD'),null);
+ assert.equal(parseMark('7xØ3.2 ON Ø58 ±0.08 PCD'),null);
+});

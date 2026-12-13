@@ -46,6 +46,17 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   const check={drawing_id:a.drawing_id,revision:a.revision};
   const start=await client.request('tools/call',{name:'tflex_start_analysis',arguments:check});
   assert.equal(start.content.filter(v=>v.type==='image').length,3);
+  assert.equal(start.structuredContent.next,'tflex_read_and_continue');
+  assert.equal(start.structuredContent.drawing_id,check.drawing_id);
+  assert.equal(start.structuredContent.revision,check.revision);
+  const evidence=await client.tool('tflex_shape_evidence',{...check,
+   draft:{description:'прямоугольная заготовка',datum:'центр',size_mm:[17,23,4],ops:[['block',17,23,4]]},
+   reading:{size_mm:[17,23,6],through_bore:true},limit:1});
+  assert.equal(evidence.revision,check.revision);
+  assert.equal(evidence.ready_for_construction,false);
+  assert.equal(evidence.total,3);
+  assert.equal(evidence.next_offset,1);
+  assert.deepEqual(evidence.issues.map(x=>x.code),['CHECK_OVERALL_DIMENSIONS','CHECK_THROUGH_BORE']);
   const next=await client.tool('tflex_next_analysis_step',check);
   assert.equal(next.tile,1);
   assert.equal(next.next,'tflex_read_batch');
@@ -84,6 +95,16 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.equal(end.questions.length,0);
   assert.equal(end.issues[0].code,'READING_CONFLICT');
   assert.equal(end.ready_for_construction,false);
+  const afterSweep={...ref,revision:4};
+  const legacy=await client.tool('tflex_next_analysis_step',afterSweep);
+  const compact=await client.tool('tflex_read_and_continue',afterSweep);
+  assert.equal(legacy.next,'tflex_prepare_parameters');
+  assert.equal(compact.next,'tflex_shape_catalogue');
+  assert.ok(legacy.anchors.length);
+  for(const key of ['drawing_id','revision','anchors','scales','supports','provisional_views','issues'])
+    assert.deepEqual(compact[key],legacy[key],key);
+  assert.equal(compact.ready_for_construction,false);
+  assert.match(compact.instruction,/drawing_id/);
   const partial=await client.tool(name,{...submit,revision:4,more:true,question:'',
     readings:[{...reading,text:'#30'},{...reading,text:'Ø15',bbox_1000:[300,50,400,100]}]});
   assert.equal(partial.remaining,1);
@@ -112,4 +133,13 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   const nextBatch=await client.tool('tflex_read_and_continue',{drawing_id:batchRef.drawing_id,revision:1,tile:1,offset:0,limit:first.limit,batch_id:first.batch_id,rows:[],observation:'empty'});
   assert.equal(nextBatch.tile,2);
   assert.equal(nextBatch.revision,2);
+  assert.equal(nextBatch.drawing_id,batchRef.drawing_id);
+  assert.match(nextBatch.instruction,/drawing_id/);
+  const last=await client.tool('tflex_read_and_continue',{drawing_id:nextBatch.drawing_id,revision:nextBatch.revision,
+    tile:nextBatch.tile,offset:nextBatch.offset,limit:nextBatch.limit,batch_id:nextBatch.batch_id,rows:[],observation:'empty'});
+  assert.equal(last.drawing_id,batchRef.drawing_id);
+  assert.equal(last.revision,3);
+  assert.equal(last.next,'tflex_shape_catalogue');
+  assert.deepEqual(last.anchors,[]);
+  assert.deepEqual(last.supports.pairs,[]);
 });
