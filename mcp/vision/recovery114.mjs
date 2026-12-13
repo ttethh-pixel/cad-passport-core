@@ -8,7 +8,7 @@ export function expand114(raw){
  if(!v||!Array.isArray(v.stations)||v.stations.length<2||v.stations.length>40||
   !v.stations.every(x=>Array.isArray(x)&&x.length===3&&x.every(Number.isFinite))||
   !Array.isArray(v.size_mm)||v.size_mm.length!==3||!v.size_mm.every(x=>Number.isFinite(x)&&x>0)||
-  !Array.isArray(v.cuts)||v.cuts.length>31||!v.cuts.every(x=>Array.isArray(x)&&['hole','blind','pattern','pocket','boss'].includes(x[0]))||
+  !Array.isArray(v.cuts)||v.cuts.length>31||!v.cuts.every(x=>Array.isArray(x)&&['hole','blind','pattern','pocket','boss','pad'].includes(x[0]))||
   !Array.isArray(v.unresolved)||!v.unresolved.every(x=>typeof x==='string')||
   Object.keys(v).some(k=>!['size_mm','stations','cuts','unresolved'].includes(k)))return null;
  return {description:'Профиль вращения',datum:'Ось вращения Z, сверить начало по чертежу',size_mm:v.size_mm,

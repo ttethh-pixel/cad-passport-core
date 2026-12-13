@@ -16,7 +16,7 @@ export function crosscheck(draft,reading={}){
  const missing=(code,names)=>{if(!names.some(n=>types.has(n)))issues.push({code,inspect:names});};
  if(reading.through_bore===true)missing('CHECK_THROUGH_BORE',['ring','hole','pattern','turn']);
  if(reading.through_bore===false&&['ring','hole','pattern'].some(n=>types.has(n)))issues.push({code:'CHECK_SOLID_SECTION'});
- if(reading.stepped===true)missing('CHECK_STEP',['turn','profile','pocket','boss','blind']);
+ if(reading.stepped===true)missing('CHECK_STEP',['turn','profile','pocket','boss','pad','blind']);
  if(reading.nonrectangular_outline===true&&types.has('block'))missing('CHECK_OUTLINE',['pocket','boss']);
  return issues;
 }

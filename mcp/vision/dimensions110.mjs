@@ -101,7 +101,7 @@ export function dimensionLinks({src,g,report,labels=[],marks=[]}){
 
 function stockDimensions(ops){
  const [kind,a,b,c]=ops?.[0]??[];
- if(ops?.some(o=>o[0]==='boss'))return;
+ if(ops?.some(o=>['boss','pad'].includes(o[0])))return;
  if(kind==='block')return [a,b,c];
  if(kind==='ring'||kind==='cylinder')return [a,a,kind==='ring'?c:b];
  if(kind==='profile'&&Array.isArray(b)&&b.length>=3&&b.length<=200){

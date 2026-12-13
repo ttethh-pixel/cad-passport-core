@@ -68,7 +68,7 @@ export async function analyze({name,a,base,r,c,g,found,graph,store,run,approved}
  case 'tflex_check_material_regions':return result(material(src,a));
  case 'tflex_classify_geometry':
  case 'tflex_start_analysis':{
-  const l=c.layers??=layers(src,g,found),offset=a.offset??0;
+  const l=c.layers??=layers(c.chroma?.src??src,g,found),offset=a.offset??0;
   if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid offset');
   if(name==='tflex_start_analysis'&&!c.closed){
    c.closed=[];

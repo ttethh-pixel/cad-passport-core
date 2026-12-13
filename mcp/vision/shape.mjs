@@ -4,6 +4,7 @@ import {center,contains} from './regions.mjs';
 import {compile} from './compiler.mjs';
 import {auditOperations} from './operation-audit.mjs';
 import {checkRules} from './repair.mjs';
+import {enabled117} from './study117.mjs';
 const fields={value:'value_mm',depth:'depth_mm',count:'quantity',pcd:'pitch_diameter_mm'};
 const text=s=>typeof s==='string'&&!!s.trim()&&s.length<=1200;
 const number=s=>typeof s==='number'&&Number.isFinite(s)&&Math.abs(s)<=1e6;
@@ -85,11 +86,13 @@ export function catalogue(record){
  return result;
 }
 const arities={block:[3],cylinder:[2],ring:[3],turn:[1],profile:[2,3],hole:[3,4],blind:[5,6],
- pattern:[5,6],pocket:[3],boss:[3]};
+ pattern:[5,6],pocket:[3],boss:[3],pad:[5]};
 const roles={block:['x','y','z'],cylinder:['diameter','height'],ring:['outer','inner','height']};
 function command(raw){
  expect(Array.isArray(raw)&&typeof raw[0]==='string'&&Object.hasOwn(arities,raw[0]),'UNKNOWN_COMMAND');
- const [type,...p]=raw;expect(arities[type].includes(p.length),'ARITY '+type);
+ const [type,...p]=raw;
+ expect(type!=='pad'||enabled117('pad'),'UNKNOWN_COMMAND');
+ expect(arities[type].includes(p.length),'ARITY '+type);
  return {type,p};
 }
 export function namedDimensions(size){
@@ -188,6 +191,11 @@ export function shapeDraft(record,graphics,draft){
    span=[op.diameter,op.diameter,op.height];
   }else if(type==='turn'){
    op.type='revolved';op.stations=points(p[0],3);
+  }else if(type==='pad'){
+   op.diameter=scalar(p[0],'diameter');
+   op.center=[scalar(p[1],'cx'),scalar(p[2],'cy')];
+   op.height=scalar(p[3],'height');op.entry=p[4];
+   span=null;
   }else if(['profile','boss','pocket'].includes(type)){
    op.profile='P'+id;
    const spec={id:op.profile,points:points(p[1],2)};

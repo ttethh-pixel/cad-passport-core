@@ -47,6 +47,12 @@ function compile(ops){
    }else throw Error('UNSUPPORTED_STOCK');
    low=kind==='profile'?0:-h/2;high=low+h;
    faces.push({lo:low,hi:high,fill:true});
+  }else if(kind==='pad'){
+   demand(row.length===6&&positive(a)&&positive(d)&&number(b)&&number(c)&&(e==='max'||e==='min'));
+   circle(b,c,a/2);
+   const top=e==='max',start=top?faces[0].hi:faces[0].lo,end=start+(top?d:-d);
+   faces.push({lo:Math.min(start,end),hi:Math.max(start,end),fill:true});
+   high=Math.max(high,end);low=Math.min(low,end);
   }else if(kind==='pocket'||kind==='boss'){
    const fill=kind==='boss',top=c==='max';
    demand(row.length===4&&positive(a)&&(top||c==='min')&&(fill||a<high-low));

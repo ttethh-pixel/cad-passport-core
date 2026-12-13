@@ -1,6 +1,8 @@
 import {auditMaterial} from './material-audit.mjs';
 import {profile,revolved,origins} from './profiles.mjs';
 import {preflight} from './preflight.mjs';
+import {padSupport117} from './pad117.mjs';
+import {enabled117} from './study117.mjs';
 const axes=['X','Y','Z'];
 const ref=$step=>({$step});
 const eq=(a,b)=>Math.abs(a-b)<1e-6;
@@ -10,7 +12,8 @@ export function compile(record,ir){
  const steps=[],issues=[],used=new Set(),covered=new Set(),paths=new Set(),regions=[],holes=[];
  const values=new Map(record.body.features.flatMap(f=>Object.entries(f.parameters).map(([k,v])=>[f.id+'.'+k,v])));
  const issue=(code,detail)=>issues.push({code,detail});
- let active,body,box,outer,polygon;
+ let active,body,box,outer,polygon,pads;
+ const padChecks=[];
  function num(v,depth=0,unit='mm'){
   demand(depth<10,'EXPRESSION_DEPTH');
   if(typeof v==='string'&&/^-?\d+(?:[.,]\d+)?$/.test(v))v=Number(v.replace(',','.'));
@@ -122,6 +125,16 @@ export function compile(record,ir){
      const q=sketch(f),z=num(f.start??0),h=num(f.height);
      box=[...q.bounds,[z,z+h]];body=prism(q,z,h);polygon=q.points;
     }else throw Error('BASE_REQUIRED');
+   }else if(type==='pad'&&enabled117('pad')){
+    demand(!holes.length&&(pads||ir.construction[1]===f),'PAD_ORDER');
+    const base=ir.construction[0].type;
+    demand(base==='block'||base==='cylinder'||base==='profile'&&polygon,'PAD_BASE');
+    pads??=padSupport117(box,inMaterial);
+    const diameter=num(f.diameter);
+    const pad=pads.add(f,diameter,vector(f.center,2),num(f.height));
+    combine(cylinder(diameter,pad.length,pad.center),'Unite');
+    box[2]=pad.extent;
+    padChecks.push(pad.check);
    }else if(['hole','pattern'].includes(type)){
     if(type==='hole'&&(f.count!==undefined||f.pcd!==undefined))issue('USE_PATTERN',f.feature_id);
     const axis=f.axis??'Z',k=axes.indexOf(axis),plane=[0,1,2].filter(i=>i!==k);
@@ -145,6 +158,7 @@ export function compile(record,ir){
      }
     }
     for(const pt of points){
+     pads?.checkHole(axis,pt,d/2,through,f.entry,depth);
      const p=[...pt];p.splice(k,0,through?(box[k][0]+box[k][1])/2:f.entry==='min'?box[k][0]+(depth-1)/2:box[k][1]-(depth-1)/2);
      if(plane.some(i=>p[i]-d/2<=box[i][0]||p[i]+d/2>=box[i][1])||k===2&&!inMaterial(...pt,d/2))issue('HOLE_OUTSIDE',p);
      if(holes.some(q=>q.axis===axis&&Math.hypot(...plane.map(i=>p[i]-q.center[i]))<=d/2+q.r))issue('HOLE_COLLISION',p);
@@ -152,6 +166,7 @@ export function compile(record,ir){
      holes.push({axis,center:p,r:d/2});combine(cylinder(d,depth+(through?2:1),p,axis),'Subtract');
     }
    }else if(['pocket','protrusion'].includes(type)){
+    demand(!pads,'PAD_ORDER');
     if(f.diameter!==undefined||f.center!==undefined)issue('UNSUPPORTED_PROFILE_FIELDS',f.feature_id);
     const q=sketch(f),h=num(f.depth),cut=type==='pocket',top=f.entry==='max';
     demand(['min','max'].includes(f.entry)&&positive(h)&&(!cut||h<dims()[2]),'DEPTH_OR_FACE');
@@ -176,5 +191,6 @@ export function compile(record,ir){
   if(check.unsupported.length)issue('UNCHECKED_OPERATIONS',check.unsupported);
  }catch(e){issue('COMPILATION',e.message);}
  return {steps,issues,accepted:!issues.length,material_regions:regions,used:[...used],hole_count:holes.length,
+  ...(padChecks.length&&{pad_checks:padChecks}),
   ...(box&&body&&{bounds:box,checks:[{after:body.$step,scope:'model',expected:{body_count:1,size_mm:dims()}}]})};
 }

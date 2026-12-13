@@ -1,3 +1,4 @@
+import {nominals117} from './nominals117.mjs';
 import {operationVariants} from './ops194.mjs';
 import {instantiate,faceProfile as stockFor} from './hypotheses110.mjs';
 import {annotate} from './interpret110.mjs';
@@ -172,10 +173,12 @@ export async function reconstruct(src,g,report,draft,scale,marks=[],context={}){
  for(const seed of context.reading?.sheet.seeds??[]){
   if(seed.frame!=='plan'&&context.locks?.length)continue;
   if(seed.frame!=='plan'&&seed.outline.kind==='rectangle'&&!seed.holes.length)continue;
-  const local=instantiate(seed,scaling);
+  const local=nominals117(context.reading,seed,instantiate(seed,scaling),context.nominal_answer,ppm,src);
   const family_match=seed.origin.startsWith('family_')||seed.holes.length>0||
     seed.outline.kind==='circle'||seed.family==='plate'&&seed.outline.kind==='profile';
+  const before=candidates.length;
   add(seed.origin+'_'+seed.frame,local.ops,['VERIFY_LOCAL_AXES','VERIFY_DEPTH_AND_MATERIAL'],local.size,{...seed,family_match});
+  if(local.evidence&&candidates.length>before)candidates.at(-1).nominal117=local.evidence;
  }
  const usable=candidates.filter(c=>c.preview.status==='review'&&Number.isFinite(c.preview.score));
  const ranked=usable.slice().sort((a,b)=>b.preview.score-a.preview.score);
@@ -196,6 +199,10 @@ export async function reconstruct(src,g,report,draft,scale,marks=[],context={}){
   hole_review:{circles:holeReview.circles,groups:holeReview.groups,issues:holeReview.issues}};
  start=now();
  const repair=screenVariants(result,draft,context.locks??[],context.flags);
+ for(const item of candidates)if(item.nominal117){
+  item.guard.review_only=true;
+  item.guard.warnings.push('VERIFY_HOLE_NOMINALS');
+ }
  mark('guard',start);
  inspectVariants(result,{report,voids,ppm,g,src},timings);
  if(context.reading){

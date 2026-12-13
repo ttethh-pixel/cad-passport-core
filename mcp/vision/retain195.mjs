@@ -34,6 +34,10 @@ function features(ops){
     if(kind==='blind'&&(!Number.isFinite(d)||d<=0||!['min','max'].includes(e)))return null;
     out.push({...base,diameter:a,center:[b,c],axis,depth:d,entry:e});
    }
+  }else if(kind==='pad'){
+   if(cmd.length!==6||![a,b,c,d].every(Number.isFinite)||a<=0||d<=0||!['min','max'].includes(e))return null;
+   out.push({...base,diameter:a,center:[b,c],depth:d,entry:e,axis:'Z'});
+   stage++;
   }else if(kind==='boss'||kind==='pocket'){
    if(!Number.isFinite(a)||a<=0||!['min','max'].includes(c)||!Array.isArray(b)||b.length<3||b.length>200||
       !b.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return null;
@@ -53,14 +57,14 @@ function differences(a,b){
  const fields=[];
  if(a.stage!==b.stage)fields.push('order');
  if(a.kind!==b.kind)fields.push('kind');
- if(bore(a.kind)){
+ if(bore(a.kind)||a.kind==='pad'){
   if(a.axis!==b.axis)fields.push('axis');
   if(!near(a.diameter,b.diameter))fields.push('diameter');
   if(!xy(a.center,b.center))fields.push('center');
  }
  if(a.points&&!contour(a.points,b.points))fields.push('contour');
  if(a.stations&&(a.stations.length!==b.stations.length||a.stations.some((p,i)=>!xy(p,b.stations[i]))))fields.push('inner_profile');
- if(a.kind===b.kind&&['blind','boss','pocket'].includes(a.kind)){
+ if(a.kind===b.kind&&['blind','boss','pocket','pad'].includes(a.kind)){
   if(!near(a.depth,b.depth))fields.push('depth');
   if(a.entry!==b.entry)fields.push('entry');
  }

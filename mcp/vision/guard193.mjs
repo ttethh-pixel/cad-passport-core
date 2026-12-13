@@ -160,7 +160,7 @@ export function guardVariant(draft,proposal,locks=[],checkMaterial=false){
   }
   // Only pure removals commute. A move across a boss can refill a cut.
   const mapped=a.items.map(item=>matches.get(item.op)).filter(i=>i!==undefined);
-  if(a.items.some(t=>t.command[0]==='boss')&&mapped.some((v,i)=>i>0&&mapped[i-1]>v))
+  if(a.items.some(t=>['boss','pad'].includes(t.command[0]))&&mapped.some((v,i)=>i>0&&mapped[i-1]>v))
    stop('MATERIAL_ORDER_CHANGED');
   if(!Array.isArray(locks)||locks.length>500)stop('INVALID_LOCKS');
   else for(const lock of locks){

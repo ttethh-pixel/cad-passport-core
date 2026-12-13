@@ -42,6 +42,13 @@ function build(ops,warnings){
     box=[...profile.bounds,[0,a]];inside=profile.inside;complexity+=b.length;
    }else throw Error('UNSUPPORTED_STOCK');
    slabs.push({axis:2,lo:box[2][0],hi:box[2][1],inside,fill:1});
+  }else if(type==='pad'){
+   requireValue(row.length===6&&positive(a)&&finite(b)&&finite(c)&&positive(d)&&(e==='max'||e==='min'));
+   requireValue([b,c].every((x,i)=>x-a/2>=box[i][0]&&x+a/2<=box[i][1]),'PAD_OUTSIDE');
+   const top=e==='max',start=top?slabs[0].hi:slabs[0].lo,end=start+(top?d:-d);
+   slabs.push({axis:2,lo:Math.min(start,end),hi:Math.max(start,end),fill:1,inside:(x,y)=>(x-b)**2+(y-c)**2<=a*a/4});
+   box[2]=[Math.min(box[2][0],end),Math.max(box[2][1],end)];
+   complexity++;
   }else if(type==='pocket'||type==='boss'){
    const fill=Number(type==='boss'),top=c==='max';
    requireValue(row.length===4&&positive(a)&&(top||c==='min'));

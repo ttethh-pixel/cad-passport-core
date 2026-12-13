@@ -1,3 +1,7 @@
+import {enabled117} from './study117.mjs';
+import {checkReplacement117} from './schema117.mjs';
+import {nominalPrompt117} from './nominals117.mjs';
+import {chroma117} from './chroma117.mjs';
 import {enabled116,coverage116,repairTask116,repair116} from './recheck116.mjs';
 import {contourRecovery} from './contour-recovery.mjs';
 import {localSection116} from './local-section.mjs';
@@ -80,7 +84,7 @@ const specs={...analysisTools,
   tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска.',{}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
-    {draft:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
+    {draft:{type:'object'},nominal_answer:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
   tflex_projection_hypotheses:['Сопоставить виды и пары стенок на исходном листе. size_mm для сверки пропорций. px_per_mm только при независимом общем масштабе.',
     {size_mm:list(num,3,3),px_per_mm:{type:'number',exclusiveMinimum:0}}],
   tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли.',{}],
@@ -151,7 +155,8 @@ async function labels(c){
 }
 async function drawing(c){
   const found=await labels(c);
-  c.drawing??=graphics(c.src,null,found);
+  if(enabled117('color'))c.chroma??=chroma117(c.src,found);
+  c.drawing??=graphics(c.chroma?.src??c.src,null,found);
   return c.drawing;
 }
 function forTile(r,found,tile){
@@ -204,13 +209,14 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
   async function projections(){
-    const l=c.layers??=layers(c.src,await drawing(c),await labels(c));
-    return c.projectionReport??=viewReport(l,c.src);
+    const g=await drawing(c);
+    const l=c.layers??=layers(c.chroma?.src??c.src,g,await labels(c));
+    return c.projectionReport??=viewReport(l,c.chroma?.src??c.src);
   }
   async function sheet(){
     if(c.interpretation?.revision===r.revision)return c.interpretation.value;
     const report=await projections();
-    const value=await interpretSheet({src:c.src,g:c.layers,report,labels:await labels(c),marks:catalogue(r)});
+    const value=await interpretSheet({src:c.chroma?.src??c.src,g:c.layers,report,labels:await labels(c),marks:catalogue(r)});
     c.interpretation={revision:r.revision,value};
     return value;
   }
@@ -227,16 +233,20 @@ export async function runVision(store,name,a,preview){
     timings_ms.brief=performance.now()-t;t=performance.now();
     const anchors=anchorBrief(value);
     timings_ms.anchors=performance.now()-t;t=performance.now();
-    let axial=axialEvidence({src:c.src,g:c.layers,report:value.report,reading:value});
+    let axial=axialEvidence({src:c.chroma?.src??c.src,g:c.layers,report:value.report,reading:value});
     if(!axial.hypotheses.length&&!roles.layout){
       const start=performance.now();
-      axial=axialFallback(c.src);
+      axial=axialFallback(c.chroma?.src??c.src);
       timings_ms.axial_fallback=performance.now()-start;
     }
     timings_ms.axial=performance.now()-t;
     const data={roles,material,dimensions,hypotheses,families:reading.families,
       brief,anchors,axial,
       warnings:reading.warnings,timings_ms,units:'source_px',next:'tflex_assess_shape'};
+    if(enabled117('budget'))data.budget117=(await drawing(c)).budget117;
+    if(c.chroma)data.chroma117=c.chroma.evidence;
+    if(enabled117('nominals'))data.nominal_prompt117=nominalPrompt117(data,c.src);
+    if(enabled117('pad'))data.pad_brief117='После единственной заготовки допускается цилиндрическая бобышка ["pad",D,x,y,высота,"max"] от верхней плоскости основания либо "min" от нижней. Высота без толщины основания. Не применяй turn как вторую заготовку. Для отверстий по углам прямоугольника запиши отдельные hole, pattern только по окружности. Неподдерживаемые рёбра оставь в unresolved.';
     data.reading_tasks=readingTasks(data);
     data.turn_brief=turnBrief(data);
     if(enabled114('scale')){
@@ -284,6 +294,15 @@ export async function runVision(store,name,a,preview){
     if(enabled116('local'))run('local',()=>localSection116(ctx,next,linked?.links??[],c.src));
     const changed=!!patch?.changed||steps.some(x=>x.changed);
     const audit=reviewFeatures(ctx,next);
+    if(enabled117('schema')){
+      const problem=checkReplacement117(next,a.previous);
+      if(problem){
+        audit.blocked=true;
+        audit.blockers.push(problem.code);
+        audit.reject_replacement=!!a.previous;
+        audit.advice+=' '+problem.advice;
+      }
+    }
     const calibration=enabled115('calibrate')&&calibrate115(ctx,next,a.profile_anchors);
     if(calibration){
       steps.push({key:'calibrate',changed:false,evidence:calibration});
@@ -345,7 +364,7 @@ export async function runVision(store,name,a,preview){
     const linked={...r,body:current.body};
     const graph=marks.length&&orthos(linked).length?dimensionGraph(linked,c.src,g):null;
     const locks=operationLocks(current);
-    const result=await reconstruct(c.src,c.layers,report,a.draft,a.px_per_mm,marks,{graph,locks,timings,reading});
+    const result=await reconstruct(c.src,c.layers,report,a.draft,a.px_per_mm,marks,{graph,locks,timings,reading,nominal_answer:enabled117('nominals')?a.nominal_answer:undefined});
     for(const item of result.candidates)item.variant_id=variantId(r,item);
     reviewVariants(context,result);
     if(recovery)guardRescue114(result,a.draft,audit);
@@ -381,7 +400,7 @@ export async function runVision(store,name,a,preview){
       if(recovery&&!result.comparison.variant_ids.includes(a.variant_id))throw Error("VARIANT_BLOCKED");
       const {draft:proposed,assessment}=proposal(a.variant_id);
       const guard=result.candidates.find(t=>t.variant_id===a.variant_id).guard;
-      return {...base,variant_id:a.variant_id,guard,engineering:result.candidates.find(c=>c.variant_id===a.variant_id).engineering,proposed,changes:changeReview(a.draft,proposed),plan:assessment.plan,operation_audit:assessment.operation_audit,...elapsed(),
+      return {...base,variant_id:a.variant_id,guard,nominal117:result.candidates.find(c=>c.variant_id===a.variant_id).nominal117,engineering:result.candidates.find(c=>c.variant_id===a.variant_id).engineering,proposed,changes:changeReview(a.draft,proposed),plan:assessment.plan,operation_audit:assessment.operation_audit,...elapsed(),
         scope:'Только проверка. Не переноси старые привязки на новые операции. Перепроверь все размеры и обработку.'};
     }
     return {...base,...result,...elapsed()};
@@ -404,6 +423,11 @@ export async function runVision(store,name,a,preview){
   }
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
     const audit=reviewFeatures(await interpretation(),a.draft,name==='tflex_commit_shape');
+    const structural=enabled117('schema')&&checkReplacement117(a.draft);
+    if(structural){
+      audit.blocked=true;audit.blockers.push(structural.code);audit.advice+=' '+structural.advice;
+      return {...base,status:'failed',feature_review:audit,can_recover:false,error:{code:'FEATURE_CONFLICT'}};
+    }
     const cal=enabled115('calibrate')&&calibrate115(await interpretation(),a.draft,a.profile_anchors);
     if(cal?.blocked){audit.blocked=true;audit.blockers.push(cal.code);audit.advice+=' '+cal.advice;}
     if(audit.blocked)return {...base,status:'failed',feature_review:audit,can_recover:name==='tflex_assess_shape'&&recoverable114(a.draft,audit),error:{code:'FEATURE_CONFLICT'}};

@@ -1,3 +1,5 @@
+import {enabled117} from './study117.mjs';
+import {circleBudget117} from './chroma117.mjs';
 import cv from '@techstark/opencv-js';
 import {ringCandidates,traceArcs} from './radial.mjs';
 import {clip,valid,center,contains} from './regions.mjs';
@@ -95,7 +97,9 @@ export async function graphics(src,region,labels=[]){
     cv.GaussianBlur(small,small,new cv.Size(5,5),1.2);
     const edgeMask=own(new cv.Mat());
     cv.Canny(small,edgeMask,42,85);
-    const votes=circleVotes(cv.countNonZero(edgeMask),small.cols*small.rows);
+    const edges=cv.countNonZero(edgeMask),pixelCount=small.cols*small.rows;
+    const normalVotes=circleVotes(edges,pixelCount);
+    const votes=enabled117('budget')?circleBudget117(edges,pixelCount,normalVotes,edgeMask):normalVotes;
     cv.HoughCircles(small,hits,cv.HOUGH_GRADIENT,1,9,85,votes,5,Math.round(min*q*.24));
     for(let i=0;i<Math.min(120,hits.data32F.length/3);i++){
       const [u,v,R]=hits.data32F.subarray(3*i,3*i+3);
@@ -134,7 +138,7 @@ export async function graphics(src,region,labels=[]){
       }
       circle.peak_support=peak/72;
     }
-    return {views:views.filter(v=>!views.some(z=>v!==z&&contains(z.box,center(v.box))&&z.box[2]*z.box[3]>v.box[2]*v.box[3]*1.5)).sort((a,b)=>a.box[1]-b.box[1]).map((v,i)=>({...v,id:'V'+(i+1)})),
+    return {...(votes!==normalVotes&&{budget117:{edges,pixels:pixelCount,normalVotes,votes}}),views:views.filter(v=>!views.some(z=>v!==z&&contains(z.box,center(v.box))&&z.box[2]*z.box[3]>v.box[2]*v.box[3]*1.5)).sort((a,b)=>a.box[1]-b.box[1]).map((v,i)=>({...v,id:'V'+(i+1)})),
       segments:segments.map((t,i)=>({...t,id:'S'+(i+1)})),circles,arcs:traceArcs(src,ink,arcs,circles)};
   }finally{for(const m of allocated.reverse())m.delete();}
 }

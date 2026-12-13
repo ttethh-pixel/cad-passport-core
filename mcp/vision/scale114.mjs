@@ -89,7 +89,7 @@ export function scale114(sheet,plan,links=[]){
  if(audit.checks.some(x=>x.code!=='TURN_ENVELOPE'&&x.code!=='TURN_STEPS'))return out;
  const rows=stock[1],D=Math.max(...rows.map(r=>r[1])),L=rows.at(-1)[0]-rows[0][0];
  const size=plan.size_mm,xyz=Array.isArray(size)?size:['X','Y','Z'].map(k=>size?.[k]??size?.[k.toLowerCase()]);
- if(xyz.length!==3||!xyz.every(positive)||ops.some(op=>op?.[0]==='boss'))return out;
+ if(xyz.length!==3||!xyz.every(positive)||ops.some(op=>['boss','pad'].includes(op?.[0])))return out;
  const all=traces(sheet);
  const mismatch=audit.checks.some(x=>x.code==='TURN_ENVELOPE');
  const off=all.length>0&&!all.some(t=>pixel(t.length*D/L,t.diameter));
