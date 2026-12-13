@@ -21,7 +21,7 @@ async function walk(dir,accept){
 }
 await walk('docs/results',rel=>/^docs\/results\/(README|template|\d+\.\d+\.\d+[\w.-]*)\.(md|csv)$/.test(rel)||
   /^docs\/results\/\d+\.\d+\.\d+-features\.json$/.test(rel));
-for(const rel of ['LICENSE','docs/reading.md','docs/review-1.9.md','docs/reconstruction-1.9.2.md','docs/correction-1.9.3.md','docs/recheck-1.9.4.md','docs/review-1.9.5.md','docs/feature-review-1.10.3.md','docs/feature-review-1.10.2.md','docs/first-draft-1.10.1.md','docs/sheet-1.10.0.md','docs/shape-1.8.md','docs/engineering-1.6.md','README.md','Configure-DSH.ps1','HARNESS-README.md','mcp/package.json','mcp/package-lock.json',
+for(const rel of ['LICENSE','docs/reading.md','docs/review-1.9.md','docs/reconstruction-1.9.2.md','docs/correction-1.9.3.md','docs/recheck-1.9.4.md','docs/review-1.9.5.md','docs/plan-1.10.4.md','docs/research-datum114.md','docs/research-cuts114.md','docs/research-turn114.md','docs/feature-review-1.10.3.md','docs/feature-review-1.10.2.md','docs/first-draft-1.10.1.md','docs/sheet-1.10.0.md','docs/shape-1.8.md','docs/engineering-1.6.md','README.md','Configure-DSH.ps1','HARNESS-README.md','mcp/package.json','mcp/package-lock.json',
   'mcp/building-instructions.txt','mcp/dsh-instructions.txt'])await copy(rel);
 for(const name of await readdir(path.join(root,'mcp')))if(/^[\w-]+\.m?js$/.test(name))await copy('mcp/'+name);
 await walk('mcp/vision',rel=>/\.(mjs|onnx|txt)$/.test(rel));

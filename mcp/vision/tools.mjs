@@ -1,3 +1,8 @@
+import {retention as retention114} from './retain195.mjs';
+import {datum114} from './datum114.mjs';
+import {cuts114} from './cuts114.mjs';
+import {scale114,scaleBrief114} from './scale114.mjs';
+import {enabled114,compactInstruction,expand114,recoverable114,guardRescue114} from './recovery114.mjs';
 import {enabled113,lost113,select113} from './select113.mjs';
 import {link113} from './link113.mjs';
 import {pattern113} from './pattern113.mjs';
@@ -57,7 +62,7 @@ const specs={...analysisTools,
   tflex_bind_readings:['Прими отдельные ответы по меткам текущей ревизии, исключи дубликаты и нечисловые значения.',
     {answers:list({type:'object'},64)},['answers']],
   tflex_recover_response:['Восстанови только безопасное оформление JSON либо запроси один повтор. Результат требует проверки.',
-    {raw:{type:'string',maxLength:65536},phase:choice('initial','review','label')},['raw','phase']],
+    {raw:{type:'string',maxLength:65536},phase:choice('initial','review','label','compact')},['raw','phase']],
   tflex_review_features:['Сверь отверстия и профиль вращения до компиляции. При blocked повтори чтение по оригиналу.',
     {draft:{type:'object'},answers:list({type:'object'},64),previous:{type:'object'}},['draft']],
   tflex_check_readings:['Сверь readings с опорами надписей, единицами и черновиком. Без записи и допуска.',
@@ -65,7 +70,7 @@ const specs={...analysisTools,
   tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска.',{}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
-    {draft:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'}},['draft']],
+    {draft:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
   tflex_projection_hypotheses:['Сопоставить виды и пары стенок на исходном листе. size_mm для сверки пропорций. px_per_mm только при независимом общем масштабе.',
     {size_mm:list(num,3,3),px_per_mm:{type:'number',exclusiveMinimum:0}}],
   tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли.',{}],
@@ -170,7 +175,13 @@ export async function runVision(store,name,a,preview){
   const r=await store.get(a.drawing_id);
   if(r.revision!==a.revision)throw Error('Passport revision changed. Current revision: '+r.revision);
   const base={status:'succeeded',drawing_id:r.drawing_id,revision:r.revision,ready_for_construction:false};
-  if(name==='tflex_recover_response')return {...base,...recoverResponse(a.raw,a.phase)};
+  if(name==='tflex_recover_response'){
+    const value=a.phase==='compact'?expand114(a.raw):null;
+    if(value)return {...base,action:'validate',value};
+    const f=recoverResponse(a.raw,a.phase==='compact'?'initial':a.phase);
+    if(enabled114('compact')&&a.phase==='initial'&&f.action==='retry')f.compact_instruction=compactInstruction;
+    return {...base,...f};
+  }
   if(name==='tflex_verify_passport')approved.delete(r.drawing_id);
   if(name==='tflex_review_bindings')return {...base,...draftBindings(r,a.rows)};
   if(name==='tflex_review_rules')return {...base,...checkRules(r,a.rules)};
@@ -218,6 +229,10 @@ export async function runVision(store,name,a,preview){
       warnings:reading.warnings,timings_ms,units:'source_px',next:'tflex_assess_shape'};
     data.reading_tasks=readingTasks(data);
     data.turn_brief=turnBrief(data);
+    if(enabled114('scale')){
+      const hint=scaleBrief114(data);
+      if(hint)data.turn_brief=(data.turn_brief||axial.text||'')+' '+hint;
+    }
     if(c.interpretation.value===value)c.interpretation.publicSheet=data;
     return data;
   }
@@ -227,10 +242,22 @@ export async function runVision(store,name,a,preview){
     const linked=enabled113('links')&&bound.accepted.length?link113(ctx,bound.accepted,c.src):null;
     if(name==='tflex_bind_readings')return {...base,...bound,...linked};
     const patch=enabled113('pattern')?pattern113(ctx,a.draft,linked?.links??[]):null;
-    const next=patch?.changed?patch.plan:a.draft;
+    let next=patch?.changed?patch.plan:a.draft;
+    const steps=[];
+    const run=(key,fn)=>{
+      if(!enabled114(key))return;
+      const v=fn();
+      if(v.changed)next=v.plan;
+      if(v.evidence||v.changed)steps.push({key,changed:v.changed,evidence:v.evidence});
+    };
+    run('datum',()=>datum114(ctx,next));
+    run('cuts',()=>cuts114(ctx,next,linked?.links??[],c.src));
+    run('scale',()=>scale114(ctx,next,linked?.links??[]));
+    const changed=!!patch?.changed||steps.some(x=>x.changed);
     const audit=reviewFeatures(ctx,next);
     if(enabled113('preserve')){
-      const previous=a.previous??(patch?.changed?a.draft:null);
+      for(const step of steps)if(!step.changed&&step.evidence?.advice)audit.advice+=' '+step.evidence.advice;
+      const previous=a.previous??(changed?a.draft:null);
       if(previous){
         const lost=lost113(previous.ops,next.ops,reviewFeatures(ctx,previous));
         if(lost.length){
@@ -240,7 +267,7 @@ export async function runVision(store,name,a,preview){
         }
       }
     }
-    return {...base,...audit,pattern:patch?.evidence,...(patch?.changed&&!audit.blocked&&{proposed:next})};
+    return {...base,...audit,steps114:steps,pattern:patch?.evidence,...(changed&&!audit.blocked&&{proposed:next})};
   }
   if(name==='tflex_recheck_view'){
     const normalized=normalizePoints(a.draft);
@@ -258,7 +285,8 @@ export async function runVision(store,name,a,preview){
     const started=performance.now(),timings=a.include_timings===true?{}:undefined;
     const context=await interpretation();
     const audit=reviewFeatures(context,a.draft);
-    if(audit.blocked)return {...base,status:'failed',feature_review:audit,error:{code:'FEATURE_CONFLICT'}};
+    const recovery=a.recover_blocked===true&&recoverable114(a.draft,audit);
+    if(audit.blocked&&!recovery)return {...base,status:'failed',feature_review:audit,error:{code:'FEATURE_CONFLICT'}};
     const elapsed=()=>timings?{timings_ms:{...timings,tool_total:performance.now()-started}}:{};
     const g=await drawing(c);
     if(timings)timings.drawing=performance.now()-started;
@@ -274,6 +302,17 @@ export async function runVision(store,name,a,preview){
     const result=await reconstruct(c.src,c.layers,report,a.draft,a.px_per_mm,marks,{graph,locks,timings,reading});
     for(const item of result.candidates)item.variant_id=variantId(r,item);
     reviewVariants(context,result);
+    if(recovery)guardRescue114(result,a.draft,audit);
+    if(enabled114('cuts')&&a.preserve_channels===true){
+      for(const item of result.candidates){
+        if(item.origin==='draft'||item.guard.blocked)continue;
+        const diff=retention114(a.draft.ops,item.ops);
+        if(diff.risk){
+          item.guard.blocked=true;
+          item.guard.reasons.push('PROJECTED_CHANNELS_CHANGED');
+        }
+      }
+    }
     result.comparison=compareSheet(result);
     const t113=performance.now();
     select113(result);
@@ -293,6 +332,7 @@ export async function runVision(store,name,a,preview){
       result.repair={status:'review',variant_id:preferred.variant_id,proposed,changes:changeReview(a.draft,proposed)};
     }else result.repair={status:'keep_draft'};
     if(a.variant_id!==undefined){
+      if(recovery&&!result.comparison.variant_ids.includes(a.variant_id))throw Error("VARIANT_BLOCKED");
       const {draft:proposed,assessment}=proposal(a.variant_id);
       const guard=result.candidates.find(t=>t.variant_id===a.variant_id).guard;
       return {...base,variant_id:a.variant_id,guard,engineering:result.candidates.find(c=>c.variant_id===a.variant_id).engineering,proposed,changes:changeReview(a.draft,proposed),plan:assessment.plan,operation_audit:assessment.operation_audit,...elapsed(),
@@ -318,7 +358,7 @@ export async function runVision(store,name,a,preview){
   }
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
     const audit=reviewFeatures(await interpretation(),a.draft,name==='tflex_commit_shape');
-    if(audit.blocked)return {...base,status:'failed',feature_review:audit,error:{code:'FEATURE_CONFLICT'}};
+    if(audit.blocked)return {...base,status:'failed',feature_review:audit,can_recover:name==='tflex_assess_shape'&&recoverable114(a.draft,audit),error:{code:'FEATURE_CONFLICT'}};
     base.feature_review=audit;
     const draft=shapeDraft(r,await drawing(c),a.draft);
     if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems,operation_audit:draft.operation_audit,
