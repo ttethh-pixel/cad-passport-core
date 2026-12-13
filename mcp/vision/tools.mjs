@@ -1,3 +1,6 @@
+import {stage} from './stage.mjs';
+import {draftBindings,checkRules,examine} from './repair.mjs';
+import {compareNative} from './compare.mjs';
 import {analysisTools,analyze,automatic,material} from './analysis.mjs';
 import {compile} from './compiler.mjs';
 import {semantics} from './layers.mjs';
@@ -33,6 +36,13 @@ const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
+  tflex_stage_passport:['Запиши промежуточный паспорт до компиляции. draft содержит description, datum, size_mm, views, rows, operations, gaps, rules. Ошибки строк сохраняются, допуск не выдаётся.',{draft:{type:'object'}},['draft']],
+  tflex_review_bindings:['Сохрани годные строки и получи список для адресной досверки. Без записи и допуска.',{rows:list({type:'object'},250,1)},['rows']],
+  tflex_review_rules:['Найди непригодные правила без потери корректных. Верни исправления по номерам.',{rules:list({type:'object'})},['rules']],
+  tflex_review_candidate_plan:['Оценить материал и габариты в мм. propose предлагает вариант устранения лишнего торцевого элемента без выполнения. Проверь по исходнику.',{
+   steps:list({type:'object'},128,1),size_mm:list(num,3,3),allow_rotation:{type:'boolean'},propose:{type:'boolean'},previous_steps:list({type:'object'},128,1)},['steps','size_mm']],
+  tflex_compare_cad_views:['Три нативных проекции CAD против листа. Не меняет модель. matches содержит view и необязательный box или view_id.',{
+   document_id:str,expected_revision:{type:'integer',minimum:0},matches:list(obj({view:choice('front','back','left','right','top','bottom'),box,view_id:str},['view']),6,1)},['document_id','expected_revision']],
   tflex_preflight_plan:['До CAD проверь схему шагов, дуги, дубликаты вершин и заведомо пустые вычитания. Не меняет документ и не выдаёт допуск.',{
     steps:list(obj({id:str,key:str,args:{type:'object'}}),128,1)
   },['steps']],
@@ -61,7 +71,7 @@ const specs={...analysisTools,
 };
 export function registerVision(tool,ref){
   return Object.entries(specs).map(([name,[description,props,required=[]]])=>
-    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_read_batch'].includes(name)));
+    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_stage_passport','tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_read_batch'].includes(name)));
 }
 export const isVision=name=>Object.hasOwn(specs,name);
 let cached;
@@ -117,11 +127,14 @@ export async function resolveLabels(store,a){
     return {...t,verifiedBox:l.box};
   })};
 }
-export async function runVision(store,name,a){
+export async function runVision(store,name,a,preview){
   const r=await store.get(a.drawing_id);
   if(r.revision!==a.revision)throw Error('Passport revision changed. Current revision: '+r.revision);
   const base={status:'succeeded',drawing_id:r.drawing_id,revision:r.revision,ready_for_construction:false};
   if(name==='tflex_verify_passport')approved.delete(r.drawing_id);
+  if(name==='tflex_review_bindings')return {...base,...draftBindings(r,a.rows)};
+  if(name==='tflex_review_rules')return {...base,...checkRules(r,a.rules)};
+  if(name==='tflex_review_candidate_plan')return {...base,...examine(r,a)};
   if(name==='tflex_preflight_plan')return {...base,...preflight(a.steps)};
   if(name==='tflex_prepare_parameters')return {...base,...(a.rows===undefined?pageOf(classifyRegions(r.ocr.candidates),a):parameters(r,a.rows,a.retain_conflicts))};
   if(name==='tflex_match_projections'&&!a.pairs?.length)throw Error('Provide at least one projection pair');
@@ -129,6 +142,18 @@ export async function runVision(store,name,a){
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
+  if(name==='tflex_stage_passport'){
+    if(r.body.passport.engineering)throw Error('Use tflex_resolve_analysis_issue for a compiled passport');
+    const draft=stage(r,await drawing(c),a.draft);
+    if(!draft.body)return {...base,...draft};
+    const saved=await store.save({...draft.body,drawing_id:r.drawing_id,expected_revision:r.revision});
+    return {...base,...draft,saved:true,revision:saved.revision,next:'tflex_resolve_analysis_issue'};
+  }
+  if(name==='tflex_compare_cad_views'){
+    const result=await compareNative(c.src,await labels(c),orthos(r).length?orthos(r):(await drawing(c)).views,a,preview);
+    if((await store.get(r.drawing_id)).revision!==r.revision)throw Error('Passport revision changed');
+    return {...base,...result};
+  }
   if(name==='tflex_fork_passport'){
     const {source_file}=JSON.parse(await readFile(path.join(store.directory(r.drawing_id),'sheet.json'),'utf8'));
     if(!/^source\.(png|jpe?g)$/i.test(source_file))throw Error('Invalid sheet');
@@ -166,6 +191,8 @@ export async function runVision(store,name,a){
       instruction:'Запиши text, kind, role, label_id через tflex_vision_sweep record. Не пересчитывай рамки. Если есть next_offset, продолжай с more=true. При сомнении проверь detail с контекстом.'};
   }
   if(name==='tflex_verify_passport'){
+    const ruleReview=checkRules(r,[...(r.body.passport.interpretation?.rules??[]),...(a.rules??[])]);
+    a={...a,rules:ruleReview.valid};
     const ir=r.body.passport.engineering;
     const additions=ir&&automatic(r,await graph(),await drawing(c),c.src,a);
     if(ir)a={...a,...additions};
@@ -173,6 +200,10 @@ export async function runVision(store,name,a){
     const ignoredZones=r.body.passport.views.filter(v=>v.reviewed&&['title','notes'].includes(v.kind));
     const unread=found.filter(l=>!linked(r,l).length&&!ignoredZones.some(v=>contains(v.box,center(l.box)))).map(l=>l.id);
     const result=verify(r,a,(a.sections??[]).map(s=>material(c.src,s)),unread);
+    if(ruleReview.rejected.length){
+      result.issues.push({code:'INVALID_RULES',...ruleReview});
+      result.ready_for_construction=false;
+    }
     if(ir){
       const plan=compiledPlan(r);
       result.automatic=additions;

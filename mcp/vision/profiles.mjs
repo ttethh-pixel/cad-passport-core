@@ -36,7 +36,7 @@ export function pathVertices(points,corners=[]){
  for(let i=0;i<n;i++)if(setbacks[i]+setbacks[(i+1)%n]>=dist(points[i],points[(i+1)%n])-eps)throw Error('CORNER_OVERLAP');
  return result;
 }
-export function profile(spec){
+export function profile(spec,trace=false){
  if(spec.points&&spec.segments)throw Error('CHOOSE_ONE_PROFILE');
  if(spec.segments&&spec.corners?.length)throw Error('CORNERS_REQUIRE_POINTS');
  const s=spec.segments??pathVertices(spec.points,spec.corners);
@@ -69,7 +69,7 @@ export function profile(spec){
   if(intersect(sampled[i],sampled[i+1],sampled[j],sampled[(j+1)%n]))throw Error('SELF_INTERSECTION');
  }
  const bounds=[0,1].map(i=>[Math.min(...extrema.map(v=>v[i])),Math.max(...extrema.map(v=>v[i]))]);
- return {id,args,orientation:area>0?"ccw":"cw",area_mm2:Math.abs(area),bounds,intersection_check:curved?'sampled_arcs':'linear'};
+ return {id,args,...(trace&&{polyline:sampled}),orientation:area>0?"ccw":"cw",area_mm2:Math.abs(area),bounds,intersection_check:curved?'sampled_arcs':'linear'};
 }
 export function revolved(stations){
  const plan=planAxialSection(stations,{primitives:true});

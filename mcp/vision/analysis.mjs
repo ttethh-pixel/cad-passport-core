@@ -1,3 +1,4 @@
+import {checkRules} from './repair.mjs';
 import {dimensionGraph} from './graph.mjs';
 import {pages,batch} from './batch.mjs';
 import {review} from '../vision-sweep.mjs';
@@ -7,7 +8,7 @@ import {compile} from './compiler.mjs';
 import {supports} from './supports.mjs';
 import {section} from './section.mjs';
 import {contours} from './contours.mjs';
-import {geometry,projection} from './checks.mjs';
+import {projection} from './checks.mjs';
 import {isDeepStrictEqual} from 'node:util';
 const object={type:'object'},array={type:'array'},num={type:'number'},str={type:'string'};
 const region={box:{type:'array',items:{type:'integer'},minItems:4,maxItems:4}};
@@ -46,7 +47,7 @@ export function automatic(record,graph,g,src,request={}){
 }
 export function documentIR(r,ir,validation,checks){
  const p=r.body.passport,dimensions=review(r).passport.rows;
- const machine={schema:'tflex-1.6',drawing_id:r.drawing_id,revision:r.revision,coordinate_system:ir.coordinate_system,
+ const machine={schema:'tflex-1.7',drawing_id:r.drawing_id,revision:r.revision,coordinate_system:ir.coordinate_system,
   views:p.views,frames:ir.frames,dimensions,constraints:checks.rules,pairs:checks.pairs,sections:checks.sections,
   material_regions:validation.material_regions,profiles:ir.profiles??[],features:r.body.features,construction:ir.construction,
   validation,unresolved:[...(ir.unresolved??[]),...p.gaps,...validation.issues]};
@@ -88,7 +89,12 @@ export async function analyze({name,a,base,r,c,g,found,graph,store,run,approved}
  }
  case 'tflex_resolve_analysis_issue':{
   if(!a.engineering||!Array.isArray(ir.construction)||!ir.construction.length||!r.body.features.length)throw Error('Save features and provide construction first');
-  geometry(r,ir.constraints??[]);
+  const draft=r.body.passport.interpretation;
+  if(draft&&(!Array.isArray(ir.size_mm)||draft.size_mm.some((v,i)=>Math.abs(v-ir.size_mm[i])>1e-6)))
+   throw Error('Interpretation size_mm changed. Review orientation and dimensions first.');
+  const checked=checkRules(r,ir.constraints??ir.rules??[]);
+  ir.constraints=[...(draft?.rules??[]),...checked.valid];
+  ir.rejected_rules=checked.rejected;
   for(const p of ir.pairs??[])projection(r,p);
   if((ir.sections??[]).length>24)throw Error('Too many probes');
   for(const s of ir.sections??[])material(src,s);

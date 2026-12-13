@@ -1,3 +1,4 @@
+import {auditMaterial} from './material-audit.mjs';
 import {profile,revolved,origins} from './profiles.mjs';
 import {preflight} from './preflight.mjs';
 const axes=['X','Y','Z'];
@@ -78,6 +79,7 @@ export function compile(record,ir){
     (frame.px_per_mm!==undefined&&!positive(frame.px_per_mm)))issue('FRAME_AXES_OR_SCALE',frame.view_id);
   }
   if(ir.frames?.some(f=>!record.body.passport.views.some(v=>v.id===f.view_id&&v.reviewed)))issue('FRAME_NOT_REVIEWED');
+  if(ir.rejected_rules?.length)issue('INVALID_RULES',ir.rejected_rules);
   if(ir.assumptions?.length||ir.unresolved?.length)issue('ASSUMPTIONS',[ir.assumptions,ir.unresolved]);
   if(ir.body_count!==1)issue('EXPECTED_ONE_BODY');
   if(ir.construction.some(f=>!f?.feature_id))issue('FEATURE_ID_REQUIRED');
@@ -121,6 +123,7 @@ export function compile(record,ir){
      box=[...q.bounds,[z,z+h]];body=prism(q,z,h);polygon=q.points;
     }else throw Error('BASE_REQUIRED');
    }else if(['hole','pattern'].includes(type)){
+    if(type==='hole'&&(f.count!==undefined||f.pcd!==undefined))issue('USE_PATTERN',f.feature_id);
     const axis=f.axis??'Z',k=axes.indexOf(axis),plane=[0,1,2].filter(i=>i!==k);
     demand(k>=0,'INVALID_AXIS');
     const d=num(f.diameter),h=dims()[k],through=f.through===true;
@@ -149,6 +152,7 @@ export function compile(record,ir){
      holes.push({axis,center:p,r:d/2});combine(cylinder(d,depth+(through?2:1),p,axis),'Subtract');
     }
    }else if(['pocket','protrusion'].includes(type)){
+    if(f.diameter!==undefined||f.center!==undefined)issue('UNSUPPORTED_PROFILE_FIELDS',f.feature_id);
     const q=sketch(f),h=num(f.depth),cut=type==='pocket',top=f.entry==='max';
     demand(['min','max'].includes(f.entry)&&positive(h)&&(!cut||h<dims()[2]),'DEPTH_OR_FACE');
     if(q.bounds.some(([l,u],i)=>l<box[i][0]||u>box[i][1]))issue('PROFILE_OUTSIDE',f.profile);
@@ -165,6 +169,10 @@ export function compile(record,ir){
   if(new Set(ir.profiles?.map(p=>p.id)).size!==(ir.profiles?.length??0))issue('DUPLICATE_PROFILE');
   if(!Array.isArray(ir.size_mm)||ir.size_mm.length!==3||dims().some((v,i)=>!eq(v,ir.size_mm[i])))issue('BOUNDS_MISMATCH',dims());
   const check=preflight(steps);issues.push(...check.issues);
+  if(check.accepted&&Array.isArray(ir.size_mm)&&ir.size_mm.length===3&&ir.size_mm.every(positive)&&!steps.some(s=>['create_cone','transform_operation'].includes(s.id))){
+   const audit=auditMaterial(steps,ir.size_mm);
+   issues.push(...audit.issues);
+  }
   if(check.unsupported.length)issue('UNCHECKED_OPERATIONS',check.unsupported);
  }catch(e){issue('COMPILATION',e.message);}
  return {steps,issues,accepted:!issues.length,material_regions:regions,used:[...used],hole_count:holes.length,

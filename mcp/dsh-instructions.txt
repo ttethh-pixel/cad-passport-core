@@ -25,3 +25,5 @@
 Если tflex_read_batch вернул retry_smaller_batch, вызови его с полями из retry. Не подставляй строки старой пачки.
 
 Для fresh сначала tflex_start_analysis, затем tflex_next_analysis_step. Верни rows через tflex_read_batch, проверь привязки и сохрани паспорт. По skill передай engineering в tflex_resolve_analysis_issue. Повтори tflex_next_analysis_step. Только после ready_for_construction=true готовь tflex_prepare_passport_build_plan без scope. Сравни steps через tflex_validate_construction_plan. Не переноси диагностический план в отдельный сеанс для обхода проверки.
+
+1.7.0. До записи вызывай tflex_review_bindings и tflex_review_rules. Сохрани draft через tflex_stage_passport. Перед CAD проверь tflex_review_candidate_plan, после допуска и построения сверь tflex_measure и tflex_compare_cad_views. Не считай пригодность черновика допуском.
