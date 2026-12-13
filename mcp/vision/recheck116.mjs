@@ -1,8 +1,10 @@
 import {ink} from './graphics.mjs';
 import {wall113} from './wall113.mjs';
 
-const solo=['grid','local','contour','coverage','patch'].find(k=>process.env.TFLEX_STUDY_116===k);
-export const enabled116=k=>!solo||solo===k;
+// The combined experiment missed acceptance. Require an explicit study.
+const study=process.env.TFLEX_STUDY_116;
+export const enabled116=k=>['grid','local','contour','coverage','patch'].includes(k)&&
+ (study===k||study==='combined'||study==='combined2');
 
 // Pool uncovered ink into a bounded grid. Look for broad connected clusters
 // instead of treating each leader or standalone dimension as a missing view.

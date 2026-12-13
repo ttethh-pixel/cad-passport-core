@@ -28,3 +28,18 @@ test('One local correction preserves every other operation and unresolved notes'
  audit.wall.issues.push({op:3});
  assert.equal(repairTask116(plan,audit),undefined);
 });
+
+test('Unconfirmed experiments require explicit opt-in',async()=>{
+ const saved=process.env.TFLEX_STUDY_116;
+ try{
+  for(const [key,want] of [['',false],['unknown',false],['local',false],['grid',true],['combined',true]]){
+   process.env.TFLEX_STUDY_116=key;
+   const {enabled116}=await import('../mcp/vision/recheck116.mjs?test='+key);
+   assert.equal(enabled116('grid'),want);
+   assert.equal(enabled116('unknown'),false);
+  }
+ }finally{
+  if(saved===undefined)delete process.env.TFLEX_STUDY_116;
+  else process.env.TFLEX_STUDY_116=saved;
+ }
+});
