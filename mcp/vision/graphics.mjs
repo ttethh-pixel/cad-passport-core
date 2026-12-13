@@ -3,6 +3,13 @@ import {ringCandidates,traceArcs} from './radial.mjs';
 import {clip,valid,center,contains} from './regions.mjs';
 export const ready=new Promise(resolve=>{if(cv.Mat)resolve();else cv.onRuntimeInitialized=()=>resolve();});
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const cos72=Float64Array.from({length:72},(_,i)=>Math.cos(i*Math.PI/36));
+const sin72=Float64Array.from({length:72},(_,i)=>Math.sin(i*Math.PI/36));
+// On dense sheets weak Hough maxima generate many costly radius searches.
+// Keep sensitivity for small regions. Independent contour fits still run.
+export function circleVotes(edgeCount,area){
+  return edgeCount>=32000&&edgeCount>area*.04?35:21;
+}
 function gray(src,x,y){
   const i=4*(y*src.width+x),p=src.data;
   return 255-(255-(p[i]+p[i+1]+p[i+2])/3)*p[i+3]/255;
@@ -86,7 +93,10 @@ export async function graphics(src,region,labels=[]){
     const small=own(new cv.Mat()),hits=own(new cv.Mat()),q=Math.min(1,1100/Math.max(W,H));
     cv.resize(mask,small,new cv.Size(Math.round(W*q),Math.round(H*q)),0,0,cv.INTER_AREA);
     cv.GaussianBlur(small,small,new cv.Size(5,5),1.2);
-    cv.HoughCircles(small,hits,cv.HOUGH_GRADIENT,1,9,85,21,5,Math.round(min*q*.24));
+    const edgeMask=own(new cv.Mat());
+    cv.Canny(small,edgeMask,42,85);
+    const votes=circleVotes(cv.countNonZero(edgeMask),small.cols*small.rows);
+    cv.HoughCircles(small,hits,cv.HOUGH_GRADIENT,1,9,85,votes,5,Math.round(min*q*.24));
     for(let i=0;i<Math.min(120,hits.data32F.length/3);i++){
       const [u,v,R]=hits.data32F.subarray(3*i,3*i+3);
       const [cx,cy]=xy(u/q,v/q);
@@ -94,8 +104,10 @@ export async function graphics(src,region,labels=[]){
       let last=-10;
       for(let r=Math.max(5,Math.round(5/(s*q)));r<=maxRadius;r++){
         let n=0,run=0,best=0;
+        const possibleArc=Math.abs(R/(s*q)-r)<.6;
         for(let j=0;j<72;j++){
-          const angle=j*Math.PI/36,dx=Math.cos(angle),dy=Math.sin(angle);
+          if(!possibleArc&&n+72-j<56)break;
+          const dx=cos72[j],dy=sin72[j];
           let ok=false;
           for(let d=-2;d<=2&&!ok;d++)ok=ink(src,cx+(r+d)*dx,cy+(r+d)*dy);
           if(ok){n++;best=Math.max(best,++run);}else run=0;
@@ -104,7 +116,7 @@ export async function graphics(src,region,labels=[]){
           if(!circles.some(c=>dist(c.center,[cx,cy])<6&&Math.abs(c.radius-r)<6))
             circles.push({center:[cx,cy],radius:r,support:n/72});
           last=r;
-        }else if(n<56&&best>=24&&Math.abs(R/(s*q)-r)<.6)arcs.push({center:[cx,cy],radius:r,support:n/72});
+        }else if(n<56&&best>=24&&possibleArc)arcs.push({center:[cx,cy],radius:r,support:n/72});
       }
     }
     circles.push(...ringCandidates(cv,mask,src,ink,[x,y,w,h],s,circles,arcs));
@@ -115,8 +127,8 @@ export async function graphics(src,region,labels=[]){
       for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(let d=-1;d<=4;d++){
         let n=0;
         for(let j=0;j<72;j++){
-          const angle=j*Math.PI/36;
-          if(ink(src,cx+a+(r+d)*Math.cos(angle),cy+b+(r+d)*Math.sin(angle),185))n++;
+          if(n+72-j<=peak)break;
+          if(ink(src,cx+a+(r+d)*cos72[j],cy+b+(r+d)*sin72[j],185))n++;
         }
         if(n>peak){peak=n;circle.center=[cx+a,cy+b];circle.radius=r+d;}
       }

@@ -38,7 +38,7 @@ test('variant veto applies even to a caller providing the exact id',()=>{
  const dropped=c('stock',[stock],1);
  const result={candidates:[c('draft',src.ops,.5),dropped],summary:{stock_to_check:stock},scaling:{candidate_mm:src.size_mm}};
  const sheet={drawing_id:'x',revision:2};
- screenVariants(result,src,[]);
+ screenVariants(result,src,[{op:1,ref:'hole'}]);
  assert.ok(dropped.guard.blocked);
  assert.equal(result.summary.stock_to_check,undefined);
  assert.throws(()=>selectedDraft(sheet,src,result,variantId(sheet,dropped)),/VARIANT_BLOCKED/);

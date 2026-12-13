@@ -39,17 +39,23 @@ export function operationLocks(assessment){
  }));
 }
 
-export function screenVariants(result,draft,locks){
+export function screenVariants(result,draft,locks,flags={}){
  if(!result.candidates.length)return;
  const original=result.candidates[0];
  const before={ops:original.ops,size_mm:namedDimensions(draft.size_mm)};
  for(const c of result.candidates){
   if(c.origin==='draft'){
    c.guard={blocked:false,reasons:[],warnings:['UNCHANGED_DRAFT'],details:[]};
+   if(flags.material!==false){
+    const audit=guardVariant(before,before,locks,true);
+    c.guard.material=audit.material;
+    if(audit.material.no_effect.length||audit.material.uncertain.length||audit.material.incomplete)
+     c.guard.warnings.push('VERIFY_MATERIAL_CHANGE');
+   }
    continue;
   }
   const after={ops:c.ops,size_mm:c.size_mm??result.scaling.candidate_mm};
-  c.guard=guardVariant(before,after,locks);
+  c.guard=guardVariant(before,after,locks,flags.material!==false);
   if(locks.some(({op})=>JSON.stringify(before.ops[op])!==JSON.stringify(after.ops[op]))){
    c.guard.blocked=true;c.guard.reasons.push('CONFIRMED_REFERENCE_MOVED');
   }
@@ -59,16 +65,31 @@ export function screenVariants(result,draft,locks){
   if(c.preview.status!=='review'){
    c.guard.blocked=true;c.guard.reasons.push('PREVIEW_UNAVAILABLE');
   }
+  // Only unverified differences may be referred for human/model review.
+  // A conflicting lock or invalid geometry always vetoes the entire variant.
+  const g=c.guard;
+  const reviewable=code=>
+   (flags.dimensions!==false&&code==='CRITICAL_SIZE_CHANGE'&&!locks.some(l=>l.op===0))||
+   (flags.soft!==false&&code==='REQUIRED_OPERATION_CHANGED');
+  if(g.blocked&&g.reasons.every(reviewable)){
+   g.review_reasons=g.reasons;
+   g.reasons=[];
+   g.blocked=false;
+   g.review_only=true;
+   g.warnings.push(...g.review_reasons);
+  }
+  if(g.material?.uncertain.length||g.material?.incomplete)g.review_only=true;
  }
  const eligible=result.candidates.filter(c=>!c.guard.blocked&&c.preview.status==='review');
  result.summary.scores=eligible.slice().sort((a,b)=>b.preview.score-a.preview.score)
   .map(c=>[c.origin,Number(c.preview.score.toFixed(3))]);
  result.summary.rejected=result.candidates.filter(c=>c.guard.blocked).map(c=>[c.origin,c.guard.reasons]);
+ result.summary.review_only=eligible.filter(c=>c.guard.review_only).map(c=>[c.origin,c.guard.warnings]);
  if(result.summary.stock_to_check&&!eligible.some(c=>JSON.stringify(c.ops[0])===JSON.stringify(result.summary.stock_to_check)))
   delete result.summary.stock_to_check;
  // Only propose a local correction. No persistence, no approval, no choice
  // between indistinguishable silhouettes with different hole treatments.
- const shortlist=eligible.filter(c=>c.origin!=='draft'&&!c.guard.warnings.includes('CHECK_ADDED_OPERATIONS')&&
+ const shortlist=eligible.filter(c=>c.origin!=='draft'&&!c.guard.review_only&&!c.guard.warnings.includes('CHECK_ADDED_OPERATIONS')&&
   !c.guard.warnings.includes('VERIFY_CHANGED_DIMENSIONS')&&
   !c.preview.warnings.some(w=>['NO_CHANGE_AT_GRID_RESOLUTION','CHECK_UNMATCHED_RIM_IN_SECTION'].includes(w))&&
   original.preview.status==='review'&&

@@ -20,7 +20,7 @@ function normalize(ops){
 
 // Reuse the same numeric geometry compiler as the bridge. No labels or
 // synthetic confirmations are supplied, so this can only veto a proposal.
-function inspect(ops,size,stop,warn){
+function inspect(ops,size,stop,warn,material){
  const sheet={audit:{},ocr:{candidates:[]},body:{passport:{views:[]}},source:{width:1,height:1}};
  const {plan,operation_audit}=shapeDraft(sheet,{views:[]},{ops,size_mm:size,datum:'XYZ',description:'Geometry check'});
  for(const issue of plan.issues){
@@ -40,6 +40,7 @@ function inspect(ops,size,stop,warn){
   }
  }
  for(const item of operation_audit.no_effect)stop('INEFFECTIVE_CUT',item);
+ if(material)checkChanges(plan,operation_audit,material,stop,warn);
  // The compiler already checks same-axis bores. Perpendicular drill paths
  // meeting inside the part can be intentional, but require a section check.
  const bores=[],solids=new Map();
@@ -62,15 +63,67 @@ function inspect(ops,size,stop,warn){
  }
 }
 
+// The compiler samples the current CSG solid for each cut. An empty sample
+// alone cannot disprove a small intersection. A rectangular pocket, however,
+// removes every point of its box. A later tool fully contained in that void
+// cannot remove anything. Forget all such proofs after a material addition.
+function checkChanges(plan,audit,out,stop,warn){
+ if(audit.incomplete){out.incomplete=true;return;}
+ const profiles=new Map(),boxes=new Map(),voids=new Map();
+ const misses=new Set(plan.issues.filter(x=>x.code==='NO_MATERIAL_SAMPLED').map(x=>x.key));
+ const ineffective=new Map(audit.no_effect.map(x=>[x.key,x.reason]));
+ for(const {key,id,args:a} of plan.steps){
+  if(id==='create_polygon_profile'&&a.plane==='Top'){
+   const points=a.points_mm;
+   const xy=[0,1].map(i=>[Math.min(...points.map(p=>p[i])),Math.max(...points.map(p=>p[i]))]);
+   const rectangle=points.length===4&&points.every(([x,y],i)=>{
+    const [u,v]=points[(i+1)%4];
+    return (x===u)!==(y===v);
+   })&&new Set(points.map(p=>p.join(','))).size===4;
+   profiles.set(key,{xy,rectangle});
+  }
+  if(id==='extrude'){
+   const p=profiles.get(a.profile_ref.$step);
+   if(p)boxes.set(key,{box:[...p.xy,[a.start_mm,a.start_mm+a.depth_mm]],rectangle:p.rectangle});
+  }
+  if(id==='create_cylinder'){
+   const box=a.center_mm.map((c,i)=>{
+    const r=(axisName[i]===a.axis?a.height_mm:a.diameter_mm)/2;
+    return [c-r,c+r];
+   });
+   boxes.set(key,{box});
+  }
+  if(id!=='boolean')continue;
+  const target=a.target_ref.$step,tool=boxes.get(a.tool_ref.$step);
+  if(a.type!=='Subtract'){
+   out.additions.push(key);
+   continue;
+  }
+  const previous=voids.get(target)??[];
+  const prior=tool&&previous.find(p=>p.box.every(([lo,hi],i)=>lo<=tool.box[i][0]&&hi>=tool.box[i][1]));
+  if(prior&&!ineffective.has(key)){
+   ineffective.set(key,'INSIDE_PREVIOUS_POCKET');
+   stop('INEFFECTIVE_CUT',{key,reason:'INSIDE_PREVIOUS_POCKET',previous_cut:prior.key});
+  }
+  if(ineffective.has(key))out.no_effect.push({key,reason:ineffective.get(key)});
+  else if(misses.has(key)){
+   out.uncertain.push(key);
+   warn('VERIFY_MATERIAL_CHANGE');
+  }
+  voids.set(key,tool?.rectangle?[...previous,{key,box:tool.box}]:previous);
+ }
+}
+
 // locks are zero-based operation indices derived from confirmed links.
 // This is a veto on replacing the draft, never permission to build it.
-export function guardVariant(draft,proposal,locks=[]){
+export function guardVariant(draft,proposal,locks=[],checkMaterial=false){
  const reasons=new Set(),warnings=new Set(),details=[];
  function stop(code,data={}){
   reasons.add(code);
   if(details.length<64)details.push({code,...data});
  }
- const done=()=>({blocked:reasons.size>0,reasons:[...reasons],details,warnings:[...warnings]});
+ const material=checkMaterial?{no_effect:[],uncertain:[],additions:[]}:null;
+ const done=()=>({blocked:reasons.size>0,reasons:[...reasons],details,warnings:[...warnings],...(material&&{material})});
  const warn=code=>warnings.add(code);
  try{
   for(const input of [draft,proposal]){
@@ -112,7 +165,7 @@ export function guardVariant(draft,proposal,locks=[]){
    if(op===0?!equal(a.base,b.base)||(draft.ops[0][0]==='ring'&&!matches.has(0)):!matches.has(op))
     stop('CONFIRMED_OPERATION_CHANGED',{op,ref});
   }
-  inspect(proposal.ops,size,stop,warn);
+  inspect(proposal.ops,size,stop,warn,material);
  }catch(e){stop('UNRESOLVED_GEOMETRY',{detail:e.message});}
  return done();
 }

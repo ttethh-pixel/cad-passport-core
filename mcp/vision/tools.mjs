@@ -9,6 +9,8 @@ import {semantics,layers} from './layers.mjs';
 import {viewReport,checkProportions} from './projection-review.mjs';
 import {reconstruct,variantId,selectedDraft,changeReview} from './reconstruct.mjs';
 import {operationLocks,keepBindings} from './correction193.mjs';
+import {normalizePoints,pointIssues} from './ops194.mjs';
+import {recheckView} from './recheck194.mjs';
 import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
@@ -41,6 +43,7 @@ const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
+  tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
     {draft:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'}},['draft']],
   tflex_projection_hypotheses:['Сопоставить виды и пары стенок на исходном листе. size_mm для сверки пропорций. px_per_mm только при независимом общем масштабе.',
@@ -162,6 +165,18 @@ export async function runVision(store,name,a,preview){
     const l=c.layers??=layers(c.src,await drawing(c),await labels(c));
     return c.projectionReport??=viewReport(l,c.src);
   }
+  if(name==='tflex_recheck_view'){
+    const normalized=normalizePoints(a.draft);
+    return {...base,...recheckView(c.src,await projections(),a.axis,a.view_id),point_issues:pointIssues(normalized),
+      ...(JSON.stringify(normalized)!==JSON.stringify(a.draft)&&{normalized_draft:normalized})};
+  }
+  if(['tflex_assess_shape','tflex_reconstruct_geometry'].includes(name)&&a.draft){
+    const normalized=normalizePoints(a.draft);
+    if(JSON.stringify(normalized)!==JSON.stringify(a.draft)){
+      a={...a,draft:normalized};
+      base.normalized_draft=normalized;
+    }
+  }
   if(name==='tflex_reconstruct_geometry'){
     const started=performance.now(),timings=a.include_timings===true?{}:undefined;
     const elapsed=()=>timings?{timings_ms:{...timings,tool_total:performance.now()-started}}:{};
@@ -186,7 +201,7 @@ export async function runVision(store,name,a,preview){
       if(locks.some(l=>!rechecked.some(t=>t.op===l.op&&t.ref===l.ref)))throw Error('CONFIRMED_BINDING_LOST');
       return {draft,assessment};
     };
-    const preferred=result.candidates.find(t=>t.origin===result.recommended_origin);
+    const preferred=result.candidates.find(t=>t.origin===result.recommended_origin&&!t.guard?.blocked&&!t.guard?.review_only);
     if(preferred){
       const {draft:proposed}=proposal(preferred.variant_id);
       result.repair={status:'review',variant_id:preferred.variant_id,proposed,changes:changeReview(a.draft,proposed)};

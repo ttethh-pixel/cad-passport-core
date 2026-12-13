@@ -2521,13 +2521,13 @@ async function message(m){
   if(!('id'in m))return;
   const reply={jsonrpc:'2.0',id:m.id};
   try{
-    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:dsh?'1.9.3':'0.2.0'},instructions};
+    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:dsh?'1.9.4':'0.2.0'},instructions};
     else if(m.method==='ping')reply.result={};
     else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)):tools};
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      if((m.params.name==='tflex_verify_passport'&&result.fragments?.length)||['tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model'].includes(m.params.name)){
+      if((m.params.name==='tflex_verify_passport'&&result.fragments?.length)||['tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model','tflex_recheck_view'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
           if(png)pictures.push({type:'image',mimeType:'image/png',data:png});

@@ -1,3 +1,4 @@
+import {operationVariants} from './ops194.mjs';
 import {traceOutline} from './outline192.mjs';
 import {classifyVoids} from './voids192.mjs';
 import {reproject} from './reproject192.mjs';
@@ -46,6 +47,7 @@ export function selectedDraft(record,draft,result,id){
   unresolved:[...new Set([...(draft.unresolved??[]),'Проверить масштаб, источники размеров, пропущенные обработки и глубины по исходнику.'])]};
  const changes=changeReview(draft,proposed);
  proposed.unresolved.push(...changes.warnings);
+ if(option.guard?.review_only)proposed.unresolved.push(...(option.guard.review_reasons??option.guard.warnings),'Подтвердить спорную замену по исходному виду.');
  return proposed;
 }
 
@@ -166,6 +168,9 @@ export async function reconstruct(src,g,report,draft,scale,marks=[],context={}){
    }else add('possible_bore',[stock,['hole',diameter,cx,cy]],['CHECK_MATERIAL','CHECK_DEPTH','PIXEL_ESTIMATE']);
   }
  }
+ if(context.flags?.patch!==false){
+  for(const c of operationVariants(ops,candidates))add(c.origin,c.ops,['CHECK_PATCH_SOURCE'],c.size_mm);
+ }
  const usable=candidates.filter(c=>c.preview.status==='review'&&Number.isFinite(c.preview.score));
  const ranked=usable.slice().sort((a,b)=>b.preview.score-a.preview.score);
  const suggested=ranked.find(c=>c.origin==='outline_with_operations'||c.origin==='stock');
@@ -184,7 +189,7 @@ export async function reconstruct(src,g,report,draft,scale,marks=[],context={}){
  const result={summary,scaling,outlines,voids,candidates,nominal_review:{applied:snap.applied,warnings:snap.warnings},
   hole_review:{circles:holeReview.circles,groups:holeReview.groups,issues:holeReview.issues}};
  start=now();
- const repair=screenVariants(result,draft,context.locks??[]);
+ const repair=screenVariants(result,draft,context.locks??[],context.flags);
  mark('guard',start);
  if(repair)result.recommended_origin=repair.origin;
  summary.hole_issues=[...new Set(holeReview.issues.map(e=>e.code))];

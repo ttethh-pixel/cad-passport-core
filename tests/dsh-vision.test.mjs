@@ -34,6 +34,7 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   const init=await client.initialize();
   assert.match(init.instructions,/tflex_vision_sweep/);
   const names=(await client.request('tools/list')).tools.map(t=>t.name);
+  assert.ok(names.includes('tflex_recheck_view'));
   assert.ok(names.includes('tflex_tesseract_check')&&!names.includes('tflex_analyze_drawing'));
   for(const suffix of ['read_batch','prepare_parameters','detect_labels','detect_views','detect_dimension_lines','bind_dimensions','analyze_section','match_projections','validate_geometry','verify_passport'])
     assert.ok(names.includes('tflex_'+suffix));
@@ -65,6 +66,10 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.equal(assessed.ready_for_construction,false);
   const recon=await client.tool('tflex_reconstruct_geometry',{...check,draft:named,include_timings:true});
   assert.ok(recon.timings_ms.tool_total>=0);
+  const focus=await client.tool('tflex_recheck_view',{...check,draft:{...named,ops:[['pocket',2,[[0,0]],'max']]},axis:'Z'});
+  assert.equal(focus.point_issues[0].op,1);
+  assert.equal(focus.ready_for_construction,false);
+  assert.equal(focus.revision,check.revision);
   assert.equal(recon.ready_for_construction,false);
   assert.equal(recon.revision,check.revision);
   assert.ok(['insufficient','review'].includes(recon.summary.status));
