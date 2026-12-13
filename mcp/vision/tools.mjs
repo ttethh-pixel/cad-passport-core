@@ -8,6 +8,7 @@ import {compile} from './compiler.mjs';
 import {semantics,layers} from './layers.mjs';
 import {viewReport,checkProportions} from './projection-review.mjs';
 import {reconstruct,variantId,selectedDraft,changeReview} from './reconstruct.mjs';
+import {operationLocks,keepBindings} from './correction193.mjs';
 import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
@@ -40,8 +41,8 @@ const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
-  tflex_reconstruct_geometry:['После tflex_assess_shape сверь черновик с наружными контурами трёх видов. px_per_mm только при независимом масштабе. Варианты ориентировочные, только для проверки.',
-    {draft:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str},['draft']],
+  tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
+    {draft:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'}},['draft']],
   tflex_projection_hypotheses:['Сопоставить виды и пары стенок на исходном листе. size_mm для сверки пропорций. px_per_mm только при независимом общем масштабе.',
     {size_mm:list(num,3,3),px_per_mm:{type:'number',exclusiveMinimum:0}}],
   tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли.',{}],
@@ -162,18 +163,41 @@ export async function runVision(store,name,a,preview){
     return c.projectionReport??=viewReport(l,c.src);
   }
   if(name==='tflex_reconstruct_geometry'){
+    const started=performance.now(),timings=a.include_timings===true?{}:undefined;
+    const elapsed=()=>timings?{timings_ms:{...timings,tool_total:performance.now()-started}}:{};
     const g=await drawing(c);
-    shapeDraft(r,g,a.draft);
+    if(timings)timings.drawing=performance.now()-started;
+    const current=shapeDraft(r,g,a.draft);
+    const projectionStart=performance.now();
+    if(timings)timings.draft=projectionStart-started-timings.drawing;
     const report=await projections();
-    const result=await reconstruct(c.src,c.layers,report,a.draft,a.px_per_mm,catalogue(r));
+    if(timings)timings.projections=performance.now()-projectionStart;
+    const marks=catalogue(r);
+    const linked={...r,body:current.body};
+    const graph=marks.length&&orthos(linked).length?dimensionGraph(linked,c.src,g):null;
+    const locks=operationLocks(current);
+    const result=await reconstruct(c.src,c.layers,report,a.draft,a.px_per_mm,marks,{graph,locks,timings});
     for(const item of result.candidates)item.variant_id=variantId(r,item);
+    const proposal=id=>{
+      const draft=selectedDraft(r,a.draft,result,id);
+      if(result.candidates.find(c=>c.variant_id===id).origin!=='draft')keepBindings(a.draft,draft,locks);
+      const assessment=shapeDraft(r,g,draft);
+      const rechecked=operationLocks(assessment);
+      if(locks.some(l=>!rechecked.some(t=>t.op===l.op&&t.ref===l.ref)))throw Error('CONFIRMED_BINDING_LOST');
+      return {draft,assessment};
+    };
+    const preferred=result.candidates.find(t=>t.origin===result.recommended_origin);
+    if(preferred){
+      const {draft:proposed}=proposal(preferred.variant_id);
+      result.repair={status:'review',variant_id:preferred.variant_id,proposed,changes:changeReview(a.draft,proposed)};
+    }else result.repair={status:'keep_draft'};
     if(a.variant_id!==undefined){
-      const proposed=selectedDraft(r,a.draft,result,a.variant_id);
-      const assessment=shapeDraft(r,g,proposed);
-      return {...base,variant_id:a.variant_id,proposed,changes:changeReview(a.draft,proposed),plan:assessment.plan,operation_audit:assessment.operation_audit,
+      const {draft:proposed,assessment}=proposal(a.variant_id);
+      const guard=result.candidates.find(t=>t.variant_id===a.variant_id).guard;
+      return {...base,variant_id:a.variant_id,guard,proposed,changes:changeReview(a.draft,proposed),plan:assessment.plan,operation_audit:assessment.operation_audit,...elapsed(),
         scope:'Только проверка. Не переноси старые привязки на новые операции. Перепроверь все размеры и обработку.'};
     }
-    return {...base,...result};
+    return {...base,...result,...elapsed()};
   }
   if(name==='tflex_projection_hypotheses'){
     if(a.px_per_mm!==undefined&&a.size_mm===undefined)throw Error('Provide size_mm for scale comparison');

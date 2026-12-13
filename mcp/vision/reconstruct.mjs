@@ -3,6 +3,8 @@ import {classifyVoids} from './voids192.mjs';
 import {reproject} from './reproject192.mjs';
 import {namedDimensions} from './shape.mjs';
 import {createHash} from 'node:crypto';
+import {anchoredProfile,screenVariants} from './correction193.mjs';
+import {reviewHoles} from './holes193.mjs';
 
 const round=n=>Math.round(n*1000)/1000;
 const finite=n=>Number.isFinite(n)&&n>0;
@@ -12,7 +14,7 @@ const scope='Гипотезы без допуска. Проверь масшта
 // A choice is bound to this sheet and the exact operation list. Never
 // transplant parameter evidence or approval when the operation order changes.
 export function variantId(record,candidate){
- const key=[record.drawing_id,record.revision,candidate.origin,candidate.ops];
+ const key=[record.drawing_id,record.revision,candidate.origin,candidate.ops,candidate.size_mm];
  return createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0,12);
 }
 export function changeReview(before,after){
@@ -37,9 +39,10 @@ export function changeReview(before,after){
 export function selectedDraft(record,draft,result,id){
  const option=result.candidates.find(c=>variantId(record,c)===id);
  if(!option||option.preview.status!=='review')throw Error('Unknown or unsupported geometry variant');
+ if(option.guard?.blocked)throw Error('VARIANT_BLOCKED: '+option.guard.reasons.join(', '));
  if(option.origin==='draft')return structuredClone(draft);
  const proposed={description:draft.description,datum:'Проверить базу профиля, центр XY и ориентацию оси Z',
-  size_mm:result.scaling.candidate_mm.slice(),ops:structuredClone(option.ops),
+  size_mm:(option.size_mm??result.scaling.candidate_mm).slice(),ops:structuredClone(option.ops),
   unresolved:[...new Set([...(draft.unresolved??[]),'Проверить масштаб, источники размеров, пропущенные обработки и глубины по исходнику.'])]};
  const changes=changeReview(draft,proposed);
  proposed.unresolved.push(...changes.warnings);
@@ -84,7 +87,11 @@ function numericOps(ops,marks){
  return resolve(ops);
 }
 
-export async function reconstruct(src,g,report,draft,scale,marks=[]){
+export async function reconstruct(src,g,report,draft,scale,marks=[],context={}){
+ const timings=context.timings;
+ const now=()=>performance.now();
+ const mark=(key,t)=>{if(timings)timings[key]=(timings[key]??0)+now()-t;};
+ let start=now();
  const layouts=report.layout_candidates.filter(x=>x.status==='candidate');
  const warnings=[...report.warnings,'SILHOUETTE_CANNOT_CONFIRM_VOIDS'];
  if(layouts.length!==1||!triple(layouts[0].extent_px)){
@@ -95,6 +102,7 @@ export async function reconstruct(src,g,report,draft,scale,marks=[]){
  if(scale===undefined)warnings.push('SCALE_UNVERIFIED');
  if(scaling.unmatched_axes.length)warnings.push('READ_MISSING_EXTENTS');
  const [w,h,z]=scaling.candidate_mm,ppm=scaling.px_per_mm;
+ mark('scale',start);start=now();
  const outlines=[];
  for(const id of [l.plan,l.front,l.side]){
   const v=report.views.find(t=>t.id===id);
@@ -103,22 +111,39 @@ export async function reconstruct(src,g,report,draft,scale,marks=[]){
   outlines.push({...outline,view:id,axes:v.axes});
  }
  const outline=outlines[0];
+ mark('outlines',start);start=now();
  const voids=classifyVoids(report,g,src);
+ mark('voids',start);
  const candidates=[];
- const add=(origin,ops,limitations=[])=>{
-  if(!ops.length||candidates.length>=8||candidates.some(t=>JSON.stringify(t.ops)===JSON.stringify(ops)))return;
+ const add=(origin,ops,limitations=[],size_mm=scaling.candidate_mm)=>{
+  if(!ops.length||candidates.length>=12||candidates.some(t=>JSON.stringify(t.ops)===JSON.stringify(ops)))return;
+  const t=now();
   const preview=reproject(ops,report,ppm,src,g);
-  const changes=origin==='draft'?{warnings:[]}:changeReview(draft,{ops,size_mm:scaling.candidate_mm});
-  candidates.push({origin,ops,limitations:[...limitations,...changes.warnings],preview});
+  mark('reproject_all',t);
+  const changes=origin==='draft'?{warnings:[]}:changeReview(draft,{ops,size_mm});
+  candidates.push({origin,ops,size_mm,limitations:[...limitations,...changes.warnings],preview});
  };
  const ops=numericOps(draft.ops,marks);
- add('draft',ops);
+ const originalSize=namedDimensions(draft.size_mm);
+ add('draft',ops,[],originalSize);
+ start=now();
+ const holeReview=reviewHoles(report,g,src,voids,ops,ppm);
+ mark('holes',start);
+ for(const candidate of holeReview.candidates.slice(0,3))add(candidate.origin,candidate.ops,candidate.warnings,originalSize);
  const stock=stockFor(outline,scaling.candidate_mm);
+ start=now();
+ const snap=anchoredProfile(stock,plan,context.graph,marks,ppm);
+ mark('nominals',start);
+ warnings.push(...snap.warnings);
  if(!stock)warnings.push('CHECK_PLAN_CONTOUR');
  if(stock){
   const outer=[stock];
   const cuts=ops.slice(1);
   const inherited=ops[0]?.[0]==='ring'?[['hole',ops[0][2],0,0],...cuts]:cuts;
+  if(snap.applied.length){
+   const span=[0,1].map(i=>snap.stock[2].map(p=>p[i])).map(a=>round(Math.max(...a)-Math.min(...a)));
+   add('anchored_profile',[snap.stock,...inherited],['VERIFY_NOMINAL_SUPPORTS'],[...span,z]);
+  }
   if(inherited.length&&['block','cylinder','profile','ring'].includes(ops[0]?.[0])){
    add('outline_with_operations',[stock,...inherited],['CHECK_DATUM_AND_CUTS']);
   }
@@ -156,5 +181,12 @@ export async function reconstruct(src,g,report,draft,scale,marks=[]){
   warnings:[...new Set([...warnings,...(outline.warnings??[])])],scope};
  if(suggested&&stock&&JSON.stringify(stock).length<=900&&
    (original.status!=='review'||suggested.preview.score>original.score+.08))summary.stock_to_check=stock;
- return {summary,scaling,outlines,voids,candidates};
+ const result={summary,scaling,outlines,voids,candidates,nominal_review:{applied:snap.applied,warnings:snap.warnings},
+  hole_review:{circles:holeReview.circles,groups:holeReview.groups,issues:holeReview.issues}};
+ start=now();
+ const repair=screenVariants(result,draft,context.locks??[]);
+ mark('guard',start);
+ if(repair)result.recommended_origin=repair.origin;
+ summary.hole_issues=[...new Set(holeReview.issues.map(e=>e.code))];
+ return result;
 }
