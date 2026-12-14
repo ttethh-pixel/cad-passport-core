@@ -74,7 +74,7 @@ def cards(root, output):
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('--root', type=Path, default=Path('D:/PDM'))
+    cli.add_argument('--root', type=Path, default=Path('C:/PDM'))
     cli.add_argument('--out', type=Path, required=True)
     options = cli.parse_args()
     cards(options.root, options.out)

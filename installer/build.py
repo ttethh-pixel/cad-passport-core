@@ -18,6 +18,9 @@ with zipfile.ZipFile(payload, 'x', compression=zipfile.ZIP_DEFLATED, compresslev
             continue
         if f.name in ('README.md','HARNESS-README.md') and len(rel.parts)==1:
             continue
+        # Setup writes the selected root. A blank selection means no PDM.
+        if rel.as_posix() == 'pdm.config.json':
+            continue
         z.write(f,rel.as_posix())
     z.write(node/'bin/node.exe','runtime/node.exe')
     z.write(node/'LICENSE','runtime/LICENSE')

@@ -33,6 +33,8 @@ if(process.argv[3]){
     await copyFile(path.join(build,name),path.join(out,'bridge',name));
 }
 await copy('pdm.config.example.json');
+// Ship the portable default, never the developer's private overrides.
+await copyFile(path.join(out,'pdm.config.example.json'),path.join(out,'pdm.config.json'));
 await walk('docs/pdm-assembly',rel=>rel.endsWith('.md'));
 await walk('mcp/pdm',rel=>rel.endsWith('.mjs'));
 await walk('mcp/assembly',rel=>rel.endsWith('.mjs')||rel.endsWith('/components.json'));

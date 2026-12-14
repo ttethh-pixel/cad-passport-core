@@ -1,6 +1,6 @@
 r"""Поиск кандидатов по силуэту. Python 3.10+, Pillow, NumPy.
 
-python tools/visual.py <путь-к-фото> [--projects D:\PDM\Проекты]
+python tools/visual.py <путь-к-фото> [--projects C:\PDM\Проекты]
 
 Прототип для светлого однородного фона и четырёхвидовых листов стенда.
 Читает только указанную картинку и листы общих видов. Не читает
@@ -106,7 +106,7 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
-    parser.add_argument("--projects", type=Path, default=Path(r"D:\PDM\Проекты"))
+    parser.add_argument("--projects", type=Path, default=Path(r"C:\PDM\Проекты"))
     args = parser.parse_args()
     print(json.dumps({"requires_confirmation": True,
                       "candidates": search(args.image, args.projects)},

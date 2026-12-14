@@ -101,7 +101,7 @@ def rank(image, root, files):
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('--root', type=Path, default=Path('D:/PDM'))
+    cli.add_argument('--root', type=Path, default=Path('C:/PDM'))
     cli.add_argument('--image', type=Path)
     cli.add_argument('--out', type=Path, required=True)
     opt = cli.parse_args()

@@ -1,3 +1,4 @@
+import {pathToFileURL} from 'node:url';
 // Resolve only registered PDM documents. The historical mapping.root is never opened.
 import {createHash} from 'node:crypto';
 import {lookupPackage} from '../cad-packages.mjs';
@@ -176,6 +177,19 @@ async function selected(io,cat,ref,method,detail={},options){
   const match={...short(ref),task:row.task,method,file:current,sha256:ref.sha256,revision,...detail};
   const reference={source:'pdm-part',id,file,sha256:ref.sha256,revision,method};
   const data={...pkg.data,source_id:match.id,revision,passport_path:passport,restriction:tab.restriction};
+  // Rebase only registered document links in the response. Never open the
+  // original absolute URL from a passport or change the signed source.
+  if(data.passport?.includes('file:///')){
+    for(const rel of tab.documents){
+      if(!link.documents[rel]||!['Проекты/','Архив/'].some(dir=>rel.startsWith(dir)))continue;
+      const suffix='/'+rel.replaceAll(' ','%20')+')';
+      if(!data.passport.includes(suffix))continue;
+      let target;
+      try{target=pathToFileURL(await io.path(rel)).href;}catch{target='';}
+      data.passport=data.passport.replace(/\]\(file:\/\/\/[A-Za-z]:\/PDM\/[^)\r\n]+\)/gu,
+        url=>url.endsWith(suffix)?(target?']('+target+')':'] (файл недоступен)'):url);
+    }
+  }
   if(pkg.package_id)pkg.package_id=digest(JSON.stringify([match.id,revision,pkg.package_id,pkg.stepPath]));
   return {...pkg,reference,data,match};
 }
