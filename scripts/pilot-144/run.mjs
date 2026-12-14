@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {McpClient} from '../../tests/mcp-client.mjs';
 import {pilotEnvironment144} from './settings.mjs';
 import {sweep144} from './sweep.mjs';
+import {envelopeEvidence144,reviewEnvelope144} from './envelope.mjs';
 
 const [output,provider,model,...inputs]=process.argv.slice(2);
 assert(output&&provider&&model&&inputs.length,'Usage: node run.mjs new-output loopback-api model image ...');
@@ -174,18 +175,46 @@ async function run(sourcePath,index){
     save();
     const readings=state.pages.flatMap(item=>item.rows.filter(r=>r.literal!==null)
       .map(({label_id,literal})=>({label_id,literal})));
-    const draft=await ask('geometry',geometryPrompt+
+    const outer=envelopeEvidence144(state.pages);
+    let draft=await ask('geometry',geometryPrompt+
       ' Общие единицы '+(unit??'не подтверждены. В unresolved отметь отсутствие единицы, любые операции остаются гипотезой.')+
-      '. Виды для компилятора '+JSON.stringify(views)+' Каталог номиналов '+JSON.stringify(marks)+
+      '. Предполагаемые наружные размеры с двумя опорами по осям '+JSON.stringify(outer)+
+      '. Не подставляй в габарит размер уступа, глубину или положение отверстия. '+
+      ' Виды для компилятора '+JSON.stringify(views)+' Каталог номиналов '+JSON.stringify(marks)+
       ' Буквальные чтения '+JSON.stringify(readings)+
       '. Заполни views [{id,kind,label,reviewed}] с ID из списка видов для компилятора. kind: view, section, detail, isometry, title или notes. '+
       'Рамки в исходных пикселях '+p.source.width+'×'+p.source.height+'. Для каждой ссылки в ops дай evidence {ref,op,parameter,view,locator,checked}; '+
       'op начинается с 1. locator описывает физические опоры и направление по этому виду. checked и reviewed ставь true только после явной сверки кадра и опор. '+
       'При нехватке сведений сохрани вопрос и объясни, что осталось неизвестным.',overview,2200);
-    if(draft)state.geometry_draft=draft;
+    if(draft){
+      state.geometry_draft=draft;
+      state.envelope_review=reviewEnvelope144(outer,draft);
+      save();
+      if(state.envelope_review.some(row=>/MISMATCH|HYPOTHESIS/.test(row.code))&&Array.isArray(draft.ops)){
+        const repair=await ask('repair_envelope','Перепроверь габариты и заготовку по выносным на чертеже. Исправь только size_mm и первую операцию заготовки. Остальные операции и базу сохрани. При недостатке доказательств добавь вопрос. Верни весь исходный JSON с правками. Наружные размеры '+
+          JSON.stringify(outer)+' Противоречия '+JSON.stringify(state.envelope_review)+' Черновик '+JSON.stringify(draft),overview,2200);
+        if(repair&&Array.isArray(repair.ops)){
+          const issues=reviewEnvelope144(outer,repair);
+          const sameContext=repair.ops[0]?.[0]===draft.ops[0]?.[0]&&JSON.stringify(repair.ops.slice(1))===JSON.stringify(draft.ops.slice(1))&&
+            JSON.stringify(repair.datum)===JSON.stringify(draft.datum);
+          const validShape=Array.isArray(repair.size_mm)&&repair.size_mm.length===3&&
+            repair.size_mm.every(value=>Number.isFinite(value)&&value>0)&&
+            typeof repair.description==='string'&&repair.description.trim()&&Array.isArray(repair.unresolved);
+          const adopted=!!validShape&&sameContext&&issues.length<state.envelope_review.length&&
+            issues.every(issue=>state.envelope_review.some(old=>issue.axis===old.axis&&issue.code===old.code));
+          state.envelope_repair={draft:repair,issues,adopted};
+          if(adopted){
+            state.original_geometry_draft=draft;
+            draft=repair;
+            state.geometry_draft=repair;
+            state.envelope_review=issues;
+          }
+        }
+      }
+    }
     save();
     if(!draft)state.questions.push({kind:'GEOMETRY_DRAFT',question:'Геометрический черновик не получен в допустимом JSON.'});
-    if(draft&&unit==='mm'&&Array.isArray(draft.ops)&&draft.ops.length){
+    if(draft&&unit==='mm'&&!state.envelope_review?.length&&Array.isArray(draft.ops)&&draft.ops.length){
       const {body}=await call('assess_shape',{...ref,draft});
       state.assessment={plan:body.plan,problems:body.problems,feature_review:body.feature_review};
       if(body.plan&&!body.feature_review?.blocked){
