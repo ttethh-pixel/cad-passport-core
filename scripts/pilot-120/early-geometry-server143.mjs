@@ -29,6 +29,7 @@ const server=fileURLToPath(new URL('../../mcp/engineer-server.mjs',import.meta.u
 const child=spawn(process.execPath,[server,'--dsh-vision'],{stdio:['pipe','pipe','inherit'],windowsHide:true});
 const pending=new Map();
 const metricsPath=process.env.TFLEX_PILOT_METRICS_143;
+const compactMode=process.env.TFLEX_PILOT_COMPACT_143==='1';
 const runEpoch=Number(process.env.TFLEX_PILOT_EPOCH_143)||null;
 const elapsed=()=>runEpoch===null?null:(Date.now()-runEpoch)/1000;
 const input=createInterface({input:process.stdin,crlfDelay:Infinity});
@@ -67,7 +68,15 @@ output.on('line',line=>{
     const content=response.result?.content??[];
     const frames=content.filter(item=>item.type==='image');
     const structured=response.result?.structuredContent;
-    appendFileSync(metricsPath,JSON.stringify({tool,started_s,finished_s:elapsed(),submitted_rows,
+    const compactFrames=compactMode&&frames.length?(structured?.fragments??[]).filter(fragment=>
+      content[fragment.image_number]?.type==='image'&&typeof fragment.label_id==='string'&&Array.isArray(fragment.crop)):[];
+    const compactEvidence=compactMode&&!response.result?.isError&&structured?.drawing_id&&Number.isSafeInteger(structured.revision)
+      ?[{drawing_id:structured.drawing_id,revision:structured.revision,
+        view_ids:(structured.roles?.views??[]).map(view=>view.id),
+        label_ids:compactFrames.map(fragment=>fragment.label_id),
+        crops:compactFrames.map(({label_id,crop})=>({label_id,crop}))}]
+      :null;
+    appendFileSync(metricsPath,JSON.stringify({tool,...(compactEvidence?{compact_evidence:compactEvidence}:{}),started_s,finished_s:elapsed(),submitted_rows,
       waiting_rows:structured?.pending_unit143?.length??0,accepted_rows:structured?.accepted?.length??0,seconds:(performance.now()-start)/1000,
       failed:Boolean(response.error||response.result?.isError),image_count:frames.length,
       image_base64_chars:frames.reduce((sum,item)=>sum+(item.data?.length??0),0),

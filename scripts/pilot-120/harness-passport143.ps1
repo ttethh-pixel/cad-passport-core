@@ -6,10 +6,12 @@ param(
  [ValidateSet('standard','focused','attached')][string]$Route='standard',
  [switch]$PreserveReadings,
  [switch]$ReadFirst,
+ [switch]$CompactPassport,
  [ValidateRange(0,3600)][int]$TimeLimitSeconds=0
 )
 $ErrorActionPreference='Stop'
 if($ReadFirst -and (!$PreserveReadings -or $Mode -ne 'combined')){throw 'ReadFirst requires the preserved-reading experiment in combined mode'}
+if($CompactPassport -and $Route -ne 'attached'){throw 'CompactPassport requires attached mode'}
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $cli=Join-Path $HOME 'AppData/Local/Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd'
 if(!(Test-Path -LiteralPath $cli)){throw 'DeepSeek Harness CLI is missing'}
@@ -70,14 +72,16 @@ foreach($n in 118..141){
 }
 if($Mode -eq 'combined'){$env:TFLEX_STUDY_143='combined'}
 $env:TFLEX_UNIT_RESUME_143=if($PreserveReadings){'1'}else{'0'}
+$env:TFLEX_PILOT_COMPACT_143=if($CompactPassport){'1'}else{'0'}
 $env:TFLEX_READ_FIRST_143=if($ReadFirst){'1'}else{'0'}
 $unitGuidance=if($PreserveReadings){'Если MCP вернул unit_question143, оставь эти чтения в паспорте как буквальные и задай один общий вопрос. Кадры уже сохранены. При ответе по примечанию MCP сам применит единицу к сохранённым строкам текущего листа.'}else{''}
+$finalFormat=if($CompactPassport){'Верни один компактный JSON без Markdown: status, views [{view_id,role}], features [{name,view_id,parameters:[{name,literal,label_id}]}], unresolved [{view_id,question,label_id либо box_px}]. Используй только view_id и label_id, полученные через MCP с этого листа. Метка размера ссылается на выданный кадр, не повторяй frame_id, хеши, координаты, опоры и данные источника в итоговом JSON. Для вопроса об отсутствующей надписи укажи box_px. Все обязательные конструктивные элементы включи в features или разнеси по адресным вопросам. Если какой-то элемент не подтверждён, верни NEEDS_EVIDENCE с вопросом. Если всё подтверждено, верни PASSPORT_FOR_REVIEW. Не разрешай построение.'}else{'Верни только JSON с полями status (PASSPORT_FOR_REVIEW либо NEEDS_EVIDENCE), views, features, unresolved. features содержит конструктивные элементы, их расположение и подтверждённые параметры; для каждого параметра укажи вид, буквальную надпись, метку или область в пикселях, две опоры где применимо. unresolved указывает вид, область и конкретный вопрос. Не разрешай построение и не выводи текст вне JSON.'}
 $prompt=@"
 Составь паспорт детали с нуля по единственному исходному изображению. Работай только через MCP tflex и его кадры. Запрещены shell, поиск/открытие других файлов, библиотека, готовые паспорта, вызовы CAD и построение.
 1. Вызови tflex_prepare_drawing_passport с image_path '$sourceArgument', passport_mode fresh и user_request 'Составь паспорт с нуля'. $nextTools
 2. Сверь виды, внешний профиль, отверстия, выступы, вырезы и базы. Используй возвращённые кандидаты и координаты для выбора фрагментов. Читай надписи по выданным кадрам. Пиксельные расстояния не дают номинал. Если доступен tflex_read_sheet_unit143, используй его для реально видимого общего примечания. В новом маршруте отдавай буквальную надпись в literal. Если основания или номинал не подтверждены, укажи точную причину.
 $unitGuidance
-3. Верни только JSON с полями status (PASSPORT_FOR_REVIEW либо NEEDS_EVIDENCE), views, features, unresolved. features содержит конструктивные элементы, их расположение и подтверждённые параметры; для каждого параметра укажи вид, буквальную надпись, метку или область в пикселях, две опоры где применимо. unresolved указывает вид, область и конкретный вопрос. Не разрешай построение и не выводи текст вне JSON.
+3. $finalFormat
 "@
 $env:TFLEX_PILOT_EPOCH_143=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds().ToString()
 $start=[Diagnostics.Stopwatch]::StartNew()
@@ -123,5 +127,5 @@ try{
 }finally{Pop-Location}
 if(Select-String -LiteralPath (Join-Path $run 'stderr.log') -Pattern 'tflex-passport143 .*initial connection|server instructions exceed' -Quiet){$status=91}
 $hash=(Get-FileHash -LiteralPath $inputFile).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; route=$Route; preserve_readings=[bool]$PreserveReadings; read_first=[bool]$ReadFirst; timed_out=$timedOut; limit_s=$TimeLimitSeconds; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
+[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; route=$Route; preserve_readings=[bool]$PreserveReadings; read_first=[bool]$ReadFirst; compact_passport=[bool]$CompactPassport; timed_out=$timedOut; limit_s=$TimeLimitSeconds; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
 exit $status

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {compactPassport143} from './compact-passport143.mjs';
 
 const [root,...ids]=process.argv.slice(2);
 assert(root&&ids.length,'node harness-passport143-audit.mjs run-root id ...');
@@ -127,14 +128,15 @@ const reports=ids.map(id=>{
   const payload=finished?.type==='final'&&typeof finished.text==='string'?parse(finished.text):null;
   const structure=payload&&!Array.isArray(payload)&&['NEEDS_EVIDENCE','PASSPORT_FOR_REVIEW'].includes(payload.status)&&
     [payload.views,payload.features,payload.unresolved].every(Array.isArray);
+  const compactCheck=run.compact_passport&&structure?compactPassport143(payload,metrics,prepared):null;
   const inspected=counts.interpretations_completed+counts.interpretations_inside_prepare>0||
     run.route==='attached'&&metrics?.some(row=>row.tool==='tflex_interpret_sheet'&&!row.failed);
   const generationLimited=finished?.type==='final'&&finished.reason?.kind==='max-tokens'&&
     fresh&&inspected&&otherAccess.length===0;
   const valid=run.exit_code===0&&finished?.reason?.kind==='completed'&&fresh&&inspected&&
-    otherAccess.length===0&&!counts.any_ready_for_construction&&Boolean(structure);
+    otherAccess.length===0&&!counts.any_ready_for_construction&&Boolean(structure)&&(!run.compact_passport||compactCheck?.ok===true);
   return {
-    id,route:run.route??'standard',read_first:run.read_first??false,source_sha256:run.source_sha256,events_sha256:sha(log),seconds:run.seconds,
+    id,route:run.route??'standard',read_first:run.read_first??false,compact_passport:run.compact_passport??false,compact_check:compactCheck,source_sha256:run.source_sha256,events_sha256:sha(log),seconds:run.seconds,
     status:valid?payload.status:run.timed_out?'TIMED_OUT':generationLimited?'GENERATION_LIMIT':'UNQUALIFIED',
     harness_reason:finished?.type==='final'?finished.reason?.kind??null:null,reported_status:structure?payload.status:null,
     fresh,inspected,other_access:otherAccess,calls:actions,trace:counts,
