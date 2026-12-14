@@ -70,12 +70,12 @@ test('verified bare readings stay pending and reuse their original frame after a
   const handling=row=>verifyLiteral143(row,verifiedUnit143(context,ref),true);
   const page=args=>dimension133(state,ref,plan,{page:1,...args},render,handling);
   const issued=page({});
-  const row={label_id:'A',frame_id:issued.items[0].frame_id,value:2.5,unit:'mm',kind:'linear',literal:'2,5'};
+  const row={label_id:'A',frame_id:issued.items[0].frame_id,value:2.5,unit:'mm',kind:'linear',literal:'2,5 ±0,1'};
   const submitted=page({page_id:issued.page_id,answers:[row]});
   assert.deepEqual(submitted.accepted,[]);
   assert.deepEqual(submitted.observations133.unit_question143.label_ids,['A']);
   assert.equal(submitted.observations133.items[0].status,'WAITING_SHEET_UNIT');
-  assert.equal(submitted.observations133.items[0].literal,'2,5');
+  assert.equal(submitted.observations133.items[0].literal,'2,5 ±0,1');
   assert.equal(submitted.observations133.items[0].mm,undefined);
   assert.throws(()=>page({retry_label:'A'}),/RETRY_NOT_ALLOWED/);
   const legacy=initial133(state,ref,plan,[{label_id:'A',kind:'linear',value:70,unit:'mm'}]);
@@ -93,5 +93,14 @@ test('verified bare readings stay pending and reuse their original frame after a
   assert.equal(resumed.observations133.items[0].mm,63.5);
   assert.equal(resumed.observations133.items[0].frame_id,row.frame_id);
   assert.equal(resumed.observations133.items[0].literal_evidence.unit_frame_id,noteFrame.frame_id);
+  assert.equal(resumed.observations133.items[0].literal_evidence.symmetric_tolerance,0.1);
   assert.equal(resumeUnit143(state,ref,unit.evidence),null);
+});
+
+test('the experimental parser preserves a symmetric tolerance without replacing the nominal', () => {
+  const row={value:8,unit:'mm',literal:'8 ±0,05 мм'};
+  assert.deepEqual(verifyLiteral143(row,undefined,true),{literal:'8 ±0,05 мм',symmetric_tolerance:0.05,unit_source:'dimension',unit_frame_id:null});
+  assert.equal(verifyLiteral143({...row,value:.05},undefined,true).error,'CHECK_LITERAL_VALUE');
+  assert.equal(verifyLiteral143({...row,literal:'8 ±50 mm'},undefined,true).error,'CHECK_LITERAL_TOLERANCE');
+  assert.equal(verifyLiteral143({...row,literal:'8 ±0,05 / 12'},undefined,true).error,'CHECK_LITERAL');
 });

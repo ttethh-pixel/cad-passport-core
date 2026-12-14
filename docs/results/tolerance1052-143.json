@@ -1,0 +1,63 @@
+[
+  {
+    "enabled": false,
+    "source_sha256": "1b1739f8c7c91b6465474c8803a3eca63f0a54de53a36cf697576d89beac05bb",
+    "values": [
+      {
+        "label_id": "L25",
+        "status": "UNREADABLE"
+      },
+      {
+        "label_id": "L11",
+        "status": "UNREADABLE"
+      }
+    ],
+    "questions": [
+      {
+        "label_id": "L25",
+        "frame_id": "db7a14e01301f44d460b54bc75de607c50b5ed98dbedd28a034590f5a9ae82f2",
+        "code": "READ_SHEET_UNIT"
+      },
+      {
+        "label_id": "L11",
+        "frame_id": "a702f7ec4369a862f8683eb56662e57dd602aba7c5b2b2559d629b1d1451e837",
+        "code": "CHECK_LITERAL"
+      }
+    ],
+    "seconds": 0.002790499999999156,
+    "ready_for_construction": false
+  },
+  {
+    "enabled": true,
+    "source_sha256": "1b1739f8c7c91b6465474c8803a3eca63f0a54de53a36cf697576d89beac05bb",
+    "values": [
+      {
+        "label_id": "L25",
+        "status": "WAITING_SHEET_UNIT",
+        "literal": "40",
+        "value": 40
+      },
+      {
+        "label_id": "L11",
+        "status": "WAITING_SHEET_UNIT",
+        "literal": "8 ±0,05",
+        "value": 8,
+        "symmetric_tolerance": 0.05
+      }
+    ],
+    "questions": [
+      {
+        "label_id": "L25",
+        "frame_id": "8fe0f2dd098cefa4a000b263c576e5c798a7859d32245d3123ff660606c7e9b3",
+        "code": "READ_SHEET_UNIT"
+      },
+      {
+        "label_id": "L11",
+        "frame_id": "c25383666e62bf02e5f541c56c9a95c007e166b2e491b4eda638d36ece2296fd",
+        "code": "READ_SHEET_UNIT"
+      }
+    ],
+    "seconds": 0.005899299999997311,
+    "ready_for_construction": false
+  }
+]

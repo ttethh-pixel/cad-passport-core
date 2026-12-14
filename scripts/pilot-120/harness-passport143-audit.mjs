@@ -12,6 +12,13 @@ const parse=text=>{
   try{return JSON.parse(text.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,''))}
   catch{return null}
 };
+function journalRows(text,timedOut){
+  const textWithoutBom=text.replace(/^\uFEFF/,'').trim();
+  if(!textWithoutBom)return [];
+  const lines=textWithoutBom.split(/\r?\n/);
+  if(timedOut&&!parse(lines.at(-1)))lines.pop();
+  return lines.map(JSON.parse);
+}
 const sourceOnlyTools=new Set(['read','read_image','glob','list_files']);
 const forbiddenMcp=/^tflex_(?:cad_|pdm_|assembly_|connect$|open_document$|save_document$|.*(?:build_cad_package|apply_selected|run_operation|execute_csharp))/;
 const line=value=>typeof value==='string'&&value.trim().length>0;
@@ -68,7 +75,12 @@ const reports=ids.map(id=>{
   if(!fs.existsSync(file)){
     const journal=path.join(dir,'events.jsonl');
     if(!fs.existsSync(journal))return {id,status:'NOT_STARTED'};
-    const events=fs.readFileSync(journal,'utf8').split(/\r?\n/).map(parse).filter(Boolean);
+    let text;
+    try{text=fs.readFileSync(journal,'utf8')}catch(error){
+      if(error.code==='EBUSY')return {id,status:'NOT_FINISHED',journal:'locked_during_write'};
+      throw error;
+    }
+    const events=text.split(/\r?\n/).map(parse).filter(Boolean);
     const current=trace(events);
     return {id,status:'NOT_FINISHED',last_tool:current.actions.at(-1)??null,trace:current.counts};
   }
@@ -77,7 +89,7 @@ const reports=ids.map(id=>{
   const input=path.resolve(dir,entries[0]);
   assert.equal(sha(fs.readFileSync(input)),run.source_sha256);
   const log=fs.readFileSync(path.join(dir,'events.jsonl'));
-  const events=log.toString('utf8').replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(JSON.parse);
+  const events=journalRows(log.toString('utf8'),run.timed_out);
   const {calls,actions,counts,prepares,outputs}=trace(events);
   const finished=events.at(-1);
   const [prepare]=prepares;
@@ -95,7 +107,7 @@ const reports=ids.map(id=>{
     return path.resolve(dir,event.input?.file_path??event.input?.path??'.')!==input;
   }).map(event=>event.tool);
   const metricsFile=path.join(dir,'mcp-times.jsonl');
-  const metrics=fs.existsSync(metricsFile)?fs.readFileSync(metricsFile,'utf8').trim().split(/\r?\n/).filter(Boolean).map(JSON.parse):null;
+  const metrics=fs.existsSync(metricsFile)?journalRows(fs.readFileSync(metricsFile,'utf8'),run.timed_out):null;
   const mcpSeconds=metrics?.reduce((sum,row)=>sum+row.seconds,0)??null;
   const payload=finished?.type==='final'&&typeof finished.text==='string'?parse(finished.text):null;
   const structure=payload&&!Array.isArray(payload)&&['NEEDS_EVIDENCE','PASSPORT_FOR_REVIEW'].includes(payload.status)&&
@@ -106,7 +118,7 @@ const reports=ids.map(id=>{
     otherAccess.length===0&&!counts.any_ready_for_construction&&Boolean(structure);
   return {
     id,route:run.route??'standard',source_sha256:run.source_sha256,events_sha256:sha(log),seconds:run.seconds,
-    status:valid?payload.status:'UNQUALIFIED',reported_status:structure?payload.status:null,
+    status:valid?payload.status:run.timed_out?'TIMED_OUT':'UNQUALIFIED',reported_status:structure?payload.status:null,
     fresh,inspected,other_access:otherAccess,calls:actions,trace:counts,
     performance:mcpSeconds===null?null:{mcp_seconds:mcpSeconds,other_wall_seconds:Math.max(0,run.seconds-mcpSeconds),
       image_count:metrics.reduce((sum,row)=>sum+row.image_count,0),mcp_tools:metrics},

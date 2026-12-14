@@ -4,7 +4,8 @@ param(
  [Parameter(Mandatory)][string]$NewWorkPath,
  [ValidateSet('base','combined')][string]$Mode='combined',
  [ValidateSet('standard','focused','attached')][string]$Route='standard',
- [switch]$PreserveReadings
+ [switch]$PreserveReadings,
+ [ValidateRange(0,3600)][int]$TimeLimitSeconds=0
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
@@ -76,12 +77,47 @@ $unitGuidance
 3. Верни только JSON с полями status (PASSPORT_FOR_REVIEW либо NEEDS_EVIDENCE), views, features, unresolved. features содержит конструктивные элементы, их расположение и подтверждённые параметры; для каждого параметра укажи вид, буквальную надпись, метку или область в пикселях, две опоры где применимо. unresolved указывает вид, область и конкретный вопрос. Не разрешай построение и не выводи текст вне JSON.
 "@
 $start=[Diagnostics.Stopwatch]::StartNew()
+$timedOut=$false
 Push-Location -LiteralPath $run
 try{
- & $cli --profile headless --patch $provider --patch $overlay --json --permission-mode workspace-write --approval-policy never $prompt 1> events.jsonl 2> stderr.log
- $status=$LASTEXITCODE
+ $cliArgs=@('--profile','headless','--patch',$provider,'--patch',$overlay,'--json','--permission-mode','workspace-write','--approval-policy','never',$prompt)
+ if($TimeLimitSeconds -eq 0){
+  & $cli @cliArgs 1> events.jsonl 2> stderr.log
+  $status=$LASTEXITCODE
+ }else{
+  # Same executable and entry point as the installed dsh.cmd. The owned process
+  # tree lets the panel advance after a timed-out document without stopping Strata.
+  $install=(Resolve-Path -LiteralPath (Join-Path (Split-Path -Parent $cli) '../../../..')).Path
+  $info=[Diagnostics.ProcessStartInfo]::new((Join-Path $install 'DeepSeek Harness.exe'))
+  $info.WorkingDirectory=$run
+  $info.UseShellExecute=$false
+  $info.CreateNoWindow=$true
+  $info.RedirectStandardOutput=$true
+  $info.RedirectStandardError=$true
+  $info.Environment['ELECTRON_RUN_AS_NODE']='1'
+  $info.ArgumentList.Add('--expose-internals')
+  $info.ArgumentList.Add((Join-Path $install 'resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js'))
+  foreach($arg in $cliArgs){$info.ArgumentList.Add($arg)}
+  $stdout=[IO.File]::Open((Join-Path $run 'events.jsonl'),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+  $stderr=[IO.File]::Open((Join-Path $run 'stderr.log'),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+  try{
+   $owned=[Diagnostics.Process]::Start($info)
+   $copies=@($owned.StandardOutput.BaseStream.CopyToAsync($stdout),$owned.StandardError.BaseStream.CopyToAsync($stderr))
+   if(!$owned.WaitForExit($TimeLimitSeconds*1000)){
+    $timedOut=$true
+    if(!$owned.HasExited){$owned.Kill($true)}
+    $owned.WaitForExit()
+   }
+   [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]$copies)
+   $status=if($timedOut){124}else{$owned.ExitCode}
+  }finally{
+   if($owned){$owned.Dispose()}
+   $stdout.Dispose()
+   $stderr.Dispose()
+  }
+ }
 }finally{Pop-Location}
 if(Select-String -LiteralPath (Join-Path $run 'stderr.log') -Pattern 'tflex-passport143 .*initial connection|server instructions exceed' -Quiet){$status=91}
 $hash=(Get-FileHash -LiteralPath $inputFile).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; route=$Route; preserve_readings=[bool]$PreserveReadings; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
+[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; route=$Route; preserve_readings=[bool]$PreserveReadings; timed_out=$timedOut; limit_s=$TimeLimitSeconds; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
 exit $status

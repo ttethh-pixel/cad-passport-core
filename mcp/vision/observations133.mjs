@@ -86,7 +86,8 @@ export function dimension133(state,ref,plan,args,render,checkLiteral){
   const old=log.entries.get(pending.label_id);
   if(old?.status==='UNREADABLE'){
    log.entries.set(pending.label_id,{...old,status:'WAITING_SHEET_UNIT',literal:pending.literal,
-    value:pending.value,reported_kind:pending.kind});
+    value:pending.value,reported_kind:pending.kind,
+    ...(pending.symmetric_tolerance===undefined?{}:{symmetric_tolerance:pending.symmetric_tolerance})});
   }
  }
  if(res.pending_unit143?.length)observations133=summary133(state,ref);
@@ -103,8 +104,9 @@ export function resumeUnit143(state,ref,note){
  if(log?.key!==referenceKey(ref)||!['mm','in'].includes(note?.unit)||typeof note.frame_id!=='string'||!note.frame_id)return null;
  const items=[...log.entries.values()].filter(row=>row.status==='WAITING_SHEET_UNIT');
  if(!items.length)return null;
- const answers=items.map(({label_id,value,reported_kind,literal})=>({label_id,value,unit:note.unit,kind:reported_kind,
-  literal_evidence:{literal,unit_source:'sheet_note',unit_frame_id:note.frame_id}}));
+ const answers=items.map(({label_id,value,reported_kind,literal,symmetric_tolerance})=>({label_id,value,unit:note.unit,kind:reported_kind,
+  literal_evidence:{literal,unit_source:'sheet_note',unit_frame_id:note.frame_id,
+    ...(symmetric_tolerance===undefined?{}:{symmetric_tolerance})}}));
  const observations133=record133(state,ref,items,answers,'unit_resume');
  return {resumed_labels:items.map(row=>row.label_id),observations133};
 }

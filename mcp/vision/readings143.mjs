@@ -41,16 +41,22 @@ export function verifiedUnit143(context, ref) {
 export function verifyLiteral143(answer, sheetUnit, retainPending=false) {
   if (answer.value === null) return {error:'UNREADABLE'};
   if (typeof answer.literal !== 'string' || answer.literal.length > 80) return {error:'READ_LITERAL'};
-  const match = /^(\d{1,7}(?:[.,]\d{1,6})?)(?:\s*([\p{L}]+))?$/u.exec(answer.literal.trim());
-  if (!match) return {error:'CHECK_LITERAL'};
-  const parsed = Number(match[1].replace(',','.'));
+  const literal=answer.literal.trim();
+  const plain=/^(\d{1,7}(?:[.,]\d{1,6})?)(?:\s*([\p{L}]+))?$/u.exec(literal);
+  const symmetric=retainPending&&/^(\d{1,7}(?:[.,]\d{1,6})?)\s*±\s*(\d{1,7}(?:[.,]\d{1,6})?)(?:\s*([\p{L}]+))?$/u.exec(literal);
+  if(!plain&&!symmetric)return {error:'CHECK_LITERAL'};
+  const parsed=Number((plain??symmetric)[1].replace(',','.'));
+  const suffix=plain?plain[2]:symmetric[3];
+  const tolerance=symmetric?Number(symmetric[2].replace(',','.')):null;
+  if(tolerance!==null&&tolerance>parsed)return {error:'CHECK_LITERAL_TOLERANCE'};
   const reported = typeof answer.value === 'string' && /^\d+(?:[.,]\d+)?$/.test(answer.value.trim()) ?
     Number(answer.value.trim().replace(',','.')) : answer.value;
   if (!(parsed > 0) || parsed > 1e6 || parsed !== reported) return {error:'CHECK_LITERAL_VALUE'};
-  const explicit = normalizeUnit(match[2]);
-  if (match[2] && !explicit) return {error:'CHECK_LITERAL_UNIT'};
+  const explicit = normalizeUnit(suffix);
+  if (suffix && !explicit) return {error:'CHECK_LITERAL_UNIT'};
   const unit = explicit ?? sheetUnit?.unit;
-  if (!unit) return {error:'READ_SHEET_UNIT',...(retainPending?{pending:{value:parsed,literal:answer.literal}}:{})};
+  const evidence={literal:answer.literal,...(tolerance===null?{}:{symmetric_tolerance:tolerance})};
+  if (!unit) return {error:'READ_SHEET_UNIT',...(retainPending?{pending:{value:parsed,...evidence}}:{})};
   if (normalizeUnit(answer.unit) !== unit) return {error:'CHECK_LITERAL_UNIT'};
-  return {literal:answer.literal,unit_source:explicit?'dimension':'sheet_note',unit_frame_id:explicit?null:sheetUnit.frame_id};
+  return {...evidence,unit_source:explicit?'dimension':'sheet_note',unit_frame_id:explicit?null:sheetUnit.frame_id};
 }
