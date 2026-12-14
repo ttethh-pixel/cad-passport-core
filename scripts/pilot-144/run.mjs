@@ -33,9 +33,9 @@ function boxOnSource(box,frame){
 
 function dimension(literal){
   const text=typeof literal==='string'&&literal.length<=80?literal.trim():null;
-  const match=text&&/^(\d{1,7}(?:[,.]\d{1,6})?)(?:\s*±\s*\d{1,7}(?:[,.]\d{1,6})?)?\s*(mm|мм|cm|см|in|дюйм)?$/u.exec(text);
+  const match=text&&/^(\d{1,7}(?:[,.]\d{1,6})?)(?:\s*±\s*\d{1,7}(?:[,.]\d{1,6})?)?\s*(mm|мм|cm|см|in|дюйм)?$/iu.exec(text);
   return {literal:text,value:match?Number(match[1].replace(',','.')):null,
-    unit:match?.[2]??'unknown',kind:'linear'};
+    unit:match?.[2]?.toLowerCase()??'unknown',kind:'linear'};
 }
 
 async function run(sourcePath,index){
