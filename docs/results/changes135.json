@@ -1,0 +1,167 @@
+[
+  {
+    "run": "clean135",
+    "id": "1038",
+    "n": "10",
+    "side": "1",
+    "expected": "outer",
+    "from": "unknown",
+    "to": "outer",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "clean135",
+    "id": "1029",
+    "n": "2",
+    "side": "0",
+    "expected": "outer",
+    "from": "unknown",
+    "to": "outer",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "clean135",
+    "id": "2004",
+    "n": "7",
+    "side": "1",
+    "expected": "edge",
+    "from": "unknown",
+    "to": "edge",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "clean135",
+    "id": "2004",
+    "n": "8",
+    "side": "1",
+    "expected": "edge",
+    "from": "unknown",
+    "to": "edge",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "repeat135",
+    "id": "1038",
+    "n": "10",
+    "side": "1",
+    "expected": "outer",
+    "from": "unknown",
+    "to": "outer",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "repeat135",
+    "id": "1029",
+    "n": "2",
+    "side": "0",
+    "expected": "outer",
+    "from": "unknown",
+    "to": "outer",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "repeat135",
+    "id": "2004",
+    "n": "7",
+    "side": "1",
+    "expected": "edge",
+    "from": "unknown",
+    "to": "edge",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "repeat135",
+    "id": "2004",
+    "n": "8",
+    "side": "1",
+    "expected": "edge",
+    "from": "unknown",
+    "to": "edge",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "reduced135",
+    "id": "1038",
+    "n": "2",
+    "side": "1",
+    "expected": "outer",
+    "from": "unknown",
+    "to": "outer",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "reduced135",
+    "id": "1038",
+    "n": "10",
+    "side": "1",
+    "expected": "outer",
+    "from": "unknown",
+    "to": "outer",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "reduced135",
+    "id": "1029",
+    "n": "1",
+    "side": "0",
+    "expected": "outer",
+    "from": "unknown",
+    "to": "outer",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "reduced135",
+    "id": "2004",
+    "n": "7",
+    "side": "1",
+    "expected": "edge",
+    "from": "unknown",
+    "to": "edge",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "reduced135",
+    "id": "2004",
+    "n": "8",
+    "side": "1",
+    "expected": "edge",
+    "from": "unknown",
+    "to": "edge",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "jpeg135",
+    "id": "1038",
+    "n": "10",
+    "side": "1",
+    "expected": "outer",
+    "from": "unknown",
+    "to": "outer",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "jpeg135",
+    "id": "1029",
+    "n": "2",
+    "side": "0",
+    "expected": "outer",
+    "from": "unknown",
+    "to": "outer",
+    "result": "gain",
+    "covered": true
+  }
+]
