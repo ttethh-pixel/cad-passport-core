@@ -1,3 +1,6 @@
+import {caption138,captionSheet138} from './caption138.mjs';
+import {findCaptionRegions138} from './caption-region138.mjs';
+const enabled138=()=>enabled137()&&process.env.TFLEX_STUDY_138==='combined';
 import {caption137} from './caption137.mjs';
 import {roleGeometry137} from './role-geometry137.mjs';
 import {issueCaptionContext137,transfer137} from './transfer137.mjs';
@@ -487,13 +490,16 @@ export async function runVision(store,name,a,preview){
   }
   if(name==='tflex_interpret_sheet'){
     const result=await interpretation();
-    const extra=['caption','combined'].includes(process.env.TFLEX_STUDY_123)?caption123(c.src,result):{};
+    const native=['caption','combined'].includes(process.env.TFLEX_STUDY_123)?caption123(c.src,result):{};
+    const beforeCaption138=performance.now();
+    const extra=enabled138()?caption138(c.src,result,native,await labels(c),findCaptionRegions138):native;
+    if(enabled138())extra.timings_ms={...result.timings_ms,caption138:performance.now()-beforeCaption138};
     if(['questions','combined'].includes(process.env.TFLEX_STUDY_125))conflict125(c.src,result,extra);
     if(enabled137()&&(a.caption_view137!==undefined||a.caption_id137!==undefined)){
       if(a.caption_view137===undefined||a.caption_answers!==undefined||a.caption_confirm137!==undefined||
         a.local_answers!==undefined||a.review_scope!==undefined||a.local_view136!==undefined||a.local_offset136!==undefined)
         throw Error('Request the caption context separately from review answers');
-      const focused=caption137(c.src,{...base,...result,...extra},{view_id:a.caption_view137,caption_id:a.caption_id137});
+      const focused=caption137(c.src,captionSheet138({...base,...result,...extra},extra.caption138?.views),{view_id:a.caption_view137,caption_id:a.caption_id137});
       const question=focused.caption137.questions.find(q=>q.view_id===a.caption_view137);
       const eligible=question.candidates.filter(q=>q.frame_id);
       const overview=focused.fragments.find(f=>f.purpose==='caption_context137');
@@ -501,8 +507,18 @@ export async function runVision(store,name,a,preview){
         issueCaptionContext137(c,base,overview,a.caption_view137,eligible[0].caption_id);
       return {...base,...focused};
     }
-    if(a.caption_answers!==undefined)
-      extra.caption_evidence124=captionAnswers124(extra.caption_review123?.requests??[],a.caption_answers);
+    if(a.caption_answers!==undefined){
+      const evidence=captionAnswers124(extra.caption_review123?.requests??[],a.caption_answers);
+      if(extra.caption138&&!a.caption_confirm137?.length){
+        const recovered=new Set(extra.caption138.candidates.map(c=>c.caption_id));
+        evidence.accepted=evidence.accepted.filter(q=>{
+          if(!recovered.has(q.caption_id))return true;
+          evidence.pending.push({...q,reason:'CHECK_RECOVERED_CAPTION'});
+          return false;
+        });
+      }
+      extra.caption_evidence124=evidence;
+    }
     if(enabled136('views')&&(a.local_view136!==undefined||a.local_offset136!==undefined)){
       if(a.local_view136===undefined||a.caption_answers!==undefined||a.local_answers!==undefined||a.review_scope!==undefined)
         throw Error('Request local view separately from review answers');
@@ -536,7 +552,7 @@ export async function runVision(store,name,a,preview){
         summary133(c.interpretation,base):(enabled134('correction')?local134:local133)(c.interpretation,base,checked,reviewed);
       if(enabled136('views'))Object.assign(checked,views136(c.src,checked,await labels(c)));
       if(enabled137()){
-        checked.caption137=caption137(c.src,checked).caption137;
+        checked.caption137=caption137(c.src,captionSheet138(checked,extra.caption138?.views)).caption137;
         return transfer137(checked,c,base,a.caption_confirm137,roleGeometry137);
       }
       return checked;

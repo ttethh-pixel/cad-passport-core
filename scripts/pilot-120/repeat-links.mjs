@@ -51,7 +51,7 @@ function bySource(dir){
      assert(active.has(t.label_id)&&!s.dimensions.ambiguous.includes(t.label_id));
    }
    const data=JSON.stringify([s.roles,s.dimensions,s.reading_tasks,...(s.queue132?[s.queue132]:[]),...(s.views132?[s.views132]:[]),...(s.local131?[s.local131]:[])]);
-   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study137||j.study136||j.study135||j.study134||j.study133||j.study132||j.study131||j.study130||j.study129||j.study128||j.study127||j.study126||j.study125||j.study124||j.study123||j.study122||j.study121}];
+   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study138||j.study137||j.study136||j.study135||j.study134||j.study133||j.study132||j.study131||j.study130||j.study129||j.study128||j.study127||j.study126||j.study125||j.study124||j.study123||j.study122||j.study121}];
  }));
 }
 const a=bySource(before),b=bySource(after);
