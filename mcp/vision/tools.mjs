@@ -1,3 +1,7 @@
+import {caption137} from './caption137.mjs';
+import {roleGeometry137} from './role-geometry137.mjs';
+import {issueCaptionContext137,transfer137} from './transfer137.mjs';
+const enabled137=()=>enabled136('combined')&&process.env.TFLEX_STUDY_137==='combined';
 import {axes136} from './axes136.mjs';
 import {walls136} from './walls136.mjs';
 import {views136} from './views136.mjs';
@@ -11,7 +15,7 @@ import {correction134,local134} from './correction134.mjs';
 import {arrows134} from './arrows134.mjs';
 const enabled134=mode=>enabled133('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_134);
 import {held133,context133} from './held133.mjs';
-import {dimension133,initial133,local133} from './observations133.mjs';
+import {dimension133,initial133,local133,summary133} from './observations133.mjs';
 const enabled133=mode=>enabled132('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_133);
 import {detail132} from './detail132.mjs';
 import {centers132,centerDatums132} from './centers132.mjs';
@@ -144,7 +148,7 @@ const specs={...analysisTools,
     {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
   tflex_profile_bands:['Получи перекрывающиеся участки вала или проверь отдельные ответы по ним. Только гипотеза.',
     {answers:list({type:'object'},8)}],
-  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска. Для проверки подписей верни caption_answers по выданным идентификаторам.',{...(enabled136('views')?{local_view136:str,local_offset136:int}:{}),...(enabled135('review')?{review_scope:choice('full','partial')}:{}),caption_answers:list(obj({caption_id:str,view_id:str,text:{type:'string',maxLength:100}}),8),local_answers:list(obj({caption_id:str,view_id:str,label_id:str,text:str,kind:choice('linear','diameter'),unit:str,role:str,axis:choice('X','Y','Z'),from:str,to:str}),64)}],
+  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска. Для проверки подписей верни caption_answers по выданным идентификаторам.',{...(enabled137()?{caption_view137:str,caption_id137:str,caption_confirm137:list(obj({view_id:str,caption_id:str,frame_id:str,text:{type:'string',maxLength:100}}),8)}:{}),...(enabled136('views')?{local_view136:str,local_offset136:int}:{}),...(enabled135('review')?{review_scope:choice('full','partial')}:{}),caption_answers:list(obj({caption_id:str,view_id:str,text:{type:'string',maxLength:100}}),8),local_answers:list(obj({caption_id:str,view_id:str,label_id:str,text:str,kind:choice('linear','diameter'),unit:str,role:str,axis:choice('X','Y','Z'),from:str,to:str}),64)}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
     {draft:{type:'object'},nominal_answer:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
@@ -485,6 +489,18 @@ export async function runVision(store,name,a,preview){
     const result=await interpretation();
     const extra=['caption','combined'].includes(process.env.TFLEX_STUDY_123)?caption123(c.src,result):{};
     if(['questions','combined'].includes(process.env.TFLEX_STUDY_125))conflict125(c.src,result,extra);
+    if(enabled137()&&(a.caption_view137!==undefined||a.caption_id137!==undefined)){
+      if(a.caption_view137===undefined||a.caption_answers!==undefined||a.caption_confirm137!==undefined||
+        a.local_answers!==undefined||a.review_scope!==undefined||a.local_view136!==undefined||a.local_offset136!==undefined)
+        throw Error('Request the caption context separately from review answers');
+      const focused=caption137(c.src,{...base,...result,...extra},{view_id:a.caption_view137,caption_id:a.caption_id137});
+      const question=focused.caption137.questions.find(q=>q.view_id===a.caption_view137);
+      const eligible=question.candidates.filter(q=>q.frame_id);
+      const overview=focused.fragments.find(f=>f.purpose==='caption_context137');
+      if(overview&&eligible.length===1&&question.candidates.length===1)
+        issueCaptionContext137(c,base,overview,a.caption_view137,eligible[0].caption_id);
+      return {...base,...focused};
+    }
     if(a.caption_answers!==undefined)
       extra.caption_evidence124=captionAnswers124(extra.caption_review123?.requests??[],a.caption_answers);
     if(enabled136('views')&&(a.local_view136!==undefined||a.local_offset136!==undefined)){
@@ -494,6 +510,9 @@ export async function runVision(store,name,a,preview){
       const sheet=views132(c.src,local131(c.src,{...result,...extra},found),found);
       return {...base,...views136(c.src,sheet,found,{view_id:a.local_view136,offset:a.local_offset136})};
     }
+    if(enabled137()&&a.caption_confirm137!==undefined&&
+       (!a.caption_answers?.length||a.local_answers!==undefined||a.review_scope!=='partial'))
+      throw Error('Confirm caption context in a separate partial review');
     const reviewed=enabled135('review')?caption135(extra,a.review_scope??'full',a.caption_answers,a.local_answers):undefined;
     if(extra.caption_evidence124&&['local','combined'].includes(process.env.TFLEX_STUDY_125))
       extra.local_tasks125=localTasks125(result,extra.caption_evidence124);
@@ -513,8 +532,13 @@ export async function runVision(store,name,a,preview){
     if(enabled131('local')){
       const sheet=local131(c.src,{...base,...result,...extra},await labels(c));
       const checked=enabled132('views')?views132(c.src,sheet,await labels(c)):sheet;
-      if(enabled133('readings'))checked.observations133=(enabled134('correction')?local134:local133)(c.interpretation,base,checked,reviewed);
+      if(enabled133('readings'))checked.observations133=enabled137()&&a.caption_confirm137!==undefined?
+        summary133(c.interpretation,base):(enabled134('correction')?local134:local133)(c.interpretation,base,checked,reviewed);
       if(enabled136('views'))Object.assign(checked,views136(c.src,checked,await labels(c)));
+      if(enabled137()){
+        checked.caption137=caption137(c.src,checked).caption137;
+        return transfer137(checked,c,base,a.caption_confirm137,roleGeometry137);
+      }
       return checked;
     }
     return {...base,...result,...extra};
