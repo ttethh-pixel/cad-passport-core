@@ -16,7 +16,9 @@ const root=path.resolve(output);
 mkdirSync(root);
 const env=pilotEnvironment144(path.join(root,'data'));
 const server=fileURLToPath(new URL('../../mcp/engineer-server.mjs',import.meta.url));
-const geometryPrompt=readFileSync(new URL('../pilot-1.10.6/prompt.txt',import.meta.url),'utf8').trim();
+const geometryPrompt=readFileSync(new URL('../pilot-1.10.6/prompt.txt',import.meta.url),'utf8').trim()
+  .replace('Номиналы задавай реальными числами . Никаких переменных.',
+    'size_mm всегда содержит числа. В параметрах ops используй ссылку ref из каталога проверяемых надписей, когда она соответствует размеру. Без ссылки число остаётся гипотезой.');
 const runSweep=process.env.TFLEX_PILOT_SWEEP_144!=='0';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 
@@ -165,13 +167,21 @@ async function run(sourcePath,index){
     if(runSweep)state.candidate_labels=state.sweep_batches.flatMap(batch=>batch.items.filter(row=>row.candidate_id&&['size','location'].includes(row.role))
       .map(({candidate_id,label_id,text,role,kind})=>({id:candidate_id,label_id,text,role,kind})));
     save();
-    const views=state.views.map(({id,role,axes})=>({id,role,axes}));
+    const {body:catalogue}=await call('shape_catalogue',ref);
+    const views=catalogue.views.map(({id,box,...view})=>({id,box,hint:view.kind??view.role??null}));
+    const marks=catalogue.items.map(({ref,field,text,box,kind})=>({ref,field,text,box,kind}));
+    state.geometry_catalogue={views,marks};
+    save();
     const readings=state.pages.flatMap(item=>item.rows.filter(r=>r.literal!==null)
       .map(({label_id,literal})=>({label_id,literal})));
     const draft=await ask('geometry',geometryPrompt+
       ' Общие единицы '+(unit??'не подтверждены. В unresolved отметь отсутствие единицы, любые операции остаются гипотезой.')+
-      '. Виды '+JSON.stringify(views)+' Буквальные чтения '+JSON.stringify(readings)+
-      ' ID сохранённых кандидатов '+JSON.stringify(state.candidate_labels??[])+' Если используешь ID в параметре операции, укажи evidence {ref,op,view,locator,checked}; op начинается с единицы, locator описывает физические опоры. Не придумывай привязки.',overview,2200);
+      '. Виды для компилятора '+JSON.stringify(views)+' Каталог номиналов '+JSON.stringify(marks)+
+      ' Буквальные чтения '+JSON.stringify(readings)+
+      '. Заполни views [{id,kind,label,reviewed}] с ID из списка видов для компилятора. kind: view, section, detail, isometry, title или notes. '+
+      'Рамки в исходных пикселях '+p.source.width+'×'+p.source.height+'. Для каждой ссылки в ops дай evidence {ref,op,parameter,view,locator,checked}; '+
+      'op начинается с 1. locator описывает физические опоры и направление по этому виду. checked и reviewed ставь true только после явной сверки кадра и опор. '+
+      'При нехватке сведений сохрани вопрос и объясни, что осталось неизвестным.',overview,2200);
     if(draft)state.geometry_draft=draft;
     save();
     if(!draft)state.questions.push({kind:'GEOMETRY_DRAFT',question:'Геометрический черновик не получен в допустимом JSON.'});
