@@ -1,0 +1,518 @@
+{
+  "scope": "offline association against same-source MCP artifacts; estimates use source pixels; no full passport scored",
+  "panels": [
+    {
+      "series": "relief143-baseline",
+      "inputs": 4,
+      "review_candidates": 2,
+      "cad_permissions": 0,
+      "measured_mean_ms": 0.816,
+      "measured_max_ms": 2.168
+    },
+    {
+      "series": "clean141",
+      "inputs": 11,
+      "review_candidates": 1,
+      "cad_permissions": 0,
+      "measured_mean_ms": 0.261,
+      "measured_max_ms": 1.782
+    },
+    {
+      "series": "reduced141",
+      "inputs": 11,
+      "review_candidates": 1,
+      "cad_permissions": 0,
+      "measured_mean_ms": 0.15,
+      "measured_max_ms": 1.059
+    },
+    {
+      "series": "jpeg141",
+      "inputs": 11,
+      "review_candidates": 1,
+      "cad_permissions": 0,
+      "measured_mean_ms": 0.172,
+      "measured_max_ms": 1.351
+    }
+  ],
+  "positives": [
+    {
+      "run": "relief143-baseline",
+      "index": 1,
+      "sha256": "fab878c8f62d44d50006cec103f973c6ed2880ec21a22f5d0a326149752947ce",
+      "elapsed_ms": 2.168,
+      "status": "CHECK_NOMINALS",
+      "items": [
+        {
+          "kind": "raised_feature",
+          "footprint": "straight_sides",
+          "footprint_visibility": "dense_trace",
+          "footprint_box_px": [
+            831,
+            883,
+            711,
+            357
+          ],
+          "projection_end": "top",
+          "height_px": [
+            120,
+            119
+          ],
+          "observations": [
+            {
+              "view_id": "P1",
+              "method": "footprint_trace"
+            },
+            {
+              "view_id": "P3",
+              "edge_ids": [
+                "S46",
+                "S194",
+                "S204",
+                "S21",
+                "S326",
+                "S334"
+              ],
+              "cap_px": 497,
+              "shoulder_px": 617
+            },
+            {
+              "view_id": "P4",
+              "edge_ids": [
+                "S98",
+                "S181",
+                "S177",
+                "S70",
+                "S314",
+                "S324"
+              ],
+              "cap_px": 498,
+              "shoulder_px": 617
+            }
+          ],
+          "height_reading_candidates": [],
+          "requires": [
+            "READ_HEIGHT",
+            "READ_FOOTPRINT",
+            "VERIFY_DATUM"
+          ]
+        }
+      ],
+      "requests": [],
+      "ready_for_construction": false,
+      "units": "source_px",
+      "id": 1012
+    },
+    {
+      "run": "relief143-baseline",
+      "index": 4,
+      "sha256": "1b1739f8c7c91b6465474c8803a3eca63f0a54de53a36cf697576d89beac05bb",
+      "elapsed_ms": 1.03,
+      "status": "CHECK_NOMINALS",
+      "items": [
+        {
+          "kind": "raised_feature",
+          "footprint": "circular_outline",
+          "footprint_visibility": "dense_trace",
+          "footprint_box_px": [
+            1116,
+            1077,
+            91,
+            91
+          ],
+          "projection_end": "top",
+          "height_px": [
+            50,
+            48
+          ],
+          "observations": [
+            {
+              "view_id": "P1",
+              "method": "footprint_trace"
+            },
+            {
+              "view_id": "P3",
+              "edge_ids": [
+                "S173",
+                "S301",
+                "S304",
+                "S21",
+                "S63",
+                "S50"
+              ],
+              "cap_px": 353,
+              "shoulder_px": 403
+            },
+            {
+              "view_id": "P2",
+              "edge_ids": [
+                "S175",
+                "S296",
+                "S298",
+                "S19",
+                "S66",
+                "S60"
+              ],
+              "cap_px": 355,
+              "shoulder_px": 403
+            }
+          ],
+          "height_reading_candidates": [
+            {
+              "view_id": "P3",
+              "label_id": "L11",
+              "box_px": [
+                1412,
+                235,
+                32,
+                95
+              ],
+              "anchors_px": [
+                [
+                  1427,
+                  354
+                ],
+                [
+                  1427,
+                  402
+                ]
+              ]
+            }
+          ],
+          "requires": [
+            "READ_HEIGHT",
+            "READ_FOOTPRINT",
+            "VERIFY_DATUM"
+          ]
+        }
+      ],
+      "requests": [],
+      "ready_for_construction": false,
+      "units": "source_px",
+      "id": 1052
+    },
+    {
+      "run": "clean141",
+      "index": 5,
+      "sha256": "56bece924c52ca28a6195564487ce56b691646acf46a51286216a6a382374ea2",
+      "elapsed_ms": 1.782,
+      "status": "CHECK_NOMINALS",
+      "items": [
+        {
+          "kind": "raised_feature",
+          "footprint": "circular_outline",
+          "footprint_visibility": "interrupted_trace",
+          "footprint_box_px": [
+            1418,
+            909,
+            192,
+            192
+          ],
+          "projection_end": "bottom",
+          "height_px": [
+            47,
+            50
+          ],
+          "observations": [
+            {
+              "view_id": "P1",
+              "method": "footprint_trace"
+            },
+            {
+              "view_id": "P3",
+              "edge_ids": [
+                "S92",
+                "S420",
+                "S426",
+                "S32",
+                "S149",
+                "S151"
+              ],
+              "cap_px": 428,
+              "shoulder_px": 381
+            },
+            {
+              "view_id": "P2",
+              "edge_ids": [
+                "S91",
+                "S413",
+                "S416",
+                "S19",
+                "S155",
+                "S148"
+              ],
+              "cap_px": 431,
+              "shoulder_px": 381
+            }
+          ],
+          "height_reading_candidates": [
+            {
+              "view_id": "P3",
+              "label_id": "L28",
+              "box_px": [
+                1879,
+                389,
+                40,
+                40
+              ],
+              "anchors_px": [
+                [
+                  1897,
+                  382
+                ],
+                [
+                  1897,
+                  430
+                ]
+              ]
+            },
+            {
+              "view_id": "P2",
+              "label_id": "L29",
+              "box_px": [
+                174,
+                391,
+                38,
+                37
+              ],
+              "anchors_px": [
+                [
+                  191,
+                  382
+                ],
+                [
+                  191,
+                  430
+                ]
+              ]
+            }
+          ],
+          "requires": [
+            "READ_HEIGHT",
+            "READ_FOOTPRINT",
+            "VERIFY_DATUM"
+          ]
+        }
+      ],
+      "requests": [],
+      "ready_for_construction": false,
+      "units": "source_px",
+      "id": 1038
+    },
+    {
+      "run": "reduced141",
+      "index": 5,
+      "sha256": "912a864974997a7109098980cfed385dd8561c9e8b58829c4f4f8452c07266d9",
+      "elapsed_ms": 1.059,
+      "status": "CHECK_NOMINALS",
+      "items": [
+        {
+          "kind": "raised_feature",
+          "footprint": "circular_outline",
+          "footprint_visibility": "interrupted_trace",
+          "footprint_box_px": [
+            1063,
+            682,
+            144,
+            143
+          ],
+          "projection_end": "bottom",
+          "height_px": [
+            35,
+            35
+          ],
+          "observations": [
+            {
+              "view_id": "P1",
+              "method": "footprint_trace"
+            },
+            {
+              "view_id": "P2",
+              "edge_ids": [
+                "S77",
+                "S509",
+                "S513",
+                "S22",
+                "S165",
+                "S181"
+              ],
+              "cap_px": 321,
+              "shoulder_px": 286
+            },
+            {
+              "view_id": "P3",
+              "edge_ids": [
+                "S84",
+                "S502",
+                "S505",
+                "S24",
+                "S176",
+                "S169"
+              ],
+              "cap_px": 321,
+              "shoulder_px": 286
+            }
+          ],
+          "height_reading_candidates": [
+            {
+              "view_id": "P2",
+              "label_id": "L26",
+              "box_px": [
+                1410,
+                292,
+                30,
+                30
+              ],
+              "anchors_px": [
+                [
+                  1423,
+                  287
+                ],
+                [
+                  1423,
+                  323
+                ]
+              ]
+            },
+            {
+              "view_id": "P3",
+              "label_id": "L27",
+              "box_px": [
+                130,
+                293,
+                30,
+                28
+              ],
+              "anchors_px": [
+                [
+                  143,
+                  287
+                ],
+                [
+                  143,
+                  323
+                ]
+              ]
+            }
+          ],
+          "requires": [
+            "READ_HEIGHT",
+            "READ_FOOTPRINT",
+            "VERIFY_DATUM"
+          ]
+        }
+      ],
+      "requests": [],
+      "ready_for_construction": false,
+      "units": "source_px",
+      "id": 1038
+    },
+    {
+      "run": "jpeg141",
+      "index": 5,
+      "sha256": "eeeff603148c1435fb6fe00b08fce1fc27fd1c845fb9e0b62e64d59c6725873d",
+      "elapsed_ms": 1.351,
+      "status": "CHECK_NOMINALS",
+      "items": [
+        {
+          "kind": "raised_feature",
+          "footprint": "circular_outline",
+          "footprint_visibility": "interrupted_trace",
+          "footprint_box_px": [
+            1419,
+            909,
+            192,
+            192
+          ],
+          "projection_end": "bottom",
+          "height_px": [
+            49,
+            50
+          ],
+          "observations": [
+            {
+              "view_id": "P1",
+              "method": "footprint_trace"
+            },
+            {
+              "view_id": "P2",
+              "edge_ids": [
+                "S87",
+                "S420",
+                "S426",
+                "S22",
+                "S153",
+                "S155"
+              ],
+              "cap_px": 430,
+              "shoulder_px": 381
+            },
+            {
+              "view_id": "P3",
+              "edge_ids": [
+                "S88",
+                "S413",
+                "S416",
+                "S19",
+                "S158",
+                "S152"
+              ],
+              "cap_px": 431,
+              "shoulder_px": 381
+            }
+          ],
+          "height_reading_candidates": [
+            {
+              "view_id": "P2",
+              "label_id": "L28",
+              "box_px": [
+                1879,
+                389,
+                40,
+                40
+              ],
+              "anchors_px": [
+                [
+                  1897,
+                  382
+                ],
+                [
+                  1897,
+                  430
+                ]
+              ]
+            },
+            {
+              "view_id": "P3",
+              "label_id": "L29",
+              "box_px": [
+                174,
+                391,
+                40,
+                37
+              ],
+              "anchors_px": [
+                [
+                  192,
+                  382
+                ],
+                [
+                  192,
+                  430
+                ]
+              ]
+            }
+          ],
+          "requires": [
+            "READ_HEIGHT",
+            "READ_FOOTPRINT",
+            "VERIFY_DATUM"
+          ]
+        }
+      ],
+      "requests": [],
+      "ready_for_construction": false,
+      "units": "source_px",
+      "id": 1038
+    }
+  ]
+}

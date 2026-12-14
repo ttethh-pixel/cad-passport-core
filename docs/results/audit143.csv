@@ -1,0 +1,13 @@
+before,after,metric,expected,kept,gained,lost,wrong,unresolved
+baseline143\clean,combined143\clean,link,126,107,0,0,0,19
+baseline143\clean,combined143\clean,axis,52,41,0,0,0,11
+baseline143\clean,combined143\clean,outer,118,86,4,0,0,28
+baseline143\clean,combined143\clean,edge,74,24,0,0,0,50
+baseline143\reduced,combined143\reduced,link,126,85,0,0,0,41
+baseline143\reduced,combined143\reduced,axis,52,28,0,0,0,24
+baseline143\reduced,combined143\reduced,outer,118,79,2,0,0,37
+baseline143\reduced,combined143\reduced,edge,74,13,0,0,0,61
+baseline143\jpeg,combined143\jpeg,link,126,95,0,0,0,31
+baseline143\jpeg,combined143\jpeg,axis,52,34,0,0,0,18
+baseline143\jpeg,combined143\jpeg,outer,118,84,4,0,0,30
+baseline143\jpeg,combined143\jpeg,edge,74,20,0,0,0,54

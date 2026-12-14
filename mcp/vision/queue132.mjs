@@ -31,7 +31,7 @@ export function queue132(sheet){
   instruction:'Запроси page по номеру. Для next прочитай каждую надпись и верни page_id и answers с label_id, frame_id, value, unit, kind. При сомнении value=null. Для held проверь связь визуально. Не назначай номинал.' ,groups:pages};
 }
 
-export function page132(state,ref,plan,args,render){
+export function page132(state,ref,plan,args,render,checkLiteral){
  const page=plan.groups.find(p=>p.page===args.page);
  if(!page)throw Error('UNKNOWN_PAGE');
  const receipts=state.receipts132??=new Map();
@@ -49,7 +49,18 @@ export function page132(state,ref,plan,args,render){
    if(r.value!==null&&(!['linear',page.items.find(t=>t.label_id===r.label_id).kind].includes(r.kind)||r.value===undefined))
      throw Error('CHECK_KIND');
   }
-  const bound=bindReadings(page.items,rows);
+  const verified=new Map(),questions=[];
+  const screened=checkLiteral?rows.map(row=>{
+    const evidence=checkLiteral(row);
+    if(!evidence.error){verified.set(row.label_id,evidence);return row}
+    if(evidence.error!=='UNREADABLE')questions.push({label_id:row.label_id,frame_id:row.frame_id,code:evidence.error});
+    return {...row,value:null};
+  }):rows;
+  const bound=bindReadings(page.items,screened);
+  if(checkLiteral){
+    bound.accepted=bound.accepted.map(row=>({...row,literal_evidence:verified.get(row.label_id)}));
+    bound.reading_questions143=questions;
+  }
   if(bound.rejected.some(r=>r.code!=='UNREADABLE'))throw Error('CHECK_READING');
   issued.closed=true;
   return {...bound,page_id:issued.id,review_only:true,fragments:[],evidence:page.items.map(t=>({...t,frame_id:issued.frames.get(t.label_id)}))};
@@ -66,5 +77,6 @@ export function page132(state,ref,plan,args,render){
  });
  if(!issued)receipts.set(key,{id,frames,closed:false});
  return {...page,items,review_only:true,page_id:id,submitted:!!issued?.closed,fragments,
-   instruction:page.mode==='held'?'Сверь концы с выносными на исходнике. Ввод заблокирован.':plan.instruction};
+   instruction:page.mode==='held'?'Сверь концы с выносными на исходнике. Ввод заблокирован.':plan.instruction+
+     (checkLiteral?' Передай буквальную надпись в literal. Для номинала без суффикса сначала подтверди общее примечание через tflex_read_sheet_unit143.':'')};
 }

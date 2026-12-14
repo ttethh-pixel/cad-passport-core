@@ -1,0 +1,153 @@
+{
+  "1003": {
+    "observations": [
+      {
+        "role": "L26",
+        "session_id": "session-b3397bb1-d8d7-4cd5-af88-0424e592bcdd",
+        "literal": "15",
+        "image_sha256": "e892c81de47ee72de00b523d673168b2789eb97c1ef1e5c7c8f09ee947fad378",
+        "events_sha256": "9025f160eb7bd1891c695a3245e695c5c4fa5515e4505d77432b91362efa99b5",
+        "successful_tool": "read_image"
+      },
+      {
+        "role": "L34",
+        "session_id": "session-a58d28f1-5505-4c87-a726-b2b9102dcbd3",
+        "literal": "55",
+        "image_sha256": "7de70fb7d84e915279d491d5e9afa1f40db67abfdf27765521012d5fcee92d87",
+        "events_sha256": "d2d37d7d4cf2b352be7f7a0e7cf61c0316f83416ff593a969ef9c91b32ccd1a9",
+        "successful_tool": "read_image"
+      }
+    ],
+    "source": "927e1105ea99ddf2ce7143a7cb208156865b9fecd43b9dfa4cd77270cc7b356a",
+    "frames": [
+      {
+        "label_id": "L26",
+        "sha256": "e892c81de47ee72de00b523d673168b2789eb97c1ef1e5c7c8f09ee947fad378",
+        "box": [
+          825,
+          715,
+          26,
+          22
+        ]
+      },
+      {
+        "label_id": "L34",
+        "sha256": "7de70fb7d84e915279d491d5e9afa1f40db67abfdf27765521012d5fcee92d87",
+        "box": [
+          1061,
+          756,
+          26,
+          22
+        ]
+      }
+    ],
+    "baseline": {
+      "accepted": [
+        {
+          "label_id": "L26",
+          "value": 15,
+          "unit": "mm",
+          "kind": "linear"
+        },
+        {
+          "label_id": "L34",
+          "value": 55,
+          "unit": "mm",
+          "kind": "linear"
+        }
+      ],
+      "seconds": {
+        "prepare": 0.29526990000000003,
+        "analysis": 7.2010301,
+        "page": 0.008809900000000198,
+        "submit": 0.001456000000000131
+      }
+    },
+    "candidate": {
+      "accepted": [],
+      "questions": [
+        {
+          "label_id": "L26",
+          "frame_id": "4eba758d586e6c71206ad9273525666cf895168edaf2e8c08f671567be0459f3",
+          "code": "READ_SHEET_UNIT"
+        },
+        {
+          "label_id": "L34",
+          "frame_id": "58dc1981232e6ffb96f369ef2a2d92223f5d4e733e28c4f42853ea64e15bd419",
+          "code": "READ_SHEET_UNIT"
+        }
+      ],
+      "retry": {
+        "count": 1,
+        "label_id": "L26"
+      },
+      "seconds": {
+        "prepare": 0.3235407,
+        "analysis": 7.4251138,
+        "page": 0.010870300000000497,
+        "submit": 0.002126299999999901
+      }
+    }
+  },
+  "1022": {
+    "observations": [
+      {
+        "role": "L25",
+        "session_id": "session-3b6df968-1fb5-4f9a-a098-706cbfa1c2d8",
+        "literal": "40",
+        "image_sha256": "a1cd97b99e2dc6938e883516d20f287e63fdf0908c4465c5669c4e1362eee52c",
+        "events_sha256": "f002f871c1d6c5fb5aae059354da1cffaf76255486acd07830ab016a16b9edc7",
+        "successful_tool": "read_image"
+      }
+    ],
+    "source": "6a61356eb5544fc9d2dbb9b7ca98848fd16368d89276620fcdf68ba7c6dfa917",
+    "frames": [
+      {
+        "label_id": "L25",
+        "sha256": "a1cd97b99e2dc6938e883516d20f287e63fdf0908c4465c5669c4e1362eee52c",
+        "box": [
+          288,
+          600,
+          27,
+          23
+        ]
+      }
+    ],
+    "baseline": {
+      "accepted": [
+        {
+          "label_id": "L25",
+          "value": 40,
+          "unit": "mm",
+          "kind": "linear"
+        }
+      ],
+      "seconds": {
+        "prepare": 0.31257399999999996,
+        "analysis": 4.3796412,
+        "page": 0.004914600000000064,
+        "submit": 0.0013675999999995837
+      }
+    },
+    "candidate": {
+      "accepted": [],
+      "questions": [
+        {
+          "label_id": "L25",
+          "frame_id": "87c676205801831a1e513cf8ff48f333fc746d9a2225eea3702356a3fa868960",
+          "code": "READ_SHEET_UNIT"
+        }
+      ],
+      "retry": {
+        "count": 1,
+        "label_id": "L25"
+      },
+      "seconds": {
+        "prepare": 0.2858317000000001,
+        "analysis": 4.3580626,
+        "page": 0.004655099999999948,
+        "submit": 0.001947400000000016
+      }
+    }
+  }
+}

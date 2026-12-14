@@ -9,7 +9,7 @@ const descriptions={
 };
 const ask=(code,view_id,extra={})=>({review_only:true,status:code,questions:[{view_id,code,question:descriptions[code],...extra}]});
 
-function readUnit(literal,confirmation){
+export function readUnit(literal,confirmation){
  if(typeof literal!=='string'||literal.length>140)return null;
  const text=literal.trim().toUpperCase().replace(/\s+/g,' ').replace(/^[A-Z]\.\s+/,'').replace(/\.$/,'');
  if(/^(?:ALL )?DIMENSIONS (?:ARE )?IN (?:MILLIMETERS|MILLIMETRES|MM)$/.test(text)||

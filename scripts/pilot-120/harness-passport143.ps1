@@ -1,0 +1,68 @@
+param(
+ [Parameter(Mandatory)][string]$SourceImage,
+ [Parameter(Mandatory)][string]$ProviderPatch,
+ [Parameter(Mandatory)][string]$NewWorkPath,
+ [ValidateSet('base','combined')][string]$Mode='combined'
+)
+$ErrorActionPreference='Stop'
+$root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$cli=Join-Path $HOME 'AppData/Local/Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd'
+if(!(Test-Path -LiteralPath $cli)){throw 'DeepSeek Harness CLI is missing'}
+$provider=(Resolve-Path -LiteralPath $ProviderPatch).Path
+$urls=@(Get-Content -LiteralPath $provider | Select-String '^\s*baseURL:\s*' | ForEach-Object {($_.Line -split ':\s+',2)[1].Trim()})
+if($urls.Count -ne 1){throw 'A single local provider is required'}
+$uri=[Uri]$urls[0]
+if(!$uri.IsLoopback -or $uri.Scheme -notin @('http','https')){throw 'Provider URL must be on loopback'}
+$source=Get-Item -LiteralPath $SourceImage
+if($source.Extension -notin '.png','.jpg','.jpeg'){throw 'Expected one raster source'}
+if(Test-Path -LiteralPath $NewWorkPath){throw 'Use a new output directory'}
+$run=(New-Item -ItemType Directory -Path $NewWorkPath).FullName
+$sourceName='input'+$source.Extension.ToLowerInvariant()
+$inputFile=Join-Path $run $sourceName
+Copy-Item -LiteralPath $source.FullName -Destination $inputFile
+$node=(Get-Command node.exe -ErrorAction Stop).Source.Replace("'","''")
+$mcp=(Join-Path $root 'mcp').Replace("'","''")
+$patch=@"
+- insert:
+    - id: tflex-passport143
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: tflex
+        transport: stdio
+        command: '$node'
+        args: ['./engineer-server.mjs', '--dsh-vision']
+        cwd: '$mcp'
+        toolCallTimeoutMs: 120000
+        startupTimeoutMs: 30000
+        maxInstructionBytes: 120000
+        failOnStartupError: true
+"@
+$overlay=Join-Path $run 'vision.yml'
+[IO.File]::WriteAllText($overlay,$patch)
+$env:DSH_HOME=Join-Path $run 'home'
+$env:TFLEX_ASSISTANT_DATA=Join-Path $run 'data'
+$env:TFLEX_PILOT_CROPS='1'
+foreach($flag in (Get-ChildItem Env: | Where-Object Name -match '^TFLEX_(STUDY_\d+|OFFLINE_.*)$')){
+ [Environment]::SetEnvironmentVariable($flag.Name,$null,'Process')
+}
+foreach($n in 118..141){
+ $value=switch($n){120{'conflict'} 121{'joint'} 124{'guarded'} 128{'guarded'} default{'combined'}}
+ [Environment]::SetEnvironmentVariable("TFLEX_STUDY_$n",$value,'Process')
+}
+if($Mode -eq 'combined'){$env:TFLEX_STUDY_143='combined'}
+$prompt=@"
+Составь паспорт детали с нуля по единственному исходному изображению. Работай только через MCP tflex и его кадры. Запрещены shell, поиск/открытие других файлов, библиотека, готовые паспорта, вызовы CAD и построение.
+1. Вызови tflex_prepare_drawing_passport с image_path '$inputFile', passport_mode fresh и user_request 'Составь паспорт с нуля'. Затем tflex_start_analysis и tflex_interpret_sheet для текущего листа.
+2. Сверь виды, внешний профиль, отверстия, выступы, вырезы и базы. Используй возвращённые кандидаты и координаты для выбора фрагментов. Читай надписи по выданным кадрам. Пиксельные расстояния не дают номинал. Если доступен tflex_read_sheet_unit143, используй его для реально видимого общего примечания. В новом маршруте отдавай буквальную надпись в literal. Если основания или номинал не подтверждены, укажи точную причину.
+3. Верни только JSON с полями status (PASSPORT_FOR_REVIEW либо NEEDS_EVIDENCE), views, features, unresolved. features содержит конструктивные элементы, их расположение и подтверждённые параметры; для каждого параметра укажи вид, буквальную надпись, метку или область в пикселях, две опоры где применимо. unresolved указывает вид, область и конкретный вопрос. Не разрешай построение и не выводи текст вне JSON.
+"@
+$start=[Diagnostics.Stopwatch]::StartNew()
+Push-Location -LiteralPath $run
+try{
+ & $cli --profile headless --patch $provider --patch $overlay --json --permission-mode workspace-write --approval-policy never $prompt 1> events.jsonl 2> stderr.log
+ $status=$LASTEXITCODE
+}finally{Pop-Location}
+if(Select-String -LiteralPath (Join-Path $run 'stderr.log') -Pattern 'tflex-passport143 .*initial connection|server instructions exceed' -Quiet){$status=91}
+$hash=(Get-FileHash -LiteralPath $inputFile).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
+exit $status

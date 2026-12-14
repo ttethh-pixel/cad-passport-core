@@ -1,3 +1,9 @@
+import {unit143,verifiedUnit143,verifyLiteral143} from './readings143.mjs';
+import {outerSupports143} from './outer-supports143.mjs';
+import {steppedBores143} from './bores143.mjs';
+import {associateRaisedFeatures143} from './raised-features143.mjs';
+const enabled143=mode=>enabled136('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_143);
+const reading143=()=>enabled143('reading');
 import {issueChain140,submitChain140} from './chain-frames140.mjs';
 import {checkChainValues140} from './chain-values140.mjs';
 const enabled140=()=>enabled139()&&process.env.TFLEX_STUDY_140==='combined';
@@ -147,8 +153,11 @@ const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'inte
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
   ...(enabled132('queue')?{tflex_dimension_page:['Запроси группу размерных надписей по page из queue132. Для чтений верни page_id и answers. Привязки held доступны только для просмотра.',
-    {page:int,page_id:str,...(enabled134('correction')?{correct_label:str,verify_bases:list(str,2,2),verify_view:str,verify_axis:str,verify_anchors:list(list({type:'number'},2,2),2,2)}:{}),...(enabled133('held')?{context_label:str}:{}),...(enabled133('readings')?{retry_label:str}:{}),answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str}),4,1)},['page']]}:{}),
+    {page:int,page_id:str,...(enabled134('correction')?{correct_label:str,verify_bases:list(str,2,2),verify_view:str,verify_axis:str,verify_anchors:list(list({type:'number'},2,2),2,2)}:{}),...(enabled133('held')?{context_label:str}:{}),...(enabled133('readings')?{retry_label:str}:{}),answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str,...(reading143()?{literal:{type:'string',maxLength:80}}:{})},
+      ['label_id','frame_id','value','unit','kind']),4,1)},['page']]}:{}),
   ...(enabled136('pdf')?{tflex_review_pdf_reading:['Запиши ответ по выданному кадру PDF для инженерной сверки.',{label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,checked_context:{type:'boolean'}},['label_id','frame_id','value','unit']]}:{}),
+  ...(reading143()?{tflex_read_sheet_unit143:['Получи фрагмент общего примечания о единицах либо подтверди его буквальное чтение.',
+    {box,frame_id:str,literal:{type:'string',maxLength:140},unit_confirmed:choice('mm','in')},[]]}:{}),
   ...(enabled140()?{tflex_chain_readings140:['Сверь буквальные чтения одной локальной цепи и единицы по выданным кадрам.',{chain_id:str,unit_frame_id:str,unit_literal:{type:'string',maxLength:140},unit_confirmed:choice('mm','in'),answers:list(obj({label_id:str,frame_id:str,literal:{type:'string',maxLength:80}}),12)},['chain_id','unit_frame_id','unit_literal','answers']]}:{}),
   tflex_bind_readings:['Прими отдельные ответы по меткам текущей ревизии, исключи дубликаты и нечисловые значения.',
     {answers:list({type:'object'},64)},['answers']],
@@ -303,6 +312,7 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
+  if(name==='tflex_read_sheet_unit143'&&reading143())return {...base,...unit143(c,base,c.src,a)};
   if(name==='tflex_chain_readings140'&&enabled140())return {...base,...submitChain140(c,base,a,checkChainValues140)};
   if(name==='tflex_review_pdf_reading'&&enabled136('pdf'))return {...base,...submitPdfReading136(c,base,a)};
   if(name==='tflex_detect_labels'&&a.pdf_box!==undefined){
@@ -416,6 +426,11 @@ export async function runVision(store,name,a,preview){
     if(enabled135('edge'))edge135(c.src,value,await labels(c));
     if(enabled136('walls'))walls136(c.src,value);
     if(enabled136('axes'))axes136(c.src,value);
+    if(enabled143('supports')){
+      const t=performance.now();
+      outerSupports143(c.src,value);
+      value.timings_ms.supports143=performance.now()-t;
+    }
     c.interpretation={revision:r.revision,value,crops124,review135:enabled135('review')};
     return value;
   }
@@ -445,6 +460,16 @@ export async function runVision(store,name,a,preview){
     const data={roles,material,dimensions,hypotheses,families:reading.families,
       brief,anchors,axial,
       warnings:reading.warnings,timings_ms,units:'source_px',next:'tflex_assess_shape'};
+    if(enabled143('bores')){
+      const t=performance.now();
+      data.bores143=steppedBores143(c.src,value,c.layers);
+      timings_ms.bores143=performance.now()-t;
+    }
+    if(enabled143('features')){
+      const t=performance.now();
+      data.raised_features143=associateRaisedFeatures143(c.src,value);
+      timings_ms.features143=performance.now()-t;
+    }
     if(dimensions.frame_review?.length)data.warnings=[...reading.warnings,'VERIFY_TOLERANCE_FRAME_BEFORE_SCALING'];
     if(enabled117('budget')||['budget','combined'].includes(process.env.TFLEX_STUDY_118))data.budget117=(await drawing(c)).budget117;
     if(value.report.recovery119)data.recovery119=value.report.recovery119;
@@ -491,12 +516,13 @@ export async function runVision(store,name,a,preview){
     }
     if(a.retry_label!==undefined&&!enabled133('readings'))throw Error('RETRY_DISABLED');
     const handle=a.correct_label!==undefined?correction134:enabled133('readings')?dimension133:page132;
+    const checkLiteral=reading143()?row=>verifyLiteral143(row,verifiedUnit143(c,base)):undefined;
     return {...base,...handle(state,base,queue132(ctx),a,id=>{
       const l=found.find(x=>x.id===id);
       if(!l)throw Error('UNKNOWN_LABEL');
       const crop=state.crops124?.get(id);
       return labelCrop(c.src,crop?{...l,reading_box120:crop}:l);
-    })};
+    },checkLiteral)};
   }
   if(name==='tflex_interpret_sheet'){
     const result=await interpretation();

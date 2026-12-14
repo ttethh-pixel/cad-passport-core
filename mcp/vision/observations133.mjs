@@ -27,15 +27,19 @@ export function record133(state,ref,items,readings,source){
   const mm=answer.value*factors.get(answer.unit);
   const valid=Number.isFinite(mm)&&mm>0&&['linear',kind].includes(answer.kind)&&['overall','step'].includes(kind);
   const row={label_id:id,view_id,axis,kind,anchors_px,bases,crop,rotation,frame_id,source,
-    value:answer.value,unit:answer.unit,reported_kind:answer.kind,mm:valid?mm:null};
+    value:answer.value,unit:answer.unit,reported_kind:answer.kind,mm:valid?mm:null,
+    ...(answer.literal_evidence?{literal_evidence:answer.literal_evidence}:{})};
   if(old&&old.status!=='UNREADABLE'){
    if(!valid||!same(old,row)){
      old.status='CONFLICT';
      if(state.review135&&old.conflict)reject135(old,row);
      old.conflict??=row;
-   }else if(!old.sources.includes(source)){
-     old.sources.push(source);
-     if(frame_id&&!old.frame_id)Object.assign(old,{frame_id,crop,rotation});
+   }else{
+     if(!old.sources.includes(source))old.sources.push(source);
+     if(frame_id&&(!old.frame_id||answer.literal_evidence&&!old.literal_evidence)){
+       Object.assign(old,{frame_id,crop,rotation});
+       if(answer.literal_evidence)old.literal_evidence=answer.literal_evidence;
+     }
    }
   }else log.entries.set(id,{...row,sources:[source],status:valid?'REVIEW':'CHECK_KIND_OR_UNIT'});
  }
@@ -50,7 +54,7 @@ export function summary133(state,ref){
   instruction:'Черновик только текущего листа и ревизии в этой сессии. Для непрочитанной надписи повтори tflex_dimension_page с исходным page и retry_label. Сверь конфликты и базы до переноса в паспорт.'};
 }
 
-export function dimension133(state,ref,plan,args,render){
+export function dimension133(state,ref,plan,args,render,checkLiteral){
  const log=ledger(state,ref);
  const page=plan.groups.find(p=>p.page===args.page);
  if(!page)throw Error('UNKNOWN_PAGE');
@@ -63,7 +67,7 @@ export function dimension133(state,ref,plan,args,render){
   session=log.retry.get(id);
   plan={...plan,groups:[{...page,items:[item]}]};
  }
- const res=page132(session,ref,plan,args,render);
+ const res=page132(session,ref,plan,args,render,checkLiteral);
  if(res.items){
   if(!res.submitted)log.frames.set(res.page_id,res.items);
   return res;

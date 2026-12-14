@@ -6,7 +6,7 @@ const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const geometry=r=>[r.view_id,r.axis,r.kind,r.bases,r.anchors_px];
 
 // Only a fresh observation on exactly the same two endpoints may resolve a numeric dispute.
-export function correction134(state,ref,plan,args,render){
+export function correction134(state,ref,plan,args,render,checkLiteral){
  summary133(state,ref);
  const log=state.observations133,id=args.correct_label,old=log.entries.get(id);
  const page=plan.groups.find(p=>p.page===args.page);
@@ -24,7 +24,7 @@ export function correction134(state,ref,plan,args,render){
    args.verify_view!==item.view_id||!equal(args.verify_anchors,item.anchors_px)))throw Error('CHECK_BASES');
  const one={groups:[{...page,items:[item]}],
   instruction:'Прочитай фрагмент заново. Сверь на листе вид, ось, обе базы и координаты концов. Верни correct_label, page, page_id, verify_view, verify_axis, verify_bases, verify_anchors и один ответ с frame_id. При сомнении value=null.'};
- const res=page132(session,ref,one,args,render);
+ const res=page132(session,ref,one,args,render,checkLiteral);
  if(res.items){session.items=res.items;return res}
  sessions.delete(id);
  const fresh=record133({},ref,session.items,res.accepted,'correction').items[0];

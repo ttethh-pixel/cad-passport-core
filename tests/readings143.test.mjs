@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createRequire} from 'node:module';
+import {dimension133} from '../mcp/vision/observations133.mjs';
+import {unit143, verifiedUnit143, verifyLiteral143} from '../mcp/vision/readings143.mjs';
+
+const require=createRequire(new URL('../mcp/package.json',import.meta.url));
+const {PNG}=require('pngjs');
+
+test('bare numerals require a registered note and explicit unit or value conflicts are rejected', () => {
+  const row={value:'12,5',unit:'mm',literal:'12,5'};
+  assert.equal(verifyLiteral143(row).error,'READ_SHEET_UNIT');
+  const sheetUnit={unit:'mm',frame_id:'note'};
+  assert.deepEqual(verifyLiteral143(row,sheetUnit),{literal:'12,5',unit_source:'sheet_note',unit_frame_id:'note'});
+  assert.equal(verifyLiteral143({...row,unit:'cm'},sheetUnit).error,'CHECK_LITERAL_UNIT');
+  assert.equal(verifyLiteral143({...row,value:125},sheetUnit).error,'CHECK_LITERAL_VALUE');
+  assert.equal(verifyLiteral143({...row,literal:'Ø12,5'},sheetUnit).error,'CHECK_LITERAL');
+  assert.equal(verifyLiteral143({...row,literal:'12,5 ±0,1'},sheetUnit).error,'CHECK_LITERAL');
+  assert.deepEqual(verifyLiteral143({...row,literal:'12,5 mm'}),{
+    literal:'12,5 mm',unit_source:'dimension',unit_frame_id:null
+  });
+});
+
+test('a unit note is tied to the source image and the current drawing revision', () => {
+  const context={},ref={drawing_id:'drawing',revision:'revision'};
+  const src=new PNG({width:120,height:60});
+  src.data.fill(255);
+  const box=[15,20,60,12];
+  const first=unit143(context,ref,src,{box});
+  assert.deepEqual(first.fragments[0].crop,box);
+  assert.equal(first.fragments[0].frame_id,first.frame_id);
+  assert.throws(()=>unit143(context,ref,src,{frame_id:'foreign',literal:'ALL DIMENSIONS ARE IN MILLIMETERS'}),/WRONG_UNIT_FRAME/);
+  assert.equal(unit143(context,ref,src,{frame_id:first.frame_id,literal:'UNREADABLE'}).status,'READ_SHEET_UNIT');
+  assert.equal(unit143(context,ref,src,{frame_id:first.frame_id,literal:'ALL DIMENSIONS ARE IN MILLIMITERS',unit_confirmed:'mm'}).status,'SHEET_UNIT_FOR_REVIEW');
+  assert.equal(verifiedUnit143(context,ref).unit,'mm');
+  assert.equal(verifiedUnit143(context,{...ref,revision:'other'}),undefined);
+});
+
+test('a suspect value is retried alone without dropping other checked page records', () => {
+  const state={},ref={drawing_id:'drawing',revision:'revision'};
+  const items=['first','suspect'].map((label_id,k)=>({label_id,view_id:'view',axis:'x',kind:'step',
+    anchors_px:[[k,0],[k+1,0]],bases:['edge','edge']}));
+  const plan={instruction:'Read',groups:[{page:1,mode:'first',items}]};
+  const render=label_id=>({label_id,crop:[0,0,4,4],rotation:0,png:'example'});
+  const check=row=>verifyLiteral143(row,{unit:'mm',frame_id:'unit'});
+  const page=args=>dimension133(state,ref,plan,{page:1,...args},render,check);
+  const first=page({});
+  const read=(item,value,literal)=>({label_id:item.label_id,frame_id:item.frame_id,value,literal,unit:'mm',kind:'linear'});
+  const answers=first.items.map((item,k)=>read(item,k?12:10,k?'21':'10'));
+  const wrong=answers.map((row,k)=>({...row,frame_id:answers[1-k].frame_id}));
+  assert.throws(()=>page({page_id:first.page_id,answers:wrong}),/WRONG_FRAME/);
+  const partial=page({page_id:first.page_id,answers});
+  assert.deepEqual(partial.accepted.map(row=>row.label_id),['first']);
+  assert.deepEqual(partial.reading_questions143.map(row=>row.code),['CHECK_LITERAL_VALUE']);
+  assert.equal(partial.observations133.items[0].literal_evidence.unit_frame_id,'unit');
+  const retry=page({retry_label:'suspect'});
+  assert.equal(retry.items.length,1);
+  assert.notEqual(retry.items[0].frame_id,first.items[1].frame_id);
+  const result=page({retry_label:'suspect',page_id:retry.page_id,answers:[read(retry.items[0],21,'21')]});
+  assert.deepEqual(result.observations133.items[0],partial.observations133.items[0]);
+  assert.deepEqual(result.observations133.items.map(row=>row.mm),[10,21]);
+});
