@@ -1,0 +1,4033 @@
+{
+  "queue132": {
+    "2004": {
+      "links": [],
+      "requests": [
+        {
+          "label_id": "L22",
+          "focus_px": [
+            1422,
+            992
+          ],
+          "source_box_px": [
+            1400,
+            954,
+            41,
+            54
+          ]
+        },
+        {
+          "label_id": "L23",
+          "focus_px": [
+            1444,
+            987
+          ],
+          "source_box_px": [
+            1428,
+            965,
+            55,
+            41
+          ]
+        },
+        {
+          "label_id": "L36",
+          "focus_px": [
+            1444,
+            1089
+          ],
+          "source_box_px": [
+            1428,
+            1065,
+            55,
+            41
+          ]
+        },
+        {
+          "label_id": "L57",
+          "focus_px": [
+            532,
+            593
+          ],
+          "source_box_px": [
+            509,
+            555,
+            41,
+            54
+          ]
+        },
+        {
+          "label_id": "L68",
+          "focus_px": [
+            1422,
+            1086
+          ],
+          "source_box_px": [
+            1400,
+            1070,
+            41,
+            57
+          ]
+        }
+      ],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L56",
+            "L59",
+            "L26",
+            "L33"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L4",
+            "L8",
+            "L11",
+            "L51"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L52",
+            "L53",
+            "L54",
+            "L55"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L58"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "next",
+          "label_ids": [
+            "L27",
+            "L64"
+          ]
+        },
+        {
+          "page": 6,
+          "mode": "next",
+          "label_ids": [
+            "L29",
+            "L28",
+            "L60",
+            "L67"
+          ]
+        }
+      ]
+    },
+    "2006": {
+      "links": [],
+      "requests": [
+        {
+          "label_id": "L7",
+          "focus_px": [
+            791,
+            401
+          ],
+          "source_box_px": [
+            769,
+            364,
+            41,
+            53
+          ]
+        },
+        {
+          "label_id": "L50",
+          "focus_px": [
+            552,
+            492
+          ],
+          "source_box_px": [
+            529,
+            476,
+            41,
+            57
+          ]
+        }
+      ],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L5",
+            "L27",
+            "L8",
+            "L11"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L17"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L12",
+            "L49",
+            "L6"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L21"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L29"
+          ]
+        }
+      ]
+    },
+    "2011": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": []
+    },
+    "3001": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L32",
+            "L23",
+            "L9",
+            "L6"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L10",
+            "L8",
+            "L13"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L14"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L21",
+            "L28"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L3"
+          ]
+        }
+      ]
+    }
+  },
+  "centers132": {
+    "2004": {
+      "links": [],
+      "requests": [
+        {
+          "label_id": "L22",
+          "focus_px": [
+            1422,
+            992
+          ],
+          "source_box_px": [
+            1400,
+            954,
+            41,
+            54
+          ]
+        },
+        {
+          "label_id": "L23",
+          "focus_px": [
+            1444,
+            987
+          ],
+          "source_box_px": [
+            1428,
+            965,
+            55,
+            41
+          ]
+        },
+        {
+          "label_id": "L36",
+          "focus_px": [
+            1444,
+            1089
+          ],
+          "source_box_px": [
+            1428,
+            1065,
+            55,
+            41
+          ]
+        },
+        {
+          "label_id": "L57",
+          "focus_px": [
+            532,
+            593
+          ],
+          "source_box_px": [
+            509,
+            555,
+            41,
+            54
+          ]
+        },
+        {
+          "label_id": "L68",
+          "focus_px": [
+            1422,
+            1086
+          ],
+          "source_box_px": [
+            1400,
+            1070,
+            41,
+            57
+          ]
+        }
+      ],
+      "held": [],
+      "chains": []
+    },
+    "2006": {
+      "links": [
+        {
+          "label_id": "L54",
+          "view_id": "P1",
+          "axis": "Z",
+          "box": [
+            579,
+            1088,
+            9,
+            20
+          ],
+          "kind": "step",
+          "origin": "centers132",
+          "segment": "centers-L54",
+          "anchors": [
+            [
+              588,
+              1003
+            ],
+            [
+              588,
+              1141
+            ]
+          ],
+          "span_px": 138,
+          "centers132": {
+            "hub_px": [
+              588,
+              1003
+            ],
+            "concentric": [
+              {
+                "r": 48,
+                "hits": 48,
+                "inside": 38,
+                "outside": 46
+              },
+              {
+                "r": 63,
+                "hits": 48,
+                "inside": 46,
+                "outside": 47
+              }
+            ],
+            "hole_px": [
+              588,
+              1141
+            ],
+            "hit": {
+              "r": 9,
+              "hits": 48,
+              "inside": 36,
+              "outside": 43
+            },
+            "opposite_px": [
+              588,
+              865
+            ],
+            "mirror": {
+              "r": 9,
+              "hits": 48,
+              "inside": 39,
+              "outside": 45
+            },
+            "arrows": [
+              {
+                "offset_px": 6,
+                "gain": 0.6823529411764706
+              },
+              {
+                "offset_px": 5,
+                "gain": 0.4862745098039214
+              }
+            ]
+          },
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null
+        }
+      ],
+      "requests": [
+        {
+          "label_id": "L7",
+          "focus_px": [
+            791,
+            401
+          ],
+          "source_box_px": [
+            769,
+            364,
+            41,
+            53
+          ]
+        },
+        {
+          "label_id": "L50",
+          "focus_px": [
+            552,
+            492
+          ],
+          "source_box_px": [
+            529,
+            476,
+            41,
+            57
+          ]
+        }
+      ],
+      "held": [],
+      "chains": []
+    },
+    "3001": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": []
+    }
+  },
+  "scale132": {
+    "2006": {
+      "links": [
+        {
+          "label_id": "L32",
+          "view_id": "P1",
+          "axis": "Z",
+          "box": [
+            433,
+            814,
+            10,
+            18
+          ],
+          "kind": "step",
+          "origin": "centers132",
+          "segment": "centers-L32",
+          "anchors": [
+            [
+              441,
+              752
+            ],
+            [
+              441,
+              855
+            ]
+          ],
+          "span_px": 103,
+          "centers132": {
+            "hub_px": [
+              441,
+              752
+            ],
+            "concentric": [
+              {
+                "r": 35,
+                "hits": 48,
+                "inside": 43,
+                "outside": 33
+              },
+              {
+                "r": 47,
+                "hits": 48,
+                "inside": 45,
+                "outside": 45
+              }
+            ],
+            "hole_px": [
+              441,
+              855
+            ],
+            "hit": {
+              "r": 7,
+              "hits": 48,
+              "inside": 32,
+              "outside": 43
+            },
+            "opposite_px": [
+              441,
+              649
+            ],
+            "mirror": {
+              "r": 7,
+              "hits": 47,
+              "inside": 36,
+              "outside": 43
+            },
+            "arrows": [
+              {
+                "offset_px": 4,
+                "gain": 0.4784313725490197
+              },
+              {
+                "offset_px": 4,
+                "gain": 0.25098039215686274
+              }
+            ]
+          },
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null
+        }
+      ],
+      "requests": [],
+      "held": [],
+      "chains": []
+    }
+  },
+  "lossy132": {
+    "2006": {
+      "links": [
+        {
+          "label_id": "L33",
+          "view_id": "P1",
+          "axis": "Z",
+          "box": [
+            575,
+            1085,
+            19,
+            28
+          ],
+          "kind": "step",
+          "origin": "centers132",
+          "segment": "centers-L33",
+          "anchors": [
+            [
+              588,
+              1003
+            ],
+            [
+              588,
+              1141
+            ]
+          ],
+          "span_px": 138,
+          "centers132": {
+            "hub_px": [
+              588,
+              1003
+            ],
+            "concentric": [
+              {
+                "r": 48,
+                "hits": 48,
+                "inside": 38,
+                "outside": 44
+              },
+              {
+                "r": 63,
+                "hits": 48,
+                "inside": 46,
+                "outside": 47
+              }
+            ],
+            "hole_px": [
+              588,
+              1141
+            ],
+            "hit": {
+              "r": 9,
+              "hits": 48,
+              "inside": 36,
+              "outside": 43
+            },
+            "opposite_px": [
+              588,
+              865
+            ],
+            "mirror": {
+              "r": 9,
+              "hits": 48,
+              "inside": 39,
+              "outside": 45
+            },
+            "arrows": [
+              {
+                "offset_px": 6,
+                "gain": 0.6666666666666667
+              },
+              {
+                "offset_px": 5,
+                "gain": 0.4980392156862745
+              }
+            ]
+          },
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null
+        }
+      ],
+      "requests": [
+        {
+          "label_id": "L52",
+          "focus_px": [
+            552,
+            492
+          ],
+          "source_box_px": [
+            529,
+            476,
+            43,
+            60
+          ]
+        }
+      ],
+      "held": [],
+      "chains": []
+    }
+  },
+  "views132": {
+    "2011": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [
+        {
+          "view_id": "P2",
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "traces": [
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S280"
+              ],
+              "from_px": [
+                312,
+                1195
+              ],
+              "to_px": [
+                312,
+                900
+              ],
+              "samples": 296,
+              "hits": 295,
+              "distinct": 251,
+              "max_gap_px": 1
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S279"
+              ],
+              "from_px": [
+                878,
+                1156
+              ],
+              "to_px": [
+                878,
+                859
+              ],
+              "samples": 298,
+              "hits": 296,
+              "distinct": 290,
+              "max_gap_px": 2
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S292"
+              ],
+              "from_px": [
+                922,
+                1156
+              ],
+              "to_px": [
+                921,
+                822
+              ],
+              "samples": 335,
+              "hits": 334,
+              "distinct": 327,
+              "max_gap_px": 1
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S121",
+                "S125"
+              ],
+              "from_px": [
+                1188,
+                1195
+              ],
+              "to_px": [
+                1188,
+                983
+              ],
+              "samples": 213,
+              "hits": 213,
+              "distinct": 211,
+              "max_gap_px": 0
+            }
+          ],
+          "missing_ids": [
+            "L94",
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "code": "READ_CAPTION"
+        }
+      ]
+    },
+    "3001": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": []
+    }
+  },
+  "detail132": {
+    "2004": {
+      "links": [],
+      "requests": [
+        {
+          "label_id": "L22",
+          "focus_px": [
+            1422,
+            992
+          ],
+          "source_box_px": [
+            1400,
+            954,
+            41,
+            55
+          ],
+          "text_box_px": [
+            1416,
+            970,
+            9,
+            10
+          ],
+          "stroke_box_px": [
+            1419,
+            992,
+            5,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L23",
+          "focus_px": [
+            1444,
+            987
+          ],
+          "source_box_px": [
+            1428,
+            965,
+            55,
+            41
+          ],
+          "text_box_px": [
+            1457,
+            981,
+            10,
+            9
+          ],
+          "stroke_box_px": [
+            1443,
+            984,
+            3,
+            5
+          ],
+          "direction": "horizontal",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L36",
+          "focus_px": [
+            1444,
+            1089
+          ],
+          "source_box_px": [
+            1428,
+            1065,
+            55,
+            44
+          ],
+          "text_box_px": [
+            1457,
+            1081,
+            10,
+            9
+          ],
+          "stroke_box_px": [
+            1443,
+            1089,
+            3,
+            6
+          ],
+          "direction": "horizontal",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L57",
+          "focus_px": [
+            532,
+            593
+          ],
+          "source_box_px": [
+            509,
+            555,
+            43,
+            55
+          ],
+          "text_box_px": [
+            525,
+            571,
+            9,
+            11
+          ],
+          "stroke_box_px": [
+            528,
+            592,
+            10,
+            4
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L68",
+          "focus_px": [
+            1422,
+            1086
+          ],
+          "source_box_px": [
+            1400,
+            1070,
+            41,
+            57
+          ],
+          "text_box_px": [
+            1416,
+            1100,
+            9,
+            11
+          ],
+          "stroke_box_px": [
+            1419,
+            1084,
+            5,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        }
+      ],
+      "held": [],
+      "chains": []
+    },
+    "2006": {
+      "links": [],
+      "requests": [
+        {
+          "label_id": "L7",
+          "focus_px": [
+            791,
+            401
+          ],
+          "source_box_px": [
+            769,
+            364,
+            41,
+            54
+          ],
+          "text_box_px": [
+            785,
+            380,
+            9,
+            10
+          ],
+          "stroke_box_px": [
+            786,
+            401,
+            7,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L50",
+          "focus_px": [
+            552,
+            492
+          ],
+          "source_box_px": [
+            529,
+            476,
+            43,
+            57
+          ],
+          "text_box_px": [
+            545,
+            506,
+            9,
+            11
+          ],
+          "stroke_box_px": [
+            547,
+            490,
+            11,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        }
+      ],
+      "held": [],
+      "chains": []
+    },
+    "3001": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": []
+    }
+  },
+  "clean132": {
+    "1003": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L17",
+            "L23",
+            "L41",
+            "L21"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L27"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L34"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L26"
+          ]
+        }
+      ]
+    },
+    "1007": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L20",
+            "L38",
+            "L14",
+            "L27"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L28",
+            "L26"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "held",
+          "label_ids": [
+            "L15"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L42"
+          ]
+        }
+      ]
+    },
+    "1022": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L14",
+            "L44",
+            "L21",
+            "L19"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L25"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L26"
+          ]
+        }
+      ]
+    },
+    "1029": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L32",
+            "L37",
+            "L15",
+            "L12"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L18"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L23",
+            "L68"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L11"
+          ]
+        }
+      ]
+    },
+    "1038": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L10",
+            "L56",
+            "L24",
+            "L19"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L35"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L36",
+            "L28"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L23"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L29"
+          ]
+        }
+      ]
+    },
+    "1053": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L49",
+            "L76",
+            "L45",
+            "L60"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L116"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L18",
+            "L26",
+            "L38",
+            "L39"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L25",
+            "L27",
+            "L16"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L77"
+          ]
+        },
+        {
+          "page": 6,
+          "mode": "held",
+          "label_ids": [
+            "L17",
+            "L24"
+          ]
+        },
+        {
+          "page": 7,
+          "mode": "held",
+          "label_ids": [
+            "L36",
+            "L37"
+          ]
+        }
+      ]
+    },
+    "1055": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L51",
+            "L46",
+            "L11",
+            "L13"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L18",
+            "L36",
+            "L40",
+            "L29"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L31"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L17",
+            "L25"
+          ]
+        }
+      ]
+    },
+    "2004": {
+      "links": [],
+      "requests": [
+        {
+          "label_id": "L22",
+          "focus_px": [
+            1422,
+            992
+          ],
+          "source_box_px": [
+            1400,
+            954,
+            41,
+            55
+          ],
+          "text_box_px": [
+            1416,
+            970,
+            9,
+            10
+          ],
+          "stroke_box_px": [
+            1419,
+            992,
+            5,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L23",
+          "focus_px": [
+            1444,
+            987
+          ],
+          "source_box_px": [
+            1428,
+            965,
+            55,
+            41
+          ],
+          "text_box_px": [
+            1457,
+            981,
+            10,
+            9
+          ],
+          "stroke_box_px": [
+            1443,
+            984,
+            3,
+            5
+          ],
+          "direction": "horizontal",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L36",
+          "focus_px": [
+            1444,
+            1089
+          ],
+          "source_box_px": [
+            1428,
+            1065,
+            55,
+            44
+          ],
+          "text_box_px": [
+            1457,
+            1081,
+            10,
+            9
+          ],
+          "stroke_box_px": [
+            1443,
+            1089,
+            3,
+            6
+          ],
+          "direction": "horizontal",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L57",
+          "focus_px": [
+            532,
+            593
+          ],
+          "source_box_px": [
+            509,
+            555,
+            43,
+            55
+          ],
+          "text_box_px": [
+            525,
+            571,
+            9,
+            11
+          ],
+          "stroke_box_px": [
+            528,
+            592,
+            10,
+            4
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L68",
+          "focus_px": [
+            1422,
+            1086
+          ],
+          "source_box_px": [
+            1400,
+            1070,
+            41,
+            57
+          ],
+          "text_box_px": [
+            1416,
+            1100,
+            9,
+            11
+          ],
+          "stroke_box_px": [
+            1419,
+            1084,
+            5,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        }
+      ],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L56",
+            "L59",
+            "L26",
+            "L33"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L4",
+            "L8",
+            "L11",
+            "L51"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L52",
+            "L53",
+            "L54",
+            "L55"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L58"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "next",
+          "label_ids": [
+            "L27",
+            "L64"
+          ]
+        },
+        {
+          "page": 6,
+          "mode": "next",
+          "label_ids": [
+            "L29",
+            "L28",
+            "L60",
+            "L67"
+          ]
+        }
+      ]
+    },
+    "2006": {
+      "links": [
+        {
+          "label_id": "L54",
+          "view_id": "P1",
+          "axis": "Z",
+          "box": [
+            579,
+            1088,
+            9,
+            20
+          ],
+          "kind": "step",
+          "origin": "centers132",
+          "segment": "centers-L54",
+          "anchors": [
+            [
+              588,
+              1003
+            ],
+            [
+              588,
+              1141
+            ]
+          ],
+          "span_px": 138,
+          "centers132": {
+            "hub_px": [
+              588,
+              1003
+            ],
+            "concentric": [
+              {
+                "r": 48,
+                "hits": 48,
+                "inside": 38,
+                "outside": 46
+              },
+              {
+                "r": 63,
+                "hits": 48,
+                "inside": 46,
+                "outside": 47
+              }
+            ],
+            "hole_px": [
+              588,
+              1141
+            ],
+            "hit": {
+              "r": 9,
+              "hits": 48,
+              "inside": 36,
+              "outside": 43
+            },
+            "opposite_px": [
+              588,
+              865
+            ],
+            "mirror": {
+              "r": 9,
+              "hits": 48,
+              "inside": 39,
+              "outside": 45
+            },
+            "arrows": [
+              {
+                "offset_px": 6,
+                "gain": 0.6823529411764706
+              },
+              {
+                "offset_px": 5,
+                "gain": 0.4862745098039214
+              }
+            ]
+          },
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null
+        }
+      ],
+      "requests": [
+        {
+          "label_id": "L7",
+          "focus_px": [
+            791,
+            401
+          ],
+          "source_box_px": [
+            769,
+            364,
+            41,
+            54
+          ],
+          "text_box_px": [
+            785,
+            380,
+            9,
+            10
+          ],
+          "stroke_box_px": [
+            786,
+            401,
+            7,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L50",
+          "focus_px": [
+            552,
+            492
+          ],
+          "source_box_px": [
+            529,
+            476,
+            43,
+            57
+          ],
+          "text_box_px": [
+            545,
+            506,
+            9,
+            11
+          ],
+          "stroke_box_px": [
+            547,
+            490,
+            11,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        }
+      ],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L5",
+            "L27",
+            "L8",
+            "L11"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L17"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L12",
+            "L49",
+            "L6"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L21",
+            "L54"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L29"
+          ]
+        }
+      ]
+    },
+    "2011": {
+      "links": [],
+      "requests": [],
+      "held": [
+        {
+          "label_id": "L42",
+          "reason": "CHECK_STROKE",
+          "focus_px": [
+            879,
+            1154
+          ]
+        }
+      ],
+      "chains": [
+        {
+          "view_id": "P2",
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "traces": [
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S280"
+              ],
+              "from_px": [
+                312,
+                1195
+              ],
+              "to_px": [
+                312,
+                900
+              ],
+              "samples": 296,
+              "hits": 295,
+              "distinct": 251,
+              "max_gap_px": 1
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S279"
+              ],
+              "from_px": [
+                878,
+                1156
+              ],
+              "to_px": [
+                878,
+                859
+              ],
+              "samples": 298,
+              "hits": 296,
+              "distinct": 290,
+              "max_gap_px": 2
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S292"
+              ],
+              "from_px": [
+                922,
+                1156
+              ],
+              "to_px": [
+                921,
+                822
+              ],
+              "samples": 335,
+              "hits": 334,
+              "distinct": 327,
+              "max_gap_px": 1
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S121",
+                "S125"
+              ],
+              "from_px": [
+                1188,
+                1195
+              ],
+              "to_px": [
+                1188,
+                983
+              ],
+              "samples": 213,
+              "hits": 213,
+              "distinct": 211,
+              "max_gap_px": 0
+            }
+          ],
+          "missing_ids": [
+            "L94",
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "code": "READ_CAPTION"
+        }
+      ],
+      "pages": []
+    },
+    "3001": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L32",
+            "L23",
+            "L9",
+            "L6"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L10",
+            "L8",
+            "L13"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L14"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L21",
+            "L28"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L3"
+          ]
+        }
+      ]
+    }
+  },
+  "repeat132": {
+    "1003": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L17",
+            "L23",
+            "L41",
+            "L21"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L27"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L34"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L26"
+          ]
+        }
+      ]
+    },
+    "1007": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L20",
+            "L38",
+            "L14",
+            "L27"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L28",
+            "L26"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "held",
+          "label_ids": [
+            "L15"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L42"
+          ]
+        }
+      ]
+    },
+    "1022": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L14",
+            "L44",
+            "L21",
+            "L19"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L25"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L26"
+          ]
+        }
+      ]
+    },
+    "1029": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L32",
+            "L37",
+            "L15",
+            "L12"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L18"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L23",
+            "L68"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L11"
+          ]
+        }
+      ]
+    },
+    "1038": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L10",
+            "L56",
+            "L24",
+            "L19"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L35"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L36",
+            "L28"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L23"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L29"
+          ]
+        }
+      ]
+    },
+    "1053": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L49",
+            "L76",
+            "L45",
+            "L60"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L116"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L18",
+            "L26",
+            "L38",
+            "L39"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L25",
+            "L27",
+            "L16"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L77"
+          ]
+        },
+        {
+          "page": 6,
+          "mode": "held",
+          "label_ids": [
+            "L17",
+            "L24"
+          ]
+        },
+        {
+          "page": 7,
+          "mode": "held",
+          "label_ids": [
+            "L36",
+            "L37"
+          ]
+        }
+      ]
+    },
+    "1055": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L51",
+            "L46",
+            "L11",
+            "L13"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L18",
+            "L36",
+            "L40",
+            "L29"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L31"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L17",
+            "L25"
+          ]
+        }
+      ]
+    },
+    "2004": {
+      "links": [],
+      "requests": [
+        {
+          "label_id": "L22",
+          "focus_px": [
+            1422,
+            992
+          ],
+          "source_box_px": [
+            1400,
+            954,
+            41,
+            55
+          ],
+          "text_box_px": [
+            1416,
+            970,
+            9,
+            10
+          ],
+          "stroke_box_px": [
+            1419,
+            992,
+            5,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L23",
+          "focus_px": [
+            1444,
+            987
+          ],
+          "source_box_px": [
+            1428,
+            965,
+            55,
+            41
+          ],
+          "text_box_px": [
+            1457,
+            981,
+            10,
+            9
+          ],
+          "stroke_box_px": [
+            1443,
+            984,
+            3,
+            5
+          ],
+          "direction": "horizontal",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L36",
+          "focus_px": [
+            1444,
+            1089
+          ],
+          "source_box_px": [
+            1428,
+            1065,
+            55,
+            44
+          ],
+          "text_box_px": [
+            1457,
+            1081,
+            10,
+            9
+          ],
+          "stroke_box_px": [
+            1443,
+            1089,
+            3,
+            6
+          ],
+          "direction": "horizontal",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L57",
+          "focus_px": [
+            532,
+            593
+          ],
+          "source_box_px": [
+            509,
+            555,
+            43,
+            55
+          ],
+          "text_box_px": [
+            525,
+            571,
+            9,
+            11
+          ],
+          "stroke_box_px": [
+            528,
+            592,
+            10,
+            4
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L68",
+          "focus_px": [
+            1422,
+            1086
+          ],
+          "source_box_px": [
+            1400,
+            1070,
+            41,
+            57
+          ],
+          "text_box_px": [
+            1416,
+            1100,
+            9,
+            11
+          ],
+          "stroke_box_px": [
+            1419,
+            1084,
+            5,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        }
+      ],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L56",
+            "L59",
+            "L26",
+            "L33"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L4",
+            "L8",
+            "L11",
+            "L51"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L52",
+            "L53",
+            "L54",
+            "L55"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L58"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "next",
+          "label_ids": [
+            "L27",
+            "L64"
+          ]
+        },
+        {
+          "page": 6,
+          "mode": "next",
+          "label_ids": [
+            "L29",
+            "L28",
+            "L60",
+            "L67"
+          ]
+        }
+      ]
+    },
+    "2006": {
+      "links": [
+        {
+          "label_id": "L54",
+          "view_id": "P1",
+          "axis": "Z",
+          "box": [
+            579,
+            1088,
+            9,
+            20
+          ],
+          "kind": "step",
+          "origin": "centers132",
+          "segment": "centers-L54",
+          "anchors": [
+            [
+              588,
+              1003
+            ],
+            [
+              588,
+              1141
+            ]
+          ],
+          "span_px": 138,
+          "centers132": {
+            "hub_px": [
+              588,
+              1003
+            ],
+            "concentric": [
+              {
+                "r": 48,
+                "hits": 48,
+                "inside": 38,
+                "outside": 46
+              },
+              {
+                "r": 63,
+                "hits": 48,
+                "inside": 46,
+                "outside": 47
+              }
+            ],
+            "hole_px": [
+              588,
+              1141
+            ],
+            "hit": {
+              "r": 9,
+              "hits": 48,
+              "inside": 36,
+              "outside": 43
+            },
+            "opposite_px": [
+              588,
+              865
+            ],
+            "mirror": {
+              "r": 9,
+              "hits": 48,
+              "inside": 39,
+              "outside": 45
+            },
+            "arrows": [
+              {
+                "offset_px": 6,
+                "gain": 0.6823529411764706
+              },
+              {
+                "offset_px": 5,
+                "gain": 0.4862745098039214
+              }
+            ]
+          },
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null
+        }
+      ],
+      "requests": [
+        {
+          "label_id": "L7",
+          "focus_px": [
+            791,
+            401
+          ],
+          "source_box_px": [
+            769,
+            364,
+            41,
+            54
+          ],
+          "text_box_px": [
+            785,
+            380,
+            9,
+            10
+          ],
+          "stroke_box_px": [
+            786,
+            401,
+            7,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L50",
+          "focus_px": [
+            552,
+            492
+          ],
+          "source_box_px": [
+            529,
+            476,
+            43,
+            57
+          ],
+          "text_box_px": [
+            545,
+            506,
+            9,
+            11
+          ],
+          "stroke_box_px": [
+            547,
+            490,
+            11,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        }
+      ],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L5",
+            "L27",
+            "L8",
+            "L11"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L17"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L12",
+            "L49",
+            "L6"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L21",
+            "L54"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L29"
+          ]
+        }
+      ]
+    },
+    "2011": {
+      "links": [],
+      "requests": [],
+      "held": [
+        {
+          "label_id": "L42",
+          "reason": "CHECK_STROKE",
+          "focus_px": [
+            879,
+            1154
+          ]
+        }
+      ],
+      "chains": [
+        {
+          "view_id": "P2",
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "traces": [
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S280"
+              ],
+              "from_px": [
+                312,
+                1195
+              ],
+              "to_px": [
+                312,
+                900
+              ],
+              "samples": 296,
+              "hits": 295,
+              "distinct": 251,
+              "max_gap_px": 1
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S279"
+              ],
+              "from_px": [
+                878,
+                1156
+              ],
+              "to_px": [
+                878,
+                859
+              ],
+              "samples": 298,
+              "hits": 296,
+              "distinct": 290,
+              "max_gap_px": 2
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S292"
+              ],
+              "from_px": [
+                922,
+                1156
+              ],
+              "to_px": [
+                921,
+                822
+              ],
+              "samples": 335,
+              "hits": 334,
+              "distinct": 327,
+              "max_gap_px": 1
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S121",
+                "S125"
+              ],
+              "from_px": [
+                1188,
+                1195
+              ],
+              "to_px": [
+                1188,
+                983
+              ],
+              "samples": 213,
+              "hits": 213,
+              "distinct": 211,
+              "max_gap_px": 0
+            }
+          ],
+          "missing_ids": [
+            "L94",
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "code": "READ_CAPTION"
+        }
+      ],
+      "pages": []
+    },
+    "3001": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L32",
+            "L23",
+            "L9",
+            "L6"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L10",
+            "L8",
+            "L13"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L14"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L21",
+            "L28"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L3"
+          ]
+        }
+      ]
+    }
+  },
+  "reduced132": {
+    "1003": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L17",
+            "L21",
+            "L37",
+            "L25"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L26"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L31"
+          ]
+        }
+      ]
+    },
+    "1007": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L21",
+            "L35",
+            "L38",
+            "L14"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L26"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L27"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L15"
+          ]
+        }
+      ]
+    },
+    "1022": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L12",
+            "L35",
+            "L17",
+            "L21"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L22"
+          ]
+        }
+      ]
+    },
+    "1029": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L28",
+            "L33",
+            "L11",
+            "L12"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L18"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L21"
+          ]
+        }
+      ]
+    },
+    "1038": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L10",
+            "L55",
+            "L22",
+            "L18"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L19",
+            "L34",
+            "L26"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L33",
+            "L27"
+          ]
+        }
+      ]
+    },
+    "1053": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L43",
+            "L66",
+            "L30",
+            "L40"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L53"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L25",
+            "L32"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L24",
+            "L31"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L67"
+          ]
+        },
+        {
+          "page": 6,
+          "mode": "held",
+          "label_ids": [
+            "L17"
+          ]
+        }
+      ]
+    },
+    "1055": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L21",
+            "L45",
+            "L40",
+            "L11"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L12",
+            "L15",
+            "L27"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L31",
+            "L35",
+            "L78"
+          ]
+        }
+      ]
+    },
+    "2004": {
+      "links": [],
+      "requests": [
+        {
+          "label_id": "L23",
+          "focus_px": [
+            1083,
+            740
+          ],
+          "source_box_px": [
+            1067,
+            719,
+            49,
+            39
+          ],
+          "text_box_px": [
+            1094,
+            735,
+            6,
+            7
+          ],
+          "stroke_box_px": [
+            1082,
+            738,
+            3,
+            3
+          ],
+          "direction": "horizontal",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L62",
+          "focus_px": [
+            1083,
+            818
+          ],
+          "source_box_px": [
+            1067,
+            794,
+            50,
+            40
+          ],
+          "text_box_px": [
+            1092,
+            810,
+            9,
+            8
+          ],
+          "stroke_box_px": [
+            1082,
+            818,
+            3,
+            3
+          ],
+          "direction": "horizontal",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        }
+      ],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L54",
+            "L5",
+            "L9",
+            "L12"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L18",
+            "L49",
+            "L50",
+            "L51"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L52"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L26",
+            "L60",
+            "L61"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "next",
+          "label_ids": [
+            "L29",
+            "L27"
+          ]
+        }
+      ]
+    },
+    "2006": {
+      "links": [
+        {
+          "label_id": "L32",
+          "view_id": "P1",
+          "axis": "Z",
+          "box": [
+            433,
+            814,
+            10,
+            18
+          ],
+          "kind": "step",
+          "origin": "centers132",
+          "segment": "centers-L32",
+          "anchors": [
+            [
+              441,
+              752
+            ],
+            [
+              441,
+              855
+            ]
+          ],
+          "span_px": 103,
+          "centers132": {
+            "hub_px": [
+              441,
+              752
+            ],
+            "concentric": [
+              {
+                "r": 35,
+                "hits": 48,
+                "inside": 43,
+                "outside": 33
+              },
+              {
+                "r": 47,
+                "hits": 48,
+                "inside": 45,
+                "outside": 45
+              }
+            ],
+            "hole_px": [
+              441,
+              855
+            ],
+            "hit": {
+              "r": 7,
+              "hits": 48,
+              "inside": 32,
+              "outside": 43
+            },
+            "opposite_px": [
+              441,
+              649
+            ],
+            "mirror": {
+              "r": 7,
+              "hits": 47,
+              "inside": 36,
+              "outside": 43
+            },
+            "arrows": [
+              {
+                "offset_px": 4,
+                "gain": 0.4784313725490197
+              },
+              {
+                "offset_px": 4,
+                "gain": 0.25098039215686274
+              }
+            ]
+          },
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null
+        }
+      ],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L51",
+            "L7",
+            "L26"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L13",
+            "L14"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L19"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L22",
+            "L32"
+          ]
+        }
+      ]
+    },
+    "2011": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": []
+    },
+    "3001": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L28",
+            "L5",
+            "L6",
+            "L4"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L2",
+            "L3"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L9"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L25"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L21"
+          ]
+        }
+      ]
+    }
+  },
+  "jpeg132": {
+    "1003": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L17",
+            "L42",
+            "L21",
+            "L28"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L35"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "held",
+          "label_ids": [
+            "L23",
+            "L27"
+          ]
+        }
+      ]
+    },
+    "1007": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L21",
+            "L36",
+            "L14",
+            "L27"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L28",
+            "L26"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "held",
+          "label_ids": [
+            "L15"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L40"
+          ]
+        }
+      ]
+    },
+    "1022": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L13",
+            "L42",
+            "L19",
+            "L18"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L22"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L23"
+          ]
+        }
+      ]
+    },
+    "1029": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L34",
+            "L39",
+            "L16",
+            "L11"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L19"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L24",
+            "L69"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L12"
+          ]
+        }
+      ]
+    },
+    "1038": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L10",
+            "L56",
+            "L24",
+            "L19"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L23",
+            "L36",
+            "L28"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L35"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L29"
+          ]
+        }
+      ]
+    },
+    "1053": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L50",
+            "L75",
+            "L45",
+            "L59"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L25",
+            "L28",
+            "L36",
+            "L16"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L26",
+            "L17",
+            "L24"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L76"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "held",
+          "label_ids": [
+            "L18",
+            "L37",
+            "L39"
+          ]
+        },
+        {
+          "page": 6,
+          "mode": "held",
+          "label_ids": [
+            "L38"
+          ]
+        }
+      ]
+    },
+    "1055": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L50",
+            "L45",
+            "L11",
+            "L13"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L18",
+            "L35",
+            "L39",
+            "L29"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L31"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "held",
+          "label_ids": [
+            "L17",
+            "L26"
+          ]
+        }
+      ]
+    },
+    "2004": {
+      "links": [],
+      "requests": [
+        {
+          "label_id": "L22",
+          "focus_px": [
+            1444,
+            988
+          ],
+          "source_box_px": [
+            1428,
+            961,
+            60,
+            47
+          ],
+          "text_box_px": [
+            1455,
+            977,
+            17,
+            15
+          ],
+          "stroke_box_px": [
+            1443,
+            984,
+            3,
+            5
+          ],
+          "direction": "horizontal",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L35",
+          "focus_px": [
+            1444,
+            1089
+          ],
+          "source_box_px": [
+            1428,
+            1065,
+            56,
+            46
+          ],
+          "text_box_px": [
+            1460,
+            1081,
+            8,
+            11
+          ],
+          "stroke_box_px": [
+            1443,
+            1089,
+            3,
+            7
+          ],
+          "direction": "horizontal",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L62",
+          "focus_px": [
+            1422,
+            992
+          ],
+          "source_box_px": [
+            1400,
+            954,
+            41,
+            55
+          ],
+          "text_box_px": [
+            1416,
+            970,
+            9,
+            10
+          ],
+          "stroke_box_px": [
+            1419,
+            992,
+            5,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        },
+        {
+          "label_id": "L74",
+          "focus_px": [
+            1423,
+            1086
+          ],
+          "source_box_px": [
+            1400,
+            1070,
+            43,
+            57
+          ],
+          "text_box_px": [
+            1416,
+            1100,
+            9,
+            11
+          ],
+          "stroke_box_px": [
+            1419,
+            1084,
+            10,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        }
+      ],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L57",
+            "L60",
+            "L26",
+            "L29"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L32"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L4",
+            "L52",
+            "L53",
+            "L54"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L55"
+          ]
+        },
+        {
+          "page": 5,
+          "mode": "next",
+          "label_ids": [
+            "L28",
+            "L27",
+            "L61",
+            "L73"
+          ]
+        }
+      ]
+    },
+    "2006": {
+      "links": [
+        {
+          "label_id": "L33",
+          "view_id": "P1",
+          "axis": "Z",
+          "box": [
+            575,
+            1085,
+            19,
+            28
+          ],
+          "kind": "step",
+          "origin": "centers132",
+          "segment": "centers-L33",
+          "anchors": [
+            [
+              588,
+              1003
+            ],
+            [
+              588,
+              1141
+            ]
+          ],
+          "span_px": 138,
+          "centers132": {
+            "hub_px": [
+              588,
+              1003
+            ],
+            "concentric": [
+              {
+                "r": 48,
+                "hits": 48,
+                "inside": 38,
+                "outside": 44
+              },
+              {
+                "r": 63,
+                "hits": 48,
+                "inside": 46,
+                "outside": 47
+              }
+            ],
+            "hole_px": [
+              588,
+              1141
+            ],
+            "hit": {
+              "r": 9,
+              "hits": 48,
+              "inside": 36,
+              "outside": 43
+            },
+            "opposite_px": [
+              588,
+              865
+            ],
+            "mirror": {
+              "r": 9,
+              "hits": 48,
+              "inside": 39,
+              "outside": 45
+            },
+            "arrows": [
+              {
+                "offset_px": 6,
+                "gain": 0.6666666666666667
+              },
+              {
+                "offset_px": 5,
+                "gain": 0.4980392156862745
+              }
+            ]
+          },
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null
+        }
+      ],
+      "requests": [
+        {
+          "label_id": "L52",
+          "focus_px": [
+            552,
+            492
+          ],
+          "source_box_px": [
+            528,
+            473,
+            49,
+            63
+          ],
+          "text_box_px": [
+            545,
+            503,
+            11,
+            17
+          ],
+          "stroke_box_px": [
+            545,
+            490,
+            15,
+            3
+          ],
+          "direction": "vertical",
+          "review_only": true,
+          "next": {
+            "request": "SOURCE_DETAIL"
+          }
+        }
+      ],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L5",
+            "L27",
+            "L17",
+            "L49"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L51"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L33"
+          ]
+        }
+      ]
+    },
+    "2011": {
+      "links": [],
+      "requests": [],
+      "held": [
+        {
+          "label_id": "L38",
+          "reason": "CHECK_STROKE",
+          "focus_px": [
+            879,
+            1154
+          ]
+        },
+        {
+          "label_id": "L86",
+          "reason": "CHECK_STROKE",
+          "focus_px": [
+            921,
+            1154
+          ]
+        }
+      ],
+      "chains": [
+        {
+          "view_id": "P2",
+          "total_id": "L88",
+          "part_ids": [
+            "L87",
+            "L86",
+            "L85"
+          ],
+          "traces": [
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S195",
+                "S198",
+                "S200",
+                "S283"
+              ],
+              "from_px": [
+                312,
+                1195
+              ],
+              "to_px": [
+                312,
+                943
+              ],
+              "samples": 253,
+              "hits": 253,
+              "distinct": 251,
+              "max_gap_px": 0
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S280"
+              ],
+              "from_px": [
+                879,
+                1156
+              ],
+              "to_px": [
+                878,
+                854
+              ],
+              "samples": 303,
+              "hits": 302,
+              "distinct": 296,
+              "max_gap_px": 1
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S186",
+                "S225",
+                "S276"
+              ],
+              "from_px": [
+                922,
+                1156
+              ],
+              "to_px": [
+                921,
+                990
+              ],
+              "samples": 167,
+              "hits": 166,
+              "distinct": 162,
+              "max_gap_px": 1
+            },
+            {
+              "code": "CONTINUOUS",
+              "boundary_ids": [
+                "S278",
+                "S285"
+              ],
+              "from_px": [
+                1188,
+                1195
+              ],
+              "to_px": [
+                1188,
+                963
+              ],
+              "samples": 233,
+              "hits": 232,
+              "distinct": 211,
+              "max_gap_px": 1
+            }
+          ],
+          "missing_ids": [
+            "L88",
+            "L87",
+            "L86",
+            "L85"
+          ],
+          "code": "READ_CAPTION"
+        }
+      ],
+      "pages": []
+    },
+    "3001": {
+      "links": [],
+      "requests": [],
+      "held": [],
+      "chains": [],
+      "pages": [
+        {
+          "page": 1,
+          "mode": "first",
+          "label_ids": [
+            "L20",
+            "L30",
+            "L8",
+            "L5"
+          ]
+        },
+        {
+          "page": 2,
+          "mode": "next",
+          "label_ids": [
+            "L3",
+            "L9",
+            "L7",
+            "L11"
+          ]
+        },
+        {
+          "page": 3,
+          "mode": "next",
+          "label_ids": [
+            "L12"
+          ]
+        },
+        {
+          "page": 4,
+          "mode": "next",
+          "label_ids": [
+            "L26"
+          ]
+        }
+      ]
+    }
+  }
+}
