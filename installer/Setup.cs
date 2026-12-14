@@ -8,10 +8,10 @@ using System.Web.Script.Serialization;
 using System.Linq;
 
 [assembly: AssemblyTitle("T-FLEX Harness Setup")]
-[assembly: AssemblyVersion("1.11.0.1")]
+[assembly: AssemblyVersion("1.11.0.0")]
 namespace TflexSetup {
   static class Setup {
-    public const string Release="1.11.0-rc.1";
+    public const string Release="1.11.0";
     static readonly string Programs=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     static readonly string InstallPath=Path.Combine(Programs,"T-FLEX Harness",Release);
     const string Bundle="dsh-plugin-bundle";
@@ -71,7 +71,7 @@ namespace TflexSetup {
       var form=new Form{Text="T-FLEX Harness  "+Release,Width=620,Height=347,
         StartPosition=FormStartPosition.CenterScreen,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog};
       var cad=new TextBox{Left=20,Top=82,Width=555,Text=Path.Combine(Programs,"T-FLEX CAD 17")};
-      var pdm=new TextBox{Left=20,Top=145,Width=555,Text=Directory.Exists(@"D:\PDM\Проекты")?@"D:\PDM":""};
+      var pdm=new TextBox{Left=20,Top=145,Width=555,Text=""};
       var install=new Button{Left=377,Top=248,Width=200,Height=32,Text="Установить комплект"};
       var undo=new Button{Left=20,Top=248,Width=185,Height=32,Text="Откатить мост"};
       var dest=new TextBox{Left=20,Top=205,Width=555,ReadOnly=true,Text=Path.Combine(InstallPath,Bundle)};
