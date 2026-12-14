@@ -1,3 +1,6 @@
+import {issueChain140,submitChain140} from './chain-frames140.mjs';
+import {checkChainValues140} from './chain-values140.mjs';
+const enabled140=()=>enabled139()&&process.env.TFLEX_STUDY_140==='combined';
 import {chains139} from './chains139.mjs';
 import {witnessChains139} from './chain-witness139.mjs';
 import {colorChains139} from './chain-color139.mjs';
@@ -146,6 +149,7 @@ const specs={...analysisTools,
   ...(enabled132('queue')?{tflex_dimension_page:['Запроси группу размерных надписей по page из queue132. Для чтений верни page_id и answers. Привязки held доступны только для просмотра.',
     {page:int,page_id:str,...(enabled134('correction')?{correct_label:str,verify_bases:list(str,2,2),verify_view:str,verify_axis:str,verify_anchors:list(list({type:'number'},2,2),2,2)}:{}),...(enabled133('held')?{context_label:str}:{}),...(enabled133('readings')?{retry_label:str}:{}),answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str}),4,1)},['page']]}:{}),
   ...(enabled136('pdf')?{tflex_review_pdf_reading:['Запиши ответ по выданному кадру PDF для инженерной сверки.',{label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,checked_context:{type:'boolean'}},['label_id','frame_id','value','unit']]}:{}),
+  ...(enabled140()?{tflex_chain_readings140:['Сверь буквальные чтения одной локальной цепи и единицы по выданным кадрам.',{chain_id:str,unit_frame_id:str,unit_literal:{type:'string',maxLength:140},unit_confirmed:choice('mm','in'),answers:list(obj({label_id:str,frame_id:str,literal:{type:'string',maxLength:80}}),12)},['chain_id','unit_frame_id','unit_literal','answers']]}:{}),
   tflex_bind_readings:['Прими отдельные ответы по меткам текущей ревизии, исключи дубликаты и нечисловые значения.',
     {answers:list({type:'object'},64)},['answers']],
   tflex_recover_response:['Восстанови только безопасное оформление JSON либо запроси один повтор. Результат требует проверки.',
@@ -156,7 +160,7 @@ const specs={...analysisTools,
     {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
   tflex_profile_bands:['Получи перекрывающиеся участки вала или проверь отдельные ответы по ним. Только гипотеза.',
     {answers:list({type:'object'},8)}],
-  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска. Для проверки подписей верни caption_answers по выданным идентификаторам.',{...(enabled137()?{caption_view137:str,caption_id137:str,caption_confirm137:list(obj({view_id:str,caption_id:str,frame_id:str,text:{type:'string',maxLength:100}}),8)}:{}),...(enabled136('views')?{local_view136:str,local_offset136:int}:{}),...(enabled135('review')?{review_scope:choice('full','partial')}:{}),caption_answers:list(obj({caption_id:str,view_id:str,text:{type:'string',maxLength:100}}),8),local_answers:list(obj({caption_id:str,view_id:str,label_id:str,text:str,kind:choice('linear','diameter'),unit:str,role:str,axis:choice('X','Y','Z'),from:str,to:str}),64)}],
+  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска. Для проверки подписей верни caption_answers по выданным идентификаторам.',{...(enabled140()?{chain_view140:str,unit_box140:box}:{}),...(enabled137()?{caption_view137:str,caption_id137:str,caption_confirm137:list(obj({view_id:str,caption_id:str,frame_id:str,text:{type:'string',maxLength:100}}),8)}:{}),...(enabled136('views')?{local_view136:str,local_offset136:int}:{}),...(enabled135('review')?{review_scope:choice('full','partial')}:{}),caption_answers:list(obj({caption_id:str,view_id:str,text:{type:'string',maxLength:100}}),8),local_answers:list(obj({caption_id:str,view_id:str,label_id:str,text:str,kind:choice('linear','diameter'),unit:str,role:str,axis:choice('X','Y','Z'),from:str,to:str}),64)}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
     {draft:{type:'object'},nominal_answer:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
@@ -299,6 +303,7 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
+  if(name==='tflex_chain_readings140'&&enabled140())return {...base,...submitChain140(c,base,a,checkChainValues140)};
   if(name==='tflex_review_pdf_reading'&&enabled136('pdf'))return {...base,...submitPdfReading136(c,base,a)};
   if(name==='tflex_detect_labels'&&a.pdf_box!==undefined){
     if(a.label_ids||a.tile!==undefined||a.rotation!==undefined)throw Error('Use pdf_box alone');
@@ -502,7 +507,7 @@ export async function runVision(store,name,a,preview){
     if(['questions','combined'].includes(process.env.TFLEX_STUDY_125))conflict125(c.src,result,extra);
     if(enabled137()&&(a.caption_view137!==undefined||a.caption_id137!==undefined)){
       if(a.caption_view137===undefined||a.caption_answers!==undefined||a.caption_confirm137!==undefined||
-        a.local_answers!==undefined||a.review_scope!==undefined||a.local_view136!==undefined||a.local_offset136!==undefined)
+        a.local_answers!==undefined||a.review_scope!==undefined||a.local_view136!==undefined||a.local_offset136!==undefined||a.chain_view140!==undefined||a.unit_box140!==undefined)
         throw Error('Request the caption context separately from review answers');
       const focused=caption137(c.src,captionSheet138({...base,...result,...extra},extra.caption138?.views),{view_id:a.caption_view137,caption_id:a.caption_id137});
       const question=focused.caption137.questions.find(q=>q.view_id===a.caption_view137);
@@ -512,6 +517,9 @@ export async function runVision(store,name,a,preview){
         issueCaptionContext137(c,base,overview,a.caption_view137,eligible[0].caption_id);
       return {...base,...focused};
     }
+    if(enabled140()&&a.unit_box140!==undefined&&a.chain_view140===undefined)throw Error('Select the chain view before requesting its units');
+    if(enabled140()&&a.chain_view140!==undefined&&(a.local_view136!==undefined||a.local_offset136!==undefined||a.local_answers!==undefined))
+      throw Error('Request the chain frames separately from local readings');
     if(a.caption_answers!==undefined){
       const evidence=captionAnswers124(extra.caption_review123?.requests??[],a.caption_answers);
       if(extra.caption138&&!a.caption_confirm137?.length){
@@ -569,6 +577,8 @@ export async function runVision(store,name,a,preview){
           if(candidate)checked.chains139=candidate;
           checked.timings_ms={...checked.timings_ms,chains139:performance.now()-started};
         }
+        if(enabled140()&&a.chain_view140!==undefined)
+          return {...base,...issueChain140(c.src,checked,c,base,await labels(c),a)};
         return transfer137(checked,c,base,a.caption_confirm137,roleGeometry137);
       }
       return checked;
