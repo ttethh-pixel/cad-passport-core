@@ -1,7 +1,7 @@
 import {unitRegions144} from './unit-regions144.mjs';
-import {saveReadingCheckpoint144,readReadingCheckpoints144} from './reading-checkpoint144.mjs';
+import {saveReadingCheckpoint144,readReadingCheckpoints144,saveUnitCheckpoint144,readUnitCheckpoint144} from './reading-checkpoint144.mjs';
 import {leaderReading143} from './leader-reading143.mjs';
-import {unit143,verifiedUnit143,verifyLiteral143} from './readings143.mjs';
+import {unit143,verifiedUnit143,verifyLiteral143,restoreUnit143} from './readings143.mjs';
 import {outerSupports143} from './outer-supports143.mjs';
 import {steppedBores143} from './bores143.mjs';
 import {associateRaisedFeatures143} from './raised-features143.mjs';
@@ -330,10 +330,22 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_find_sheet_unit_regions144'&&checkpoint144())
     return {...base,review_only:true,regions:unitRegions144(c.src),
       instruction:'Проверь целый кадр видимого примечания. Выделение строки само по себе не определяет единицы.'};
-  if(name==='tflex_passport_checkpoint144'&&checkpoint144())
-    return {...base,...await readReadingCheckpoints144(store.directory(r.drawing_id),r)};
+  const activeCheckpoint=checkpoint144()&&['tflex_passport_checkpoint144','tflex_read_sheet_unit143','tflex_dimension_page'].includes(name);
+  const checkpointDirectory=activeCheckpoint?store.directory(r.drawing_id):null;
+  if(checkpointDirectory&&!verifiedUnit143(c,base)){
+    restoreUnit143(c,base,c.src,await readUnitCheckpoint144(checkpointDirectory,r));
+  }
+  if(name==='tflex_passport_checkpoint144'&&checkpointDirectory){
+    const unit=verifiedUnit143(c,base);
+    return {...base,...await readReadingCheckpoints144(checkpointDirectory,r),...(unit&&{sheet_unit:unit})};
+  }
   if(name==='tflex_read_sheet_unit143'&&reading143()){
-    const result=unit143(c,base,c.src,a,readFirst143());
+    const draft=checkpointDirectory?{units143:structuredClone(c.units143)}:c;
+    const result=unit143(draft,base,c.src,a,readFirst143());
+    if(checkpointDirectory){
+      if(result.evidence&&a.literal!==undefined)await saveUnitCheckpoint144(checkpointDirectory,r,result.evidence);
+      c.units143=draft.units143;
+    }
     const resumed=unitResume143()&&result.status==='SHEET_UNIT_FOR_REVIEW'?resumeUnit143(c.interpretation,base,result.evidence):null;
     return {...base,...result,...resumed};
   }

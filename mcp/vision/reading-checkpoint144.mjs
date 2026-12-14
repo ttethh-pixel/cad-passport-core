@@ -1,11 +1,42 @@
 import {randomUUID} from 'node:crypto';
 import {renameSync,unlinkSync,writeFileSync} from 'node:fs';
-import {readFile,readdir} from 'node:fs/promises';
+import {link,readFile,readdir} from 'node:fs/promises';
 import path from 'node:path';
 
 const schema=1;
 const revisionPrefix=ref=>`reading-144-${ref.revision}-`;
 const receiptId=/^[0-9a-f-]{36}$/u;
+
+const unitFile='sheet-unit-144.json';
+
+export async function readUnitCheckpoint144(directory,ref){
+  let receipt;
+  try{receipt=JSON.parse(await readFile(path.join(directory,unitFile),'utf8'));}
+  catch(error){if(error.code==='ENOENT')return null;throw error;}
+  if(receipt.schema!==schema||receipt.drawing_id!==ref.drawing_id||receipt.source_sha256!==ref.source.sha256||
+     !Number.isSafeInteger(receipt.revision)||receipt.revision<1||receipt.revision>ref.revision){
+    throw Error('UNIT_CHECKPOINT_MISMATCH');
+  }
+  return receipt;
+}
+
+export async function saveUnitCheckpoint144(directory,ref,evidence){
+  const receipt={schema,drawing_id:ref.drawing_id,revision:ref.revision,source_sha256:ref.source.sha256,evidence};
+  const file=path.join(directory,unitFile),temporary=file+'.'+randomUUID()+'.pending';
+  try{
+    writeFileSync(temporary,JSON.stringify(receipt,null,2)+'\n',{flag:'wx',flush:true});
+    try{await link(temporary,file);}
+    catch(error){
+      if(error.code!=='EEXIST')throw error;
+      const saved=await readUnitCheckpoint144(directory,ref);
+      if(saved?.evidence?.frame_id!==evidence.frame_id||saved.evidence.literal!==evidence.literal){
+        throw Error('UNIT_NOTE_ALREADY_REVIEWED');
+      }
+    }
+  }finally{
+    try{unlinkSync(temporary);}catch(error){if(error.code!=='ENOENT')throw error;}
+  }
+}
 
 export function saveReadingCheckpoint144(directory,ref,result){
   if(!receiptId.test(result.page_id)||!Array.isArray(result.evidence))throw Error('INVALID_READING_RECEIPT');

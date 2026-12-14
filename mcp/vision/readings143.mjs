@@ -6,6 +6,19 @@ const aliases = new Map([['mm','mm'], ['мм','mm'], ['cm','cm'], ['см','cm'],
 const normalizeUnit = value => typeof value === 'string' ? aliases.get(value.trim().toLowerCase()) : undefined;
 const key = ref => JSON.stringify([ref.drawing_id, ref.revision]);
 
+const frameId=(ref,crop,imageHash)=>createHash('sha256').update(JSON.stringify([key(ref),crop,imageHash])).digest('hex');
+
+export function restoreUnit143(context,ref,src,receipt){
+  if(!receipt)return;
+  const {evidence,revision}=receipt;
+  if(!evidence||!/^[0-9a-f]{64}$/u.test(evidence.image_sha256)||
+     !['mm','in'].includes(evidence.unit)||readUnit(evidence.literal,evidence.unit)!==evidence.unit||
+     evidence.frame_id!==frameId({...ref,revision},valid(evidence.crop,src),evidence.image_sha256)){
+    throw Error('UNIT_CHECKPOINT_MISMATCH');
+  }
+  context.units143={key:key(ref),confirmed:evidence};
+}
+
 export function unit143(context, ref, src, args, readFirst=false) {
   if (context.units143?.key !== key(ref)) context.units143 = {key:key(ref)};
   const state = context.units143;
@@ -18,7 +31,7 @@ export function unit143(context, ref, src, args, readFirst=false) {
     if (box[2]*box[3] > 60000) throw Error('Select only the drawing unit note');
     const fragment = labelCrop(src,{id:'sheet-unit',box,reading_box120:box,turn120:0});
     const image_sha256 = createHash('sha256').update(Buffer.from(fragment.png,'base64')).digest('hex');
-    const frame_id = createHash('sha256').update(JSON.stringify([state.key,fragment.crop,image_sha256])).digest('hex');
+    const frame_id = frameId(ref,fragment.crop,image_sha256);
     state.frame = {frame_id,image_sha256,crop:fragment.crop};
     return {status:'READ_SHEET_UNIT',frame_id,fragments:[{...fragment,frame_id,purpose:'sheet_unit143'}],
       instruction:'Перепиши общее примечание о единицах дословно и верни frame_id. Укажи UNREADABLE при сомнении.'};
