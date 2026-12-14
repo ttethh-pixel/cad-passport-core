@@ -126,12 +126,12 @@ export async function checkLobedFlangeBuildPlan({lobed_flange,document_id,expect
   });
 }
 
-export async function checkBuildPlan(request,{readContext,listTopology,requiresUnavailableMassProperties,register,passportPlan=false,extendedPlan=false}={}){
+export async function checkBuildPlan(request,{readContext,listTopology,requiresUnavailableMassProperties,register,passportPlan=false,extendedPlan=false,reviewedRevolution=false}={}){
   const {steps,inputSchema,args,checks=[],document_id,expected_revision}=request;
   if(typeof document_id!=='string'||!document_id.trim()||!Number.isInteger(expected_revision)||expected_revision<0)
     throw Error('document_id and expected_revision are required');
   if(!Array.isArray(checks)||checks.length>40)throw Error('Expected up to 40 scoped checks');
-  const compiled=compileBuildPlan({steps,inputSchema,args},{resolveSelector:selectorRef,passportPlan:passportPlan||extendedPlan});
+  const compiled=compileBuildPlan({steps,inputSchema,args},{resolveSelector:selectorRef,passportPlan:passportPlan||extendedPlan,reviewedRevolution});
   const stepKinds=new Map(compiled.steps.map(step=>[step.key,describeOperation(step.id).result_kind]));
   const unsupported=compiled.steps.find(step=>requiresUnavailableMassProperties?.(step.id,step.args));
   if(unsupported)throw Error('CAD_API_MASS_PROPERTIES_UNAVAILABLE: '+unsupported.key);
@@ -340,7 +340,7 @@ export async function nextBuildStep(plan,receipt,{readContext,listTopology,sampl
 
 
 export async function restorePassportBuildPlan(request,receipts,{readContext,listTopology,requestHash,
-  requiresUnavailableMassProperties}){
+  requiresUnavailableMassProperties,reviewedRevolution=false}){
   const {document_id,expected_revision,steps,checks}=request;
   const first=receipts[0]?.rollback_before;
   const baseline=first?.facts?.context;
@@ -352,7 +352,7 @@ export async function restorePassportBuildPlan(request,receipts,{readContext,lis
 
   let plan;
   await checkBuildPlan({document_id,expected_revision:baseline.document.revision,steps,...(checks&&{checks})},{
-    passportPlan:true,readContext:async()=>baseline,listTopology,requiresUnavailableMassProperties,
+    passportPlan:true,readContext:async()=>baseline,listTopology,requiresUnavailableMassProperties,reviewedRevolution,
     register:({firstCall,...definition})=>{
       plan={...definition,current:firstCall,completed:[],refs:new Map()};
     },

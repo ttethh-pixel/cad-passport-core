@@ -16,6 +16,7 @@ import {undersideReliefShape,undersideReliefPassport,undersideReliefFits,undersi
 import {mountingBoreShape,mountingBorePassport,mountingBoreChecks} from './mounting-bore-passport.mjs';
 import {exactKeys,measuredParameter,mm,observed,rectangularStockGeometry} from './passport-geometry.mjs';
 import {compile} from './vision/compiler.mjs';
+import {namedRingPatternChecks} from './named-ring-pattern.mjs';
 import {namedPassportStockChecks} from './named-passport-stock.mjs';
 import {CIRCULAR_HOLE_ARRAY_FIELDS,inspectC2cadPassport} from './c2cad-passport-rules.mjs';
 
@@ -556,11 +557,13 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     const primitivePlate=process.env.TFLEX_CHECKPOINT_144==='1'&&record.ocr?.geometry_review&&
       shape?.[0]?.type==='block'&&shape.length>1&&
       shape.slice(1).every(op=>op.type==='hole'&&op.axis==='Z'&&op.through===true);
+    const ringPattern=process.env.TFLEX_CHECKPOINT_144==='1'&&record.ocr?.geometry_review&&shape?.length===2&&
+      shape[0]?.type==='ring'&&shape[1]?.type==='pattern'&&shape[1].axis==='Z'&&shape[1].through===true;
     const compiledChecks=new Set();
-    if(primitivePlate){
+    if(primitivePlate||ringPattern){
       const plan=compile(record,ir);
       if(!plan.accepted)throw Error('MODEL_CHECK_COMPACT_PLAN_NOT_COMPILED');
-      for(const {feature_id,checks} of namedPassportStockChecks(plan.steps,shape)){
+      for(const {feature_id,checks} of (ringPattern?namedRingPatternChecks:namedPassportStockChecks)(plan.steps,shape)){
         if(checksById.has(feature_id)&&!isDeepStrictEqual(checksById.get(feature_id),checks)){
           throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature_id);
         }

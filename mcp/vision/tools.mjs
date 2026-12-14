@@ -139,6 +139,7 @@ import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
 import {autoProjection,contours} from './contours.mjs';
 import {holeDatum144} from './hole-datum144.mjs';
+import {committedRingArray144} from './ring-array-proof144.mjs';
 import {closeBoreQuestions144} from './resolve-holes144.mjs';
 import {serviceEvidence144,closedServiceQuestions144,serviceCategory144} from './service-review144.mjs';
 import {nearbyDimensionTip,dimensionGraph,orthos} from './graph.mjs';
@@ -928,8 +929,9 @@ export async function runVision(store,name,a,preview){
       throw Error('Specify 1 to 24 distinct candidate IDs');
     }
     const note=verifiedUnit143(c,base);
-    const {edges}=await graph();
-    const checked=rows.map(row=>({id:row.candidate_id,evidence:serviceEvidence144(r,c.src,edges,note,row)}));
+    const analysis=await graph();
+    const ring=committedRingArray144(r,await drawing(c),catalogue(r),analysis);
+    const checked=rows.map(row=>({id:row.candidate_id,evidence:serviceEvidence144(r,c.src,analysis.edges,note,row,ring)}));
     const accepted=checked.filter(row=>row.evidence);
     const unresolved=checked.filter(row=>!row.evidence).map(row=>row.id);
     if(!accepted.length)return {...base,accepted,unresolved,closed_tiles:[]};
@@ -1007,8 +1009,9 @@ export async function runVision(store,name,a,preview){
         result.reread={total:queue.length,items:queue.slice(0,12),tool:'tflex_read_batch',limit:1,context:true};
         if(checkpointDirectory){
           const note=verifiedUnit143(c,base);
+          const ring=committedRingArray144(r,await drawing(c),catalogue(r),analysis);
           result.reread.service_items=queue.flatMap(row=>{
-            const kind=row.candidate&&serviceCategory144(r,c.src,analysis.edges,note,row.candidate);
+            const kind=row.candidate&&serviceCategory144(r,c.src,analysis.edges,note,row.candidate,ring);
             return kind?[{...row,service_kind:kind}]:[];
           }).slice(0,24);
         }

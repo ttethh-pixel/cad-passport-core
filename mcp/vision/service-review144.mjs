@@ -67,7 +67,20 @@ function markedTitle(src,box,views,note){
  return null;
 }
 
-export function serviceEvidence144(record,src,edges,note,row){
+function onPitchCircle(src,box,ring){
+ if(!ring)return false;
+ const [x,y,w,h]=box,[cx,cy]=ring.axis_px,r=ring.pitch_radius_px;
+ if(Math.min(w,h)<4||Math.max(w,h)>Math.min(38,.2*r)||Math.abs(Math.hypot(x+w/2-cx,y+h/2-cy)-r)>4)return false;
+ let pixels=0;
+ for(let px=x;px<x+w;px++)for(let py=y;py<y+h;py++){
+  if(!ink(src,px,py,212))continue;
+  if(Math.abs(Math.hypot(px-cx,py-cy)-r)>Math.max(3,.022*r))return false;
+  pixels++;
+ }
+ return pixels>=8;
+}
+
+export function serviceEvidence144(record,src,edges,note,row,ring){
  const candidate=record.ocr.candidates.find(c=>c.id===row?.candidate_id);
  if(!candidate||candidate.source!=='model_vision'||candidate.role!=='note'||
     record.body.ignored_ids?.includes(candidate.id)||
@@ -75,7 +88,8 @@ export function serviceEvidence144(record,src,edges,note,row){
     record.ocr.candidates.filter(c=>sameBox(c.box,candidate.box)).length!==1)return null;
  if(row.role==='nontext'&&row.text==='?'&&candidate.text==='?'){
   const arrow=arrowProof(src,candidate.box,edges);
-  return arrow?{kind:'dimension_arrow',...arrow}:null;
+  if(arrow)return {kind:'dimension_arrow',...arrow};
+  return onPitchCircle(src,candidate.box,ring)?{kind:'pitch_graphics',source_ref:ring.pcd_ref}:null;
  }
  if(row.role!=='note'||typeof row.text!=='string'||row.text.length>120)return null;
  const literal=normal(row.text);
@@ -85,10 +99,14 @@ export function serviceEvidence144(record,src,edges,note,row){
   return {kind:'sheet_unit',literal,frame_id:note.frame_id};
  }
  const views=record.body.passport.views;
+ if(ring&&/^(?:EQUALLY SPACED|РАВНОМЕРНО)$/u.test(literal)){
+  const [x,y,,h]=candidate.box,[rx,ry,,rh]=ring.callout_box;
+  if(Math.abs(x-rx)<h&&y>=ry+rh&&y-ry-rh<1.25*h)return {kind:'pattern_caption',literal,source_ref:ring.pcd_ref};
+ }
  if(caption.test(literal)){
   const [x,y,w,h]=candidate.box;
   const near=views.filter(v=>v.reviewed&&v.kind==='view'&&normal(v.label??'')===literal&&
-   Math.abs(y-(v.box[1]+v.box[3]))<=h&&Math.abs(x+w/2-v.box[0]-v.box[2]/2)<=v.box[2]*.42);
+   Math.min(Math.abs(y-(v.box[1]+v.box[3])),Math.abs(y+h-(v.box[1]+v.box[3])))<=h&&Math.abs(x+w/2-v.box[0]-v.box[2]/2)<=v.box[2]*.42);
   if(near.length===1)return {kind:'view_caption',literal,view_id:near[0].id};
  }
  if(/^[\p{Lu}]{3,30}$/u.test(row.text.trim())){
@@ -119,14 +137,15 @@ export function closedServiceQuestions144(record,found,reviewed){
  return result;
 }
 
-export function serviceCategory144(record,src,edges,note,id){
+export function serviceCategory144(record,src,edges,note,id,ring){
  const entry=record.ocr.candidates.find(row=>row.id===id);
  if(!entry)return null;
- if(entry.text!=='?')return serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'note',text:entry.text})?.kind??null;
- if(serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'nontext',text:'?'}))return 'dimension_arrow';
+ if(entry.text!=='?')return serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'note',text:entry.text},ring)?.kind??null;
+ const graphics=serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'nontext',text:'?'},ring);
+ if(graphics)return graphics.kind;
  const literals=[note?.literal,...record.body.passport.views.map(view=>view.label),'TITLE'].filter(Boolean);
  for(const text of literals){
-  const proof=serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'note',text});
+  const proof=serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'note',text},ring);
   if(proof)return proof.kind;
  }
  return null;

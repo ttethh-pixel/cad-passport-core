@@ -27,7 +27,7 @@ async function reviewService(call,ask,ref,selected){
   assert.equal(reply.images.length,2);
   details.push({candidate,images:reply.images});
  }
- if(selected.length===1&&['sheet_title','sheet_unit','view_caption'].includes(selected[0].service_kind)){
+ if(selected.length===1&&['sheet_title','sheet_unit','view_caption','pattern_caption'].includes(selected[0].service_kind)){
   const [detail]=details;
   const line=await ask('service_note_'+detail.candidate,
     'Перепиши только печатную надпись внутри кадра. Верни JSON {"text":"дословный текст"} или {"text":null}.',
@@ -69,7 +69,7 @@ export async function postReview144({call,ask,ref,state,save,draft}){
  for(let batch=0;batch<24;batch++){
   const available=verification.reread?.service_items??[];
   const fresh=available.filter(x=>!attempted.has(x.candidate));
-  let selected=fresh.filter(x=>!x.service_kind||x.service_kind==='dimension_arrow').slice(0,4);
+  let selected=fresh.filter(x=>!x.service_kind||['dimension_arrow','pitch_graphics'].includes(x.service_kind)).slice(0,4);
   if(!selected.length)selected=fresh.slice(0,1);
   if(!selected.length)selected=available.filter(x=>attempted.get(x.candidate)===1).slice(0,1);
   if(!selected.length)break;

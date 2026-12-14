@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import './passport-preview143.mjs';
+import {namedRingPattern} from './named-ring-pattern.mjs';
 import {namedPassportStock} from './named-passport-stock.mjs';
 import {finishPackage,finishFeatures,finishViews,matchesExpected} from './build-result.mjs';
 import {router,registerPdm,isPdmTool} from './pdm/router.mjs';
@@ -235,7 +236,7 @@ const tools=[
   tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Открытая снизу выборка между крайними торцами: scope=underside_relief. Цилиндрическая бобышка на фасонном основании: scope=lobed_top_boss. Открытый паз на бобышке с расточкой: scope=lobed_top_slot. Канал по двум мировым точкам: scope=directed_bore, feature_id обязателен. Прямоугольная заготовка для таких каналов: scope=directed_bore_stock. Сверенное скруглённое основание и готовая группа отверстий: scope=rounded_hex_base и feature_id=base. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
-    use_named_stock:{type:'boolean',description:'Запустить проверенный прямоугольный блок с именованными переменными. Допустимы сквозные цилиндры по Z с зависимостью от толщины.'},
+    use_named_stock:{type:'boolean',description:'Запустить проверенную заготовку с именованными переменными. Поддерживаются прямоугольный блок со сквозными цилиндрами по Z и соосное кольцо с нативным круговым массивом.'},
     scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief','lobed_top_boss','lobed_top_slot','directed_bore','directed_bore_stock','rectangular_stock','rounded_hex_base']},feature_id:text,
   },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
@@ -1011,7 +1012,7 @@ async function autoSequence(a,fromPackage=false){
   await record(parent);
   return parent;
 }
-async function run(args,{verifiedSectionChamfer=false}={}){
+async function run(args,{verifiedSectionChamfer=false,verifiedRevolution=false}={}){
   if(args.passport_source)throw Error('PASSPORT_SOURCE_REQUIRES_RECIPE');
   if(args.resume_from!==undefined)throw Error('WORKFLOW_RESUME_REQUIRES_RECIPE');
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
@@ -1057,7 +1058,7 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: verified outline angles require drawing annotations version 63');
   const admission=describeOperation(args.id);
   if(admission.status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1"&&
-    !outlineCorner&&!(verifiedSectionChamfer&&args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion>=34))
+    !outlineCorner&&!verifiedRevolution&&!(verifiedSectionChamfer&&args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion>=34))
     throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
   if(['add_end_radial_dimension','add_end_leader'].includes(args.id)&&process.env.TFLEX_RESEARCH_MODE!=='1'){
     if(values.end_leader?.arrow_type!==undefined||values.end_leader?.arrow_own_size!==undefined)
@@ -2111,8 +2112,8 @@ async function dispatch(name,a={}){
         buildPlans.set(id,plan);
         return id;
       };
-      const register=({firstCall,...definition},passport)=>
-        keepPlan({...definition,passport,current:firstCall,completed:[],refs:new Map()});
+      const register=({firstCall,...definition},passport,reviewedRevolution=false)=>
+        keepPlan({...definition,passport,reviewedRevolution,current:firstCall,completed:[],refs:new Map()});
       if(name==='tflex_check_build_plan'){
         if(a.axial_stations_mm===undefined&&a.lobed_flange===undefined)return checkBuildPlan(a,{...dependencies,register});
         if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before preparing a derived plan');
@@ -2124,15 +2125,15 @@ async function dispatch(name,a={}){
         const record=await drawingPassports.get(a.drawing_id);
         if(record.revision!==a.passport_revision)throw Error('PASSPORT_REVISION_MISMATCH');
         vision?.requireVerified(record);
-        async function continuePassportPlan(request){
+        async function continuePassportPlan(request,reviewedRevolution=false){
           const ids=a.completed_operations;
           if(!Array.isArray(ids)||!ids.length||ids.length>request.steps.length||
              new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!uuid.test(id)))
             throw Error('PASSPORT_PLAN_JOURNAL_UUIDS_REQUIRED');
-          const plan=await restorePassportBuildPlan(request,ids.map(id=>records.get(id)),{...dependencies,requestHash});
+          const plan=await restorePassportBuildPlan(request,ids.map(id=>records.get(id)),{...dependencies,requestHash,reviewedRevolution});
           if((await drawingPassports.get(a.drawing_id)).revision!==a.passport_revision)
             throw Error('PASSPORT_REVISION_MISMATCH');
-          const plan_id=keepPlan({...plan,passport:{drawing_id:a.drawing_id,revision:a.passport_revision}});
+          const plan_id=keepPlan({...plan,reviewedRevolution,passport:{drawing_id:a.drawing_id,revision:a.passport_revision}});
           return {...plan.last.result,plan_id,passport_plan:true,direct_run_allowed:false,
             restored_from_journal:true,first_call:plan.current,step_count:request.steps.length};
         }
@@ -2140,17 +2141,21 @@ async function dispatch(name,a={}){
           if(a.scope!==undefined)throw Error('ENGINEERING_FULL_PLAN_REQUIRED');
           const compiled=vision.compiledPlan(record);
           if(!compiled.accepted)throw Error('INVALID_ENGINEERING');
-          if(a.use_named_stock&&!connection?.parametricBlock)throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
-          const steps=a.use_named_stock?namedPassportStock(compiled.steps):compiled.steps;
-          if(a.use_named_stock&&steps.length>1&&!connection?.stockBoreDatums)
+          const construction=record.body.passport.engineering.construction;
+          const namedRing=a.use_named_stock&&construction?.[0]?.type==='ring';
+          if(namedRing&&(!connection?.namedAxialProfile||!connection?.flangeCutterDatums||!connection?.circularPattern))
+            throw Error('BRIDGE_UPDATE_REQUIRED: named ring and circular pattern');
+          if(a.use_named_stock&&!namedRing&&!connection?.parametricBlock)throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
+          const steps=namedRing?namedRingPattern(compiled.steps,construction):a.use_named_stock?namedPassportStock(compiled.steps):compiled.steps;
+          if(a.use_named_stock&&!namedRing&&steps.length>1&&!connection?.stockBoreDatums)
             throw Error('BRIDGE_UPDATE_REQUIRED: dependent cutters for named stock');
           const request={document_id:a.document_id,expected_revision:a.expected_revision,steps,checks:compiled.checks};
-          if(a.completed_operations!==undefined)return continuePassportPlan(request);
-          return checkBuildPlan(request,{...dependencies,readContext:async()=>{
+          if(a.completed_operations!==undefined)return continuePassportPlan(request,namedRing);
+          return checkBuildPlan(request,{...dependencies,reviewedRevolution:namedRing,readContext:async()=>{
             const context=await dependencies.readContext();
             if(!emptyPassportConstruction(context))throw Error('EMPTY_DOCUMENT_REQUIRED');
             return context;
-          },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision})});
+          },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision},namedRing)});
         }
         if(a.use_named_stock)throw Error('ENGINEERING_FULL_PLAN_REQUIRED');
         if(a.scope==='axial_base'){
@@ -2510,7 +2515,19 @@ async function dispatch(name,a={}){
   if(name==='tflex_run'){const next=mutationQueue.then(async()=>{
     const recipe=a.id?.startsWith('recipe:');
     if(dsh&&activeSheet&&!(activePackage?.drawing_id===activeSheet&&a.id==='create_document')&&(recipe||describeOperation(a.id)?.mutates!==false))await guardDrawing();
-    return recipe?workflowRun(a):run(a);
+    let verifiedRevolution=false;
+    if(a.id==='revolve_profile'&&vision){
+      const requested={id:a.id,args:a.args,document_id:a.document_id,expected_revision:a.expected_revision};
+      const match=[...buildPlans.values()].find(plan=>plan.reviewedRevolution&&plan.passport&&plan.current&&
+        requestHash(plan.current)===requestHash(requested));
+      if(match){
+        const stored=await drawingPassports.get(match.passport.drawing_id);
+        if(stored.revision!==match.passport.revision)throw Error('PASSPORT_REVISION_MISMATCH');
+        vision.requireVerified(stored);
+        verifiedRevolution=true;
+      }
+    }
+    return recipe?workflowRun(a):run(a,{verifiedRevolution});
   });mutationQueue=next.catch(()=>{});return next;}
   if(name==='tflex_run_auto_sequence'){
     const next=mutationQueue.then(async()=>{await guardDrawing();return autoSequence(a);});mutationQueue=next.catch(()=>{});return next;

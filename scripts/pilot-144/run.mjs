@@ -10,6 +10,7 @@ import {pilotEnvironment144} from './settings.mjs';
 import {postReview144} from './post-review.mjs';
 import {sweep144} from './sweep.mjs';
 import {compactGeometryPrompt144,expandCompactGeometry144} from './compact-geometry.mjs';
+import {bindRingArray144,ringReviewPrompt144,ringDatum144} from './bind-ring-array.mjs';
 import {bindHole144,holeReviewPrompt144,plateDatum144} from './bind-hole.mjs';
 import {envelopeEvidence144,reviewEnvelope144} from './envelope.mjs';
 
@@ -289,16 +290,39 @@ async function run(sourcePath,index){
         }
         save();
       }
-      if(state.hole_datum_review?.adopted){
+      if(body.plan?.accepted===false&&draft.ops.length===2&&draft.ops[0][0]==='ring'&&draft.ops[1][0]==='pattern'){
+        const {body:evidence,images}=await call('shape_evidence',{...ref,draft,include_datum_views:true});
+        state.ring_array=evidence.ring_array144;
+        save();
+        if(state.ring_array?.stock_projection&&images.length===2){
+          const opinion=await ask('ring_array_review',ringReviewPrompt144,images,240,{attempts:1});
+          const bound=bindRingArray144(draft,state.ring_array,opinion);
+          state.ring_array_review={opinion,adopted:false};
+          if(bound){
+            const {body:checked}=await call('assess_shape',{...ref,draft:bound});
+            if(checked.plan&&!checked.feature_review?.blocked&&(checked.problems??[]).length<(body.problems?.length??0)){
+              state.original_geometry_draft??=draft;
+              draft=bound;
+              body=checked;
+              state.geometry_draft=bound;
+              state.ring_array_review.adopted=true;
+              state.assessment={plan:body.plan,problems:body.problems,feature_review:body.feature_review};
+            }
+          }
+          save();
+        }
+      }
+      const datumReview=state.hole_datum_review?.adopted?state.hole_datum_review:state.ring_array_review;
+      if(datumReview?.adopted){
         const {body:coverage}=await call('vision_sweep',{...ref,action:'review'});
         const unchanged=coverage.observations.find(row=>row.more===false&&!row.question&&!row.rejected?.length&&
           typeof row.observation==='string'&&row.observation.length<=1000);
         if(!coverage.datum&&unchanged){
           const {body:updated}=await call('vision_sweep',{...ref,action:'record',tile:unchanged.tile,
-            observation:unchanged.observation,readings:[],datum:plateDatum144});
+            observation:unchanged.observation,readings:[],datum:state.ring_array_review?.adopted?ringDatum144:plateDatum144});
           assert.equal(updated.revision,ref.revision+1);
           state.revision=ref.revision=updated.revision;
-          state.hole_datum_review.datum_revision=updated.revision;
+          datumReview.datum_revision=updated.revision;
           save();
         }
       }

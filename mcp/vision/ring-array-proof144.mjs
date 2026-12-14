@@ -1,9 +1,10 @@
 import {center,contains} from './regions.mjs';
+import {projectedStock144} from './hole-datum144.mjs';
 
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const close=(a,b)=>Math.abs(a-b)<=Math.max(3,.04*b);
 
-export function ringArrayProof144(draft,geometry,marks,views){
+export function ringArrayProof144(draft,geometry,marks,views,graph){
  const [stock,array]=draft.ops;
  if(stock?.[0]!=='ring'||array?.[0]!=='pattern'||draft.ops.length!==2||(array[6]??'Z')!=='Z'||
     array[2]!==0||array[3]!==0)return null;
@@ -40,9 +41,22 @@ export function ringArrayProof144(draft,geometry,marks,views){
    if(matched.length===1)assigned.add(matched[0]);
   }
   if(assigned.size!==count)continue;
+  const [cx,cy]=rim.center;
+  const radial={scale:k,supports:{overall:[[cx-rim.radius,cy],[cx+rim.radius,cy]]}};
+  const stockProjection=graph&&projectedStock144(geometry,views,graph,view,radial,outer,height);
   result.push({review_only:true,view_id:view.id,outer_ref:out[0].ref,bore_ref:bore[0].ref,
    holes_ref:many.ref,count_ref:many.ref+'.count',pcd_ref:many.ref+'.pcd',
-   scale_px_per_mm:k,axis_px:rim.center,centres_px:[...assigned].map(c=>c.center)});
+   scale_px_per_mm:k,height_mm:height,axis_px:rim.center,pitch_radius_px:pitch*k/2,callout_box:many.box,centres_px:[...assigned].map(c=>c.center),
+   ...(stockProjection&&{stock_projection:stockProjection})});
  }
  return result.length===1?result[0]:null;
+}
+
+export function committedRingArray144(record,geometry,marks,graph){
+ const passport=record.body.passport;
+ if(!passport.engineering||passport.steps.length!==2)return null;
+ let ops;
+ try{ops=passport.steps.map(step=>JSON.parse(step.operation));}
+ catch{return null;}
+ return ringArrayProof144({ops},geometry,marks,passport.views,graph);
 }

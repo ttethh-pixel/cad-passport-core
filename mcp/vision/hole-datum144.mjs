@@ -57,7 +57,7 @@ function radialLeader(geometry,view,mark,circle){
  return hits.length===1?hits[0]:null;
 }
 
-function projectedStock(geometry,views,graph,view,x,width,thickness){
+export function projectedStock144(geometry,views,graph,view,x,width,thickness){
  const sides=[];
  for(const other of views){
   if(other.id===view.id||other.kind!=='view'||!other.reviewed)continue;
@@ -142,7 +142,7 @@ export function holeDatum144(draft,graph,geometry,labels,views,src){
  if(!x||!y||Math.abs(x.scale-y.scale)>.06*Math.max(x.scale,y.scale))return null;
  const expected=callout.value*(x.scale+y.scale)/2;
  if(Math.abs(circle.radius*2-expected)>Math.max(5,.06*expected))return null;
- const projection=projectedStock({...geometry,segments:geometry.segments??[]},views,graph,view,x,width,thickness);
+ const projection=projectedStock144({...geometry,segments:geometry.segments??[]},views,graph,view,x,width,thickness);
  return {review_only:true,view_id:view.id,callout_ref:callout.ref,diameter_mm:callout.value,circle_px:circle,
   basis:'X вправо, Y вверх, ноль в центре наружного прямоугольника. Сверь направление выноски и ось отверстия.',
   coordinates:[x,y],leader:radialLeader(geometry,view,callout,circle),

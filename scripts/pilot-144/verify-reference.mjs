@@ -21,7 +21,7 @@ const entries=fixtures.filter(row=>row.sha256===sha(input));
 assert.equal(entries.length,1,'Expected exactly one independent reference for the supplied raster');
 const {file,expected,sha256:source_sha256}=entries[0];
 assert.equal(entries[0].units,'mm');
-if(mode==='edit-z')assert.equal(expected.edit.parameter,'plate_thickness','Named block edit applies to the plate');
+if(mode==='edit-z')assert(['plate_thickness','flange_thickness'].includes(expected.edit.parameter),'Expected a thickness variable');
 const server=fileURLToPath(new URL('../../mcp/engineer-server.mjs',import.meta.url));
 const client=new McpClient(server,{args:['--dsh-vision'],timeout:120000,env:{
   TFLEX_ASSISTANT_DATA:path.join(root,'data'),
@@ -73,12 +73,16 @@ async function mutate(id,args,document){
   return call('run',{id,operation_id,args,...(document&&docArgs(document))});
 }
 
-async function check(stage,size,volume){
+async function check(stage,size,volume,minZ){
   const context=await call('get_context');
   assert.equal(context.document.document_id,documentId);
   const result=await call('measure');
   const m=result.measurement;
   assert(m?.valid&&m.body_count===1&&m.min_mm?.length===3&&m.max_mm?.length===3,'Single valid native body required');
+  if(minZ!==undefined){
+    const expectedMin=[-size[0]/2,-size[1]/2,minZ];
+    assert(m.min_mm.every((n,i)=>Math.abs(n-expectedMin[i])<=tolerance),'Independent world datum mismatch');
+  }
   const features=readbacks(m,size);
   const reviewed=await call('verify_model_features',{...docArgs(context.document),features,
     required_features:features.map(({feature_id})=>({feature_id,source:'Frozen independent reference '+file}))});
@@ -89,9 +93,16 @@ async function check(stage,size,volume){
   return context;
 }
 
-async function resize(context,before,after){
+async function resize(context,before,after,minZ){
   const top=context.operations.filter(row=>row.top_level);
   assert(top.length===1&&top[0].ref,'Expected one fresh result operation');
+  if(expected.edit.parameter==='flange_thickness'){
+    const f=expected.feature,span_mm=[minZ,minZ+before];
+    const operation=await mutate('resize_axial_section',{target_ref:top[0].ref,parameter:'SectionZ2',
+      expected_mm:span_mm[1],value_mm:minZ+after,flange_band:{expected_count:f.quantity,
+        first_center_xyz_mm:[...f.centers_xy_mm[0],minZ+before/2],span_mm,diameter_mm:f.through_diameter_mm}},context.document);
+    return {parameter:'SectionZ2',from_mm:span_mm[1],to_mm:minZ+after,status:operation.status};
+  }
   const operation=await mutate('resize_parametric_block',{target_ref:top[0].ref,axis:'Z',expected_mm:before,value_mm:after},context.document);
   assert(operation.parametric_block_evidence?.verified,'Named variable change was not verified');
   return operation.parametric_block_evidence;
@@ -106,13 +117,15 @@ try{
   const opened=await mutate('open_document',{path:source});
   documentId=opened.context?.document?.document_id;
   assert(documentId,'No document returned by open');
-  const before=await check('opened',expected.size_mm,expected.volume_mm3);
+  const minZ=mode==='edit-z'?-expected.size_mm[2]/2:undefined;
+  const before=await check('opened',expected.size_mm,expected.volume_mm3,minZ);
   if(mode==='edit-z'){
     const {from_mm,to_mm,expected_size_mm}=expected.edit;
-    report.changed=await resize(before,from_mm,to_mm);
-    const changed=await check('changed',expected_size_mm,expected.volume_mm3*to_mm/from_mm);
-    report.restored=await resize(changed,to_mm,from_mm);
-    await check('restored',expected.size_mm,expected.volume_mm3);
+    report.changed=await resize(before,from_mm,to_mm,minZ);
+    const changed=await check('changed',expected_size_mm,expected.volume_mm3*to_mm/from_mm,
+      expected.edit.parameter==='flange_thickness'?minZ:-to_mm/2);
+    report.restored=await resize(changed,to_mm,from_mm,minZ);
+    await check('restored',expected.size_mm,expected.volume_mm3,minZ);
     report.parameter_change_verified=true;
   }
   assert.equal(sha(source),originalHash,'The saved source GRB changed during readback');

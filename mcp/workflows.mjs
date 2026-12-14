@@ -15,7 +15,7 @@ function requireClosedInputSchema(inputSchema){
      !inputSchema.properties||typeof inputSchema.properties!=='object'||Array.isArray(inputSchema.properties))
     throw Error('Workflow inputSchema must describe a closed object');
 }
-function parseWorkflow(code,allowSelectors=false,maxSteps=allowSelectors?MAX_BUILD_PLAN_STEPS:MAX_REVIEWED_STEPS) {
+function parseWorkflow(code,allowSelectors=false,maxSteps=allowSelectors?MAX_BUILD_PLAN_STEPS:MAX_REVIEWED_STEPS,reviewedRevolution=false) {
   let workflow;try{workflow=JSON.parse(code);}catch{throw new Error('Workflow source must be JSON data, not C# or executable code');}
   const fields=workflow?.version===2?['version','steps','inputSchema']:['version','steps'];
   if(!workflow||typeof workflow!=='object'||Array.isArray(workflow)||Object.keys(workflow).some(k=>!fields.includes(k))||![1,2].includes(workflow.version)||!Array.isArray(workflow.steps)||workflow.steps.length<1||workflow.steps.length>maxSteps)throw new Error('Workflow must have version:1 or 2 and 1..'+maxSteps+' steps');
@@ -25,7 +25,7 @@ function parseWorkflow(code,allowSelectors=false,maxSteps=allowSelectors?MAX_BUI
     if(!step||typeof step!=='object'||Array.isArray(step)||Object.keys(step).some(k=>!['key','id','args'].includes(k))||!step.args||typeof step.args!=='object'||Array.isArray(step.args))throw new Error('Invalid workflow step');
     identifier(step.key);if(keys.has(step.key))throw new Error('Duplicate workflow step key');
     const operation=describeOperation(step.id);if(['create_document','open_document','close_test_document','close_step_analysis','activate_test_document'].includes(step.id))throw new Error('Workflow cannot create or switch documents');
-    if(allowSelectors&&(operation.result_kind==='document'||operation.status.startsWith('experimental')))throw Error('Operation unavailable for build plan: '+step.id);
+    if(allowSelectors&&(operation.result_kind==='document'||operation.status.startsWith('experimental')&&!(reviewedRevolution&&step.id==='revolve_profile')))throw Error('Operation unavailable for build plan: '+step.id);
     const scan=(value,depth=0)=>{
       if(depth>20)throw new Error('Workflow argument nesting exceeds limit');
       if(value&&typeof value==='object'){
@@ -121,10 +121,10 @@ export async function previewWorkflowCandidate(id,args={},root,runtime){
     direct_run_allowed:false,parameters:compiled.parameters,steps:compiled.steps,
     scope:'schema_preflight_only',note:'Шаги проверены по схемам. $step обозначает ссылку будущего результата; геометрия и ссылки документа здесь не проверяются.'};
 }
-export function compileBuildPlan({steps,inputSchema={type:'object',additionalProperties:false,properties:{}},args={}},{resolveSelector,passportPlan=false}={}){
+export function compileBuildPlan({steps,inputSchema={type:'object',additionalProperties:false,properties:{}},args={}},{resolveSelector,passportPlan=false,reviewedRevolution=false}={}){
   requireClosedInputSchema(inputSchema);
   const workflow=parseWorkflow(JSON.stringify({version:2,steps,inputSchema}),true,
-    passportPlan?MAX_REVIEWED_STEPS:MAX_BUILD_PLAN_STEPS);
+    passportPlan?MAX_REVIEWED_STEPS:MAX_BUILD_PLAN_STEPS,reviewedRevolution);
   return compileWorkflow(workflow,args,resolveSelector);
 }
 export function compileWorkflow(described,args,resolveSelector){
