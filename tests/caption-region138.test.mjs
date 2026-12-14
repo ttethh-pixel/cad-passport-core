@@ -70,3 +70,10 @@ test('a complete group above a dimension shaft is rejected',()=>{
  for(let u=x-w;u<x+2*w;u++)src.stroke(u,y+h+1);
  assert.deepEqual(findCaptionRegions138(src,sheet(view),view.id,[a]),[]);
 });
+
+test('an isolated small contour cannot stand in for the parent view',()=>{
+ const src=raster();
+ const a=line(src,'caption',118,159);
+ const partial={id:'isolated-hole',box:[110,52,52,52]};
+ assert.deepEqual(findCaptionRegions138(src,sheet(partial),partial.id,[a]),[]);
+});

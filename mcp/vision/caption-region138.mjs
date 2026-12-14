@@ -44,7 +44,7 @@ function compactRow(src,[x,y,w,h]){
 
 function gapBelow(box,view){
  const [x,y,w,h]=view,centre=box[0]+box[2]/2;
- if(box[0]<x||box[0]+box[2]>x+w||centre<x+.18*w||centre>x+.82*w)return;
+ if(w<2*box[2]||box[0]<x||box[0]+box[2]>x+w||centre<x+.18*w||centre>x+.82*w)return;
  const gap=box[1]-y-h;
  if(gap<Math.max(3,Math.round(.22*box[3]))||gap>Math.min(280,Math.max(64,1.55*h)))return;
  return gap;
