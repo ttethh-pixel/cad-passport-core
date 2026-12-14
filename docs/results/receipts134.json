@@ -1,0 +1,783 @@
+{
+  "fixed": {
+    "review_only": true,
+    "drawing_id": "9015e022-6a56-45dd-80fb-4be794b5e424",
+    "revision": 1,
+    "items": [
+      {
+        "label_id": "L32",
+        "view_id": "P2",
+        "axis": "X",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            120,
+            624
+          ],
+          [
+            456,
+            624
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          276,
+          600,
+          27,
+          18
+        ],
+        "rotation": 0,
+        "frame_id": "f25036f145c84354aca141cc4c89e5e824ca28b6209be3c184dcbd3755da8165",
+        "source": "correction",
+        "value": 120,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 120,
+        "sources": [
+          "correction"
+        ],
+        "status": "REVIEW",
+        "history": [
+          {
+            "label_id": "L32",
+            "view_id": "P2",
+            "axis": "X",
+            "kind": "overall",
+            "anchors_px": [
+              [
+                120,
+                624
+              ],
+              [
+                456,
+                624
+              ]
+            ],
+            "bases": [
+              "outer",
+              "outer"
+            ],
+            "crop": [
+              276,
+              600,
+              27,
+              18
+            ],
+            "rotation": 0,
+            "frame_id": "79ed898e8dec6cd2ec5873c3f385e734418de6b07d99d47d4fc181a803cf1ea9",
+            "source": "page",
+            "value": 120,
+            "unit": "mm",
+            "reported_kind": "linear",
+            "mm": 120,
+            "sources": [
+              "page",
+              "initial"
+            ],
+            "status": "CONFLICT",
+            "conflict": {
+              "label_id": "L32",
+              "view_id": "P2",
+              "axis": "X",
+              "kind": "overall",
+              "anchors_px": [
+                [
+                  120,
+                  624
+                ],
+                [
+                  456,
+                  624
+                ]
+              ],
+              "bases": [
+                "outer",
+                "outer"
+              ],
+              "source": "initial",
+              "value": 13,
+              "unit": "cm",
+              "reported_kind": "linear",
+              "mm": 130
+            }
+          }
+        ]
+      },
+      {
+        "label_id": "L23",
+        "view_id": "P2",
+        "axis": "Y",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            97,
+            366
+          ],
+          [
+            97,
+            534
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          73,
+          438,
+          18,
+          22
+        ],
+        "rotation": 90,
+        "frame_id": "43ef7b462a2e3972eb4e0d642e8ebc149308290a684de6aa273e647848fd1f66",
+        "source": "page",
+        "value": 60,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 60,
+        "sources": [
+          "page"
+        ],
+        "status": "REVIEW"
+      },
+      {
+        "label_id": "L9",
+        "view_id": "P4",
+        "axis": "Z",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            747,
+            79
+          ],
+          [
+            747,
+            274
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          724,
+          164,
+          18,
+          21
+        ],
+        "rotation": 90,
+        "frame_id": "36db7763cf1f37cfdbf16a286dded89b83d2818df6bafe2f8efe6fba813e1728",
+        "source": "page",
+        "value": 70,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 70,
+        "sources": [
+          "page"
+        ],
+        "status": "REVIEW"
+      },
+      {
+        "label_id": "L6",
+        "view_id": "P3",
+        "axis": "Z",
+        "kind": "step",
+        "anchors_px": [
+          [
+            272,
+            78
+          ],
+          [
+            272,
+            176
+          ]
+        ],
+        "bases": [
+          "outer",
+          "edge"
+        ],
+        "crop": [
+          248,
+          114,
+          18,
+          23
+        ],
+        "rotation": 90,
+        "frame_id": "4f5becc15493de779b4ec27554b06df67e941560e0bb21308dbfc305522ed360",
+        "source": "retry",
+        "value": 35,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 35,
+        "sources": [
+          "retry"
+        ],
+        "status": "REVIEW"
+      }
+    ],
+    "unreadable": [],
+    "conflicts": [],
+    "instruction": "Черновик только текущего листа и ревизии в этой сессии. Для непрочитанной надписи повтори tflex_dimension_page с исходным page и retry_label. Сверь конфликты и базы до переноса в паспорт."
+  },
+  "manual": true,
+  "model": false,
+  "id": 3001,
+  "sha": "b9c7d885ea709b26ec53b1c468b922029a2067a667cb1a883d8fd2ba1c125e2f",
+  "times": [
+    {
+      "name": "start_analysis",
+      "retry": null,
+      "seconds": 2.190815
+    },
+    {
+      "name": "interpret_sheet",
+      "retry": null,
+      "seconds": 0.23458080000000017
+    },
+    {
+      "name": "dimension_page",
+      "retry": null,
+      "seconds": 0.012797599999999874
+    },
+    {
+      "name": "dimension_page",
+      "retry": null,
+      "seconds": 0.002334200000000237
+    },
+    {
+      "name": "dimension_page",
+      "retry": "L6",
+      "seconds": 0.0024208999999996194
+    },
+    {
+      "name": "dimension_page",
+      "retry": "L6",
+      "seconds": 0.0015132000000003245
+    },
+    {
+      "name": "bind_readings",
+      "retry": null,
+      "seconds": 0.0017743000000000394
+    },
+    {
+      "name": "bind_readings",
+      "retry": null,
+      "seconds": 0.0011065999999996165
+    },
+    {
+      "name": "interpret_sheet",
+      "retry": null,
+      "seconds": 0.0025192000000001827
+    },
+    {
+      "name": "dimension_page",
+      "retry": null,
+      "seconds": 0.002150800000000345
+    },
+    {
+      "name": "dimension_page",
+      "retry": null,
+      "seconds": 0.001243800000000192
+    }
+  ],
+  "partial": {
+    "review_only": true,
+    "drawing_id": "9015e022-6a56-45dd-80fb-4be794b5e424",
+    "revision": 1,
+    "items": [
+      {
+        "label_id": "L32",
+        "view_id": "P2",
+        "axis": "X",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            120,
+            624
+          ],
+          [
+            456,
+            624
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          276,
+          600,
+          27,
+          18
+        ],
+        "rotation": 0,
+        "frame_id": "79ed898e8dec6cd2ec5873c3f385e734418de6b07d99d47d4fc181a803cf1ea9",
+        "source": "page",
+        "value": 120,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 120,
+        "sources": [
+          "page"
+        ],
+        "status": "REVIEW"
+      },
+      {
+        "label_id": "L23",
+        "view_id": "P2",
+        "axis": "Y",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            97,
+            366
+          ],
+          [
+            97,
+            534
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          73,
+          438,
+          18,
+          22
+        ],
+        "rotation": 90,
+        "frame_id": "43ef7b462a2e3972eb4e0d642e8ebc149308290a684de6aa273e647848fd1f66",
+        "source": "page",
+        "value": 60,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 60,
+        "sources": [
+          "page"
+        ],
+        "status": "REVIEW"
+      },
+      {
+        "label_id": "L9",
+        "view_id": "P4",
+        "axis": "Z",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            747,
+            79
+          ],
+          [
+            747,
+            274
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          724,
+          164,
+          18,
+          21
+        ],
+        "rotation": 90,
+        "frame_id": "36db7763cf1f37cfdbf16a286dded89b83d2818df6bafe2f8efe6fba813e1728",
+        "source": "page",
+        "value": 70,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 70,
+        "sources": [
+          "page"
+        ],
+        "status": "REVIEW"
+      },
+      {
+        "label_id": "L6",
+        "view_id": "P3",
+        "axis": "Z",
+        "kind": "step",
+        "anchors_px": [
+          [
+            272,
+            78
+          ],
+          [
+            272,
+            176
+          ]
+        ],
+        "bases": [
+          "outer",
+          "edge"
+        ],
+        "crop": [
+          248,
+          114,
+          18,
+          23
+        ],
+        "rotation": 90,
+        "frame_id": "54f76459f6552c1376d77b078a6920f5f042c533bb21dcca499a1df1b6cc0062",
+        "source": "page",
+        "status": "UNREADABLE"
+      }
+    ],
+    "unreadable": [
+      "L6"
+    ],
+    "conflicts": [],
+    "instruction": "Черновик только текущего листа и ревизии в этой сессии. Для непрочитанной надписи повтори tflex_dimension_page с исходным page и retry_label. Сверь конфликты и базы до переноса в паспорт."
+  },
+  "done": {
+    "review_only": true,
+    "drawing_id": "9015e022-6a56-45dd-80fb-4be794b5e424",
+    "revision": 1,
+    "items": [
+      {
+        "label_id": "L32",
+        "view_id": "P2",
+        "axis": "X",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            120,
+            624
+          ],
+          [
+            456,
+            624
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          276,
+          600,
+          27,
+          18
+        ],
+        "rotation": 0,
+        "frame_id": "79ed898e8dec6cd2ec5873c3f385e734418de6b07d99d47d4fc181a803cf1ea9",
+        "source": "page",
+        "value": 120,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 120,
+        "sources": [
+          "page"
+        ],
+        "status": "REVIEW"
+      },
+      {
+        "label_id": "L23",
+        "view_id": "P2",
+        "axis": "Y",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            97,
+            366
+          ],
+          [
+            97,
+            534
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          73,
+          438,
+          18,
+          22
+        ],
+        "rotation": 90,
+        "frame_id": "43ef7b462a2e3972eb4e0d642e8ebc149308290a684de6aa273e647848fd1f66",
+        "source": "page",
+        "value": 60,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 60,
+        "sources": [
+          "page"
+        ],
+        "status": "REVIEW"
+      },
+      {
+        "label_id": "L9",
+        "view_id": "P4",
+        "axis": "Z",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            747,
+            79
+          ],
+          [
+            747,
+            274
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          724,
+          164,
+          18,
+          21
+        ],
+        "rotation": 90,
+        "frame_id": "36db7763cf1f37cfdbf16a286dded89b83d2818df6bafe2f8efe6fba813e1728",
+        "source": "page",
+        "value": 70,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 70,
+        "sources": [
+          "page"
+        ],
+        "status": "REVIEW"
+      },
+      {
+        "label_id": "L6",
+        "view_id": "P3",
+        "axis": "Z",
+        "kind": "step",
+        "anchors_px": [
+          [
+            272,
+            78
+          ],
+          [
+            272,
+            176
+          ]
+        ],
+        "bases": [
+          "outer",
+          "edge"
+        ],
+        "crop": [
+          248,
+          114,
+          18,
+          23
+        ],
+        "rotation": 90,
+        "frame_id": "4f5becc15493de779b4ec27554b06df67e941560e0bb21308dbfc305522ed360",
+        "source": "retry",
+        "value": 35,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 35,
+        "sources": [
+          "retry"
+        ],
+        "status": "REVIEW"
+      }
+    ],
+    "unreadable": [],
+    "conflicts": [],
+    "instruction": "Черновик только текущего листа и ревизии в этой сессии. Для непрочитанной надписи повтори tflex_dimension_page с исходным page и retry_label. Сверь конфликты и базы до переноса в паспорт."
+  },
+  "final": {
+    "review_only": true,
+    "drawing_id": "9015e022-6a56-45dd-80fb-4be794b5e424",
+    "revision": 1,
+    "items": [
+      {
+        "label_id": "L32",
+        "view_id": "P2",
+        "axis": "X",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            120,
+            624
+          ],
+          [
+            456,
+            624
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          276,
+          600,
+          27,
+          18
+        ],
+        "rotation": 0,
+        "frame_id": "79ed898e8dec6cd2ec5873c3f385e734418de6b07d99d47d4fc181a803cf1ea9",
+        "source": "page",
+        "value": 120,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 120,
+        "sources": [
+          "page",
+          "initial"
+        ],
+        "status": "CONFLICT",
+        "conflict": {
+          "label_id": "L32",
+          "view_id": "P2",
+          "axis": "X",
+          "kind": "overall",
+          "anchors_px": [
+            [
+              120,
+              624
+            ],
+            [
+              456,
+              624
+            ]
+          ],
+          "bases": [
+            "outer",
+            "outer"
+          ],
+          "source": "initial",
+          "value": 13,
+          "unit": "cm",
+          "reported_kind": "linear",
+          "mm": 130
+        }
+      },
+      {
+        "label_id": "L23",
+        "view_id": "P2",
+        "axis": "Y",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            97,
+            366
+          ],
+          [
+            97,
+            534
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          73,
+          438,
+          18,
+          22
+        ],
+        "rotation": 90,
+        "frame_id": "43ef7b462a2e3972eb4e0d642e8ebc149308290a684de6aa273e647848fd1f66",
+        "source": "page",
+        "value": 60,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 60,
+        "sources": [
+          "page"
+        ],
+        "status": "REVIEW"
+      },
+      {
+        "label_id": "L9",
+        "view_id": "P4",
+        "axis": "Z",
+        "kind": "overall",
+        "anchors_px": [
+          [
+            747,
+            79
+          ],
+          [
+            747,
+            274
+          ]
+        ],
+        "bases": [
+          "outer",
+          "outer"
+        ],
+        "crop": [
+          724,
+          164,
+          18,
+          21
+        ],
+        "rotation": 90,
+        "frame_id": "36db7763cf1f37cfdbf16a286dded89b83d2818df6bafe2f8efe6fba813e1728",
+        "source": "page",
+        "value": 70,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 70,
+        "sources": [
+          "page"
+        ],
+        "status": "REVIEW"
+      },
+      {
+        "label_id": "L6",
+        "view_id": "P3",
+        "axis": "Z",
+        "kind": "step",
+        "anchors_px": [
+          [
+            272,
+            78
+          ],
+          [
+            272,
+            176
+          ]
+        ],
+        "bases": [
+          "outer",
+          "edge"
+        ],
+        "crop": [
+          248,
+          114,
+          18,
+          23
+        ],
+        "rotation": 90,
+        "frame_id": "4f5becc15493de779b4ec27554b06df67e941560e0bb21308dbfc305522ed360",
+        "source": "retry",
+        "value": 35,
+        "unit": "mm",
+        "reported_kind": "linear",
+        "mm": 35,
+        "sources": [
+          "retry"
+        ],
+        "status": "REVIEW"
+      }
+    ],
+    "unreadable": [],
+    "conflicts": [
+      "L32"
+    ],
+    "instruction": "Черновик только текущего листа и ревизии в этой сессии. Для непрочитанной надписи повтори tflex_dimension_page с исходным page и retry_label. Сверь конфликты и базы до переноса в паспорт."
+  }
+}

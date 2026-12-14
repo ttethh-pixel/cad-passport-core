@@ -1,5 +1,7 @@
 # T-FLEX MCP для DeepSeek Harness
 
+[Эксперимент 134](docs/results/bindings134.md) · 98 запросов чтения, 9 спорных. На двух PDF проверены 7 пар выносных. [Время](docs/results/134-time.md) · [План 135](docs/plan-135.md) · [Цель](GOAL.md).
+
 [Эксперимент 133](docs/results/bindings133.md) · 94 надписи доступны для чтения, 13 требуют проверки. [Детализация PDF](docs/vector-133.md) · [Время](docs/results/133-time.md) · [План 134](docs/plan-134.md).
 
 [Эксперимент 132](docs/results/bindings132.md) · 107 из 126 линейных связей. Проверена выдача 92 фрагментов для чтения и 15 спорных для просмотра. [Время](docs/results/132-time.md) · [План 133](docs/plan-133.md).
