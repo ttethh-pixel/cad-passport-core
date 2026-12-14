@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import './passport-preview143.mjs';
+import {namedPassportStock} from './named-passport-stock.mjs';
 import {finishPackage,finishFeatures,finishViews,matchesExpected} from './build-result.mjs';
 import {router,registerPdm,isPdmTool} from './pdm/router.mjs';
 import {prepareInput} from './vision/pdf.mjs';
@@ -66,6 +67,7 @@ import { listWorkflows, describeWorkflow, loadWorkflow, saveWorkflowCandidate, p
 import { docsTools, callDocsTool, configureDocsFromConnect } from './tflex-docs.js';
 
 const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDATA||os.tmpdir(),'TflexAssistant');
+const bridgeData=process.env.TFLEX_BRIDGE_DATA || data;
 const dsh=process.argv.includes('--dsh-vision');
 const vision=dsh?await import('./vision/tools.mjs'):undefined;
 const raster=dsh?await import('./dsh-raster.mjs'):undefined;
@@ -233,6 +235,7 @@ const tools=[
   tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Открытая снизу выборка между крайними торцами: scope=underside_relief. Цилиндрическая бобышка на фасонном основании: scope=lobed_top_boss. Открытый паз на бобышке с расточкой: scope=lobed_top_slot. Канал по двум мировым точкам: scope=directed_bore, feature_id обязателен. Прямоугольная заготовка для таких каналов: scope=directed_bore_stock. Сверенное скруглённое основание и готовая группа отверстий: scope=rounded_hex_base и feature_id=base. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
+    use_named_stock:{type:'boolean',description:'Запустить проверенный прямоугольный блок с именованными переменными. Допустимы сквозные цилиндры по Z с зависимостью от толщины.'},
     scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief','lobed_top_boss','lobed_top_slot','directed_bore','directed_bore_stock','rectangular_stock','rounded_hex_base']},feature_id:text,
   },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
@@ -419,7 +422,7 @@ async function post(args,timeout=Number(process.env.TFLEX_TIMEOUT_MS||60000)){
 function alive(pid){try{process.kill(pid,0);return true;}catch{return false;}}
 async function discoverInstances(pid){
   if(pid!==undefined&&(!Number.isInteger(pid)||pid<1))throw Error('Invalid process_id');
-  const directory=path.join(data,'instances');let files;
+  const directory=path.join(bridgeData,'instances');let files;
   try{files=pid?[`${pid}.json`]:(await readdir(directory)).filter(n=>/^\d+\.json$/.test(n));}catch(e){if(e.code==='ENOENT')return {status:'succeeded',instances:[]};throw e;}
   const instances=(await Promise.all(files.map(async file=>{
     try{
@@ -438,9 +441,9 @@ async function discoverInstances(pid){
 async function connect(pid){
   if(!Number.isInteger(pid)||pid<1)throw Error('process_id must be positive integer');
   if(connection){if(connection.pid!==pid)throw Error('INSTANCE_PINNED');return post({action:'documents'}).then(x=>({...x,pid,instance_id:connection.instance_id}));}
-  const registry=JSON.parse(await readFile(path.join(data,'instances',`${pid}.json`),'utf8'));
+  const registry=JSON.parse(await readFile(path.join(bridgeData,'instances',`${pid}.json`),'utf8'));
   if(registry.pid!==pid||!alive(pid)||!/^http:\/\/127\.0\.0\.1:\d+\/command$/.test(registry.url))throw Error('STALE_INSTANCE');
-  const folder=path.join(data,'instances',registry.instance_id);await mkdir(folder,{recursive:true});
+  const folder=path.join(bridgeData,'instances',registry.instance_id);await mkdir(folder,{recursive:true});
   lockPath=path.join(folder,'node-owner.json');
   let state;try{state=JSON.parse(await readFile(lockPath,'utf8'));if(alive(state.pid))throw Error('SESSION_BUSY');await unlink(lockPath);}catch(e){if(e.code!=='ENOENT'&&!state)throw e;if(state&&alive(state.pid))throw e;}
   const statePath=path.join(folder,'session.json');
@@ -2025,7 +2028,7 @@ async function dispatch(name,a={}){
   if(name==='tflex_prepare_basic_metric_thread')return {status:'succeeded',preparation:prepareBasicMetricThread(a)};
   if(name==='tflex_inspect_thread'){validateThreadInspectionSpec(a.spec);return post({...a,action:'inspect_thread'});}
   if(name==='tflex_inspect_helix'){validateHelicalArgs(a.construction);return post({...a,action:'inspect_helix'});}
-  if(name==='tflex_inspect_instance_journal')return inspectInstanceJournal(data,a);
+  if(name==='tflex_inspect_instance_journal')return inspectInstanceJournal(bridgeData,a);
   if(name==='tflex_list_acceptance_batches')return {status:'succeeded',...await catalogEvidence()};
   if(name==='tflex_get_coverage')return getCoverage(a);
   if(name==='tflex_analyze_drawing')return analyzeDrawing(a.image_path,a.mode,a.engine);
@@ -2137,7 +2140,11 @@ async function dispatch(name,a={}){
           if(a.scope!==undefined)throw Error('ENGINEERING_FULL_PLAN_REQUIRED');
           const compiled=vision.compiledPlan(record);
           if(!compiled.accepted)throw Error('INVALID_ENGINEERING');
-          const request={document_id:a.document_id,expected_revision:a.expected_revision,steps:compiled.steps,checks:compiled.checks};
+          if(a.use_named_stock&&!connection?.parametricBlock)throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
+          const steps=a.use_named_stock?namedPassportStock(compiled.steps):compiled.steps;
+          if(a.use_named_stock&&steps.length>1&&!connection?.stockBoreDatums)
+            throw Error('BRIDGE_UPDATE_REQUIRED: dependent cutters for named stock');
+          const request={document_id:a.document_id,expected_revision:a.expected_revision,steps,checks:compiled.checks};
           if(a.completed_operations!==undefined)return continuePassportPlan(request);
           return checkBuildPlan(request,{...dependencies,readContext:async()=>{
             const context=await dependencies.readContext();
@@ -2145,6 +2152,7 @@ async function dispatch(name,a={}){
             return context;
           },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision})});
         }
+        if(a.use_named_stock)throw Error('ENGINEERING_FULL_PLAN_REQUIRED');
         if(a.scope==='axial_base'){
           if(a.completed_operations!==undefined)throw Error('AXIAL_BASE_REQUIRES_FRESH_PLAN');
           const axial=scopedAxialPassportSection(record);

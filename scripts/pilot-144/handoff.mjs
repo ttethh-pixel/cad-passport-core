@@ -6,8 +6,9 @@ import {fileURLToPath} from 'node:url';
 import {McpClient} from '../../tests/mcp-client.mjs';
 import {pilotEnvironment144} from './settings.mjs';
 
-const [progressFile,output,buildPid,reopenPid]=process.argv.slice(2);
-assert(progressFile&&output,'Usage: node handoff.mjs progress.json new-output [build-pid reopen-pid]');
+const [progressFile,output,buildPid,reopenPid,mode]=process.argv.slice(2);
+assert(mode===undefined||mode==='named-stock','Only named-stock is supported as the optional plan mode');
+assert(progressFile&&output,'Usage: node handoff.mjs progress.json new-output [build-pid reopen-pid [named-stock]]');
 const pids=[buildPid,reopenPid].filter(v=>v!==undefined).map(Number);
 assert(!pids.length||pids.length===2&&pids.every(pid=>Number.isSafeInteger(pid)&&pid>0)&&pids[0]!==pids[1],
   'Native build and independent reopen require two distinct T-FLEX PIDs');
@@ -17,6 +18,7 @@ const progress=JSON.parse(readFileSync(progressFile,'utf8'));
 const data=path.resolve(path.dirname(progressFile),'..','data');
 const server=fileURLToPath(new URL('../../mcp/engineer-server.mjs',import.meta.url));
 const env=pilotEnvironment144(data);
+if(pids.length)env.TFLEX_BRIDGE_DATA=process.env.TFLEX_BRIDGE_DATA??path.join(process.env.LOCALAPPDATA,'TflexAssistant');
 const began=performance.now();
 const state={status:'NO_PASSPORT',source_sha256:progress.source_sha256,cad_operations:0,
   opened_in_independent_instance:false,parameter_change_verified:false};
@@ -92,7 +94,7 @@ async function handoff(){
     const createdDoc=created.context?.document;
     assert(createdDoc?.document_id,'No document returned for native construction');
     const plan=await call('prepare_passport_build_plan',{drawing_id:ref.drawing_id,
-      passport_revision:ref.revision,...bodyRef(createdDoc)});
+      passport_revision:ref.revision,...bodyRef(createdDoc),...(mode==='named-stock'&&{use_named_stock:true})});
     succeeded(plan,'Native build plan not prepared');
     assert(plan.plan_id&&plan.first_call&&plan.steps.length>0&&plan.steps.length<=32);
     let step=plan.first_call;

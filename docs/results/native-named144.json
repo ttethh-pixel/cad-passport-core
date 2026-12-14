@@ -1,0 +1,582 @@
+[
+  {
+    "stage": "named",
+    "pid": 26092,
+    "grb_sha256": "faa2b926791a1d2895788ed429b92329324adfe1677cfb1c6ab3e4c919a60fda",
+    "measurements": [
+      {
+        "seconds": 0.0442509,
+        "geometry_valid": true,
+        "body_count": 1,
+        "all_checks_passed": true,
+        "checks": [
+          {
+            "feature_id": "stock",
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "offset_hole",
+            "status": "checks_passed"
+          }
+        ]
+      },
+      {
+        "seconds": 0.027589000000000398,
+        "geometry_valid": true,
+        "body_count": 1,
+        "all_checks_passed": true,
+        "checks": [
+          {
+            "feature_id": "stock",
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "offset_hole",
+            "status": "checks_passed"
+          }
+        ]
+      },
+      {
+        "seconds": 0.023191899999999804,
+        "geometry_valid": true,
+        "body_count": 1,
+        "all_checks_passed": true,
+        "checks": [
+          {
+            "feature_id": "stock",
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "offset_hole",
+            "status": "checks_passed"
+          }
+        ]
+      },
+      {
+        "seconds": 0.018003099999999904,
+        "geometry_valid": true,
+        "body_count": 1,
+        "all_checks_passed": true,
+        "checks": [
+          {
+            "feature_id": "stock",
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "offset_hole",
+            "status": "checks_passed"
+          }
+        ]
+      }
+    ],
+    "named_change": {
+      "verified": true,
+      "axis": "Z",
+      "before": {
+        "operation_id": "0xD3000001",
+        "dimensions_mm": [
+          84,
+          54,
+          11
+        ],
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "parameters": {
+          "X": {
+            "name": "StockWidth",
+            "id": "0x800003E",
+            "value_mm": 84
+          },
+          "Y": {
+            "name": "StockLength",
+            "id": "0x800003F",
+            "value_mm": 54
+          },
+          "Z": {
+            "name": "StockThickness",
+            "id": "0x8000040",
+            "value_mm": 11
+          }
+        },
+        "bounds_mm": [
+          -42,
+          -27,
+          -5.5,
+          42,
+          27,
+          5.5
+        ],
+        "volume_mm3": 48435.94481424414,
+        "volume_source": "native_mass_properties",
+        "projection_ids": [],
+        "annotation_bindings": 0,
+        "verified_bore_count": 1
+      },
+      "after": {
+        "operation_id": "0xD3000001",
+        "dimensions_mm": [
+          84,
+          54,
+          13
+        ],
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "parameters": {
+          "X": {
+            "name": "StockWidth",
+            "id": "0x800003E",
+            "value_mm": 84
+          },
+          "Y": {
+            "name": "StockLength",
+            "id": "0x800003F",
+            "value_mm": 54
+          },
+          "Z": {
+            "name": "StockThickness",
+            "id": "0x8000040",
+            "value_mm": 13
+          }
+        },
+        "bounds_mm": [
+          -42,
+          -27,
+          -6.500000000000001,
+          42,
+          27,
+          6.500000000000001
+        ],
+        "volume_mm3": 57242.48023501581,
+        "volume_source": "native_mass_properties",
+        "projection_ids": [],
+        "annotation_bindings": 0,
+        "verified_bore_count": 1
+      }
+    },
+    "named_restore": {
+      "verified": true,
+      "axis": "Z",
+      "before": {
+        "operation_id": "0xD3000001",
+        "dimensions_mm": [
+          84,
+          54,
+          13
+        ],
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "parameters": {
+          "X": {
+            "name": "StockWidth",
+            "id": "0x800003E",
+            "value_mm": 84
+          },
+          "Y": {
+            "name": "StockLength",
+            "id": "0x800003F",
+            "value_mm": 54
+          },
+          "Z": {
+            "name": "StockThickness",
+            "id": "0x8000040",
+            "value_mm": 13
+          }
+        },
+        "bounds_mm": [
+          -42,
+          -27,
+          -6.500000000000001,
+          42,
+          27,
+          6.500000000000001
+        ],
+        "volume_mm3": 57242.48023501581,
+        "volume_source": "native_mass_properties",
+        "projection_ids": [],
+        "annotation_bindings": 0,
+        "verified_bore_count": 1
+      },
+      "after": {
+        "operation_id": "0xD3000001",
+        "dimensions_mm": [
+          84,
+          54,
+          11
+        ],
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "parameters": {
+          "X": {
+            "name": "StockWidth",
+            "id": "0x800003E",
+            "value_mm": 84
+          },
+          "Y": {
+            "name": "StockLength",
+            "id": "0x800003F",
+            "value_mm": 54
+          },
+          "Z": {
+            "name": "StockThickness",
+            "id": "0x8000040",
+            "value_mm": 11
+          }
+        },
+        "bounds_mm": [
+          -42,
+          -27,
+          -5.5,
+          42,
+          27,
+          5.5
+        ],
+        "volume_mm3": 48435.94481424414,
+        "volume_source": "native_mass_properties",
+        "projection_ids": [],
+        "annotation_bindings": 0,
+        "verified_bore_count": 1
+      }
+    },
+    "tool_seconds": [
+      {
+        "tool": "run",
+        "operation": "create_document",
+        "seconds": 1.1722111
+      },
+      {
+        "tool": "check_build_plan",
+        "operation": null,
+        "seconds": 0.018441299999999956
+      },
+      {
+        "tool": "run",
+        "operation": "create_parametric_block",
+        "seconds": 0.20830520000000002
+      },
+      {
+        "tool": "run",
+        "operation": "create_cylinder",
+        "seconds": 0.1367326999999998
+      },
+      {
+        "tool": "run",
+        "operation": "boolean",
+        "seconds": 0.07351739999999972
+      },
+      {
+        "tool": "verify_model_features",
+        "operation": null,
+        "seconds": 0.0442509
+      },
+      {
+        "tool": "run",
+        "operation": "save_document",
+        "seconds": 0.09104929999999968
+      },
+      {
+        "tool": "verify_model_features",
+        "operation": null,
+        "seconds": 0.027589000000000398
+      },
+      {
+        "tool": "run",
+        "operation": "resize_parametric_block",
+        "seconds": 0.2531999999999998
+      },
+      {
+        "tool": "verify_model_features",
+        "operation": null,
+        "seconds": 0.023191899999999804
+      },
+      {
+        "tool": "run",
+        "operation": "resize_parametric_block",
+        "seconds": 0.04002700000000004
+      },
+      {
+        "tool": "verify_model_features",
+        "operation": null,
+        "seconds": 0.018003099999999904
+      }
+    ]
+  },
+  {
+    "stage": "reopen",
+    "pid": 28536,
+    "grb_sha256": "faa2b926791a1d2895788ed429b92329324adfe1677cfb1c6ab3e4c919a60fda",
+    "measurements": [
+      {
+        "seconds": 0.033983799999999974,
+        "geometry_valid": true,
+        "body_count": 1,
+        "all_checks_passed": true,
+        "checks": [
+          {
+            "feature_id": "stock",
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "offset_hole",
+            "status": "checks_passed"
+          }
+        ]
+      },
+      {
+        "seconds": 0.015809000000000198,
+        "geometry_valid": true,
+        "body_count": 1,
+        "all_checks_passed": true,
+        "checks": [
+          {
+            "feature_id": "stock",
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "offset_hole",
+            "status": "checks_passed"
+          }
+        ]
+      },
+      {
+        "seconds": 0.013193499999999404,
+        "geometry_valid": true,
+        "body_count": 1,
+        "all_checks_passed": true,
+        "checks": [
+          {
+            "feature_id": "stock",
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "offset_hole",
+            "status": "checks_passed"
+          }
+        ]
+      }
+    ],
+    "named_change": {
+      "verified": true,
+      "axis": "Z",
+      "before": {
+        "operation_id": "0xD3000001",
+        "dimensions_mm": [
+          84,
+          54,
+          11
+        ],
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "parameters": {
+          "X": {
+            "name": "StockWidth",
+            "id": "0x800003E",
+            "value_mm": 84
+          },
+          "Y": {
+            "name": "StockLength",
+            "id": "0x800003F",
+            "value_mm": 54
+          },
+          "Z": {
+            "name": "StockThickness",
+            "id": "0x8000040",
+            "value_mm": 11
+          }
+        },
+        "bounds_mm": [
+          -42,
+          -27,
+          -5.5,
+          42,
+          27,
+          5.5
+        ],
+        "volume_mm3": 48435.94481424414,
+        "volume_source": "native_mass_properties",
+        "projection_ids": [],
+        "annotation_bindings": 0,
+        "verified_bore_count": 1
+      },
+      "after": {
+        "operation_id": "0xD3000001",
+        "dimensions_mm": [
+          84,
+          54,
+          13
+        ],
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "parameters": {
+          "X": {
+            "name": "StockWidth",
+            "id": "0x800003E",
+            "value_mm": 84
+          },
+          "Y": {
+            "name": "StockLength",
+            "id": "0x800003F",
+            "value_mm": 54
+          },
+          "Z": {
+            "name": "StockThickness",
+            "id": "0x8000040",
+            "value_mm": 13
+          }
+        },
+        "bounds_mm": [
+          -42,
+          -27,
+          -6.500000000000001,
+          42,
+          27,
+          6.500000000000001
+        ],
+        "volume_mm3": 57242.48023501581,
+        "volume_source": "native_mass_properties",
+        "projection_ids": [],
+        "annotation_bindings": 0,
+        "verified_bore_count": 1
+      }
+    },
+    "named_restore": {
+      "verified": true,
+      "axis": "Z",
+      "before": {
+        "operation_id": "0xD3000001",
+        "dimensions_mm": [
+          84,
+          54,
+          13
+        ],
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "parameters": {
+          "X": {
+            "name": "StockWidth",
+            "id": "0x800003E",
+            "value_mm": 84
+          },
+          "Y": {
+            "name": "StockLength",
+            "id": "0x800003F",
+            "value_mm": 54
+          },
+          "Z": {
+            "name": "StockThickness",
+            "id": "0x8000040",
+            "value_mm": 13
+          }
+        },
+        "bounds_mm": [
+          -42,
+          -27,
+          -6.500000000000001,
+          42,
+          27,
+          6.500000000000001
+        ],
+        "volume_mm3": 57242.48023501581,
+        "volume_source": "native_mass_properties",
+        "projection_ids": [],
+        "annotation_bindings": 0,
+        "verified_bore_count": 1
+      },
+      "after": {
+        "operation_id": "0xD3000001",
+        "dimensions_mm": [
+          84,
+          54,
+          11
+        ],
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "parameters": {
+          "X": {
+            "name": "StockWidth",
+            "id": "0x800003E",
+            "value_mm": 84
+          },
+          "Y": {
+            "name": "StockLength",
+            "id": "0x800003F",
+            "value_mm": 54
+          },
+          "Z": {
+            "name": "StockThickness",
+            "id": "0x8000040",
+            "value_mm": 11
+          }
+        },
+        "bounds_mm": [
+          -42,
+          -27,
+          -5.5,
+          42,
+          27,
+          5.5
+        ],
+        "volume_mm3": 48435.94481424414,
+        "volume_source": "native_mass_properties",
+        "projection_ids": [],
+        "annotation_bindings": 0,
+        "verified_bore_count": 1
+      }
+    },
+    "tool_seconds": [
+      {
+        "tool": "run",
+        "operation": "open_document",
+        "seconds": 3.6104530000000006
+      },
+      {
+        "tool": "verify_model_features",
+        "operation": null,
+        "seconds": 0.033983799999999974
+      },
+      {
+        "tool": "run",
+        "operation": "resize_parametric_block",
+        "seconds": 0.10183159999999952
+      },
+      {
+        "tool": "verify_model_features",
+        "operation": null,
+        "seconds": 0.015809000000000198
+      },
+      {
+        "tool": "run",
+        "operation": "resize_parametric_block",
+        "seconds": 0.05617440000000079
+      },
+      {
+        "tool": "verify_model_features",
+        "operation": null,
+        "seconds": 0.013193499999999404
+      }
+    ]
+  }
+]
