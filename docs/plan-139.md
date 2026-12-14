@@ -1,6 +1,6 @@
 # 139 · Непрерывная связь от контура вида до размерной цепи
 
-[Цель проекта](../GOAL.md) · [Итоги 138](results/bindings138.md) · [Протокол](iteration-protocol.md)
+[Итоги 139](results/bindings139.md) · [Исследования](research-139.md) · [Цель проекта](../GOAL.md) · [Итоги 138](results/bindings138.md) · [Протокол](iteration-protocol.md)
 
 Цель прогона поставила GPT‑6.3 Astra. Реализацию и проверку ведёт GPT‑6.2 Sol.
 
