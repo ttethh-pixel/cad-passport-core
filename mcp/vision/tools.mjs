@@ -1,3 +1,8 @@
+import {chains139} from './chains139.mjs';
+import {witnessChains139} from './chain-witness139.mjs';
+import {colorChains139} from './chain-color139.mjs';
+import {registerChain139} from './chain-registration139.mjs';
+const enabled139=()=>enabled138()&&process.env.TFLEX_STUDY_139==='combined';
 import {caption138,captionSheet138} from './caption138.mjs';
 import {findCaptionRegions138} from './caption-region138.mjs';
 const enabled138=()=>enabled137()&&process.env.TFLEX_STUDY_138==='combined';
@@ -553,6 +558,17 @@ export async function runVision(store,name,a,preview){
       if(enabled136('views'))Object.assign(checked,views136(c.src,checked,await labels(c)));
       if(enabled137()){
         checked.caption137=caption137(c.src,captionSheet138(checked,extra.caption138?.views)).caption137;
+        if(enabled139()){
+          const labels139=await labels(c);
+          const started=performance.now();
+          const candidate=chains139(c.src,checked,c,base,a.caption_confirm137,{
+            monochrome:(src,sheet)=>witnessChains139(src,sheet,labels139),
+            colour:(src,sheet)=>colorChains139(src,sheet,labels139),
+            registration:registerChain139
+          });
+          if(candidate)checked.chains139=candidate;
+          checked.timings_ms={...checked.timings_ms,chains139:performance.now()-started};
+        }
         return transfer137(checked,c,base,a.caption_confirm137,roleGeometry137);
       }
       return checked;

@@ -17,7 +17,7 @@ function observation(role,dir){
  assert.deepEqual(Object.keys(answer),['literal']);
  assert(typeof answer.literal==='string'&&answer.literal.length&&answer.literal.length<=100);
  const reads=events.filter(e=>e.type==='tool_call');
- assert(reads.every(e=>e.tool==='glob'?e.input.pattern==='input.png'&&e.input.path===undefined:['read','read_image'].includes(e.tool)&&e.input.file_path==='input.png'));
+ assert(reads.every(e=>e.tool==='glob'?e.input.pattern==='input.png'&&e.input.path===undefined:['read','read_image'].includes(e.tool)&&typeof e.input.file_path==='string'&&path.resolve(dir,e.input.file_path)===path.resolve(dir,'input.png')));
  const imageRead=reads.filter(e=>e.tool==='read_image'&&events.some(r=>r.type==='tool_result'&&r.callId===e.callId&&r.status==='completed'));
  assert.equal(imageRead.length,1);
  return {
