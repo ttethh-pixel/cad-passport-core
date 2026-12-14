@@ -1,0 +1,34 @@
+{
+  "complete": {
+    "mock_provider": true,
+    "sweep_batches": 12,
+    "sweep_tiles": 6,
+    "pending_tiles": 0,
+    "saved_pages": 1,
+    "first_checkpoint_s": 9.9022865,
+    "progress_while_model_active": true,
+    "passport_revision": 14,
+    "engineering_approved": false,
+    "passport_review_passed": false,
+    "ready_for_construction": false
+  },
+  "interrupted": {
+    "mock_provider": true,
+    "sweep_batches": 1,
+    "sweep_tiles": 1,
+    "stopped_at": {
+      "kind": "SWEEP_RESPONSE",
+      "tile": 1,
+      "offset": 8,
+      "expected_rows": 8,
+      "received_rows": 0
+    },
+    "saved_pages": 1,
+    "first_checkpoint_s": 9.7250887,
+    "progress_while_model_active": true,
+    "passport_revision": 3,
+    "engineering_approved": false,
+    "passport_review_passed": false,
+    "ready_for_construction": false
+  }
+}

@@ -5,6 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {McpClient} from '../../tests/mcp-client.mjs';
 import {pilotEnvironment144} from './settings.mjs';
+import {sweep144} from './sweep.mjs';
 
 const [output,provider,model,...inputs]=process.argv.slice(2);
 assert(output&&provider&&model&&inputs.length,'Usage: node run.mjs new-output loopback-api model image ...');
@@ -16,6 +17,7 @@ mkdirSync(root);
 const env=pilotEnvironment144(path.join(root,'data'));
 const server=fileURLToPath(new URL('../../mcp/engineer-server.mjs',import.meta.url));
 const geometryPrompt=readFileSync(new URL('../pilot-1.10.6/prompt.txt',import.meta.url),'utf8').trim();
+const runSweep=process.env.TFLEX_PILOT_SWEEP_144!=='0';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 function boxOnSource(box,frame){
@@ -27,11 +29,11 @@ function boxOnSource(box,frame){
   return sw*sh<=60000?[left,top,sw,sh]:null;
 }
 
-function dimension(literal,sheetUnit){
+function dimension(literal){
   const text=typeof literal==='string'&&literal.length<=80?literal.trim():null;
   const match=text&&/^(\d{1,7}(?:[,.]\d{1,6})?)(?:\s*±\s*\d{1,7}(?:[,.]\d{1,6})?)?\s*(mm|мм|cm|см|in|дюйм)?$/u.exec(text);
   return {literal:text,value:match?Number(match[1].replace(',','.')):null,
-    unit:match?.[2]??sheetUnit??'unknown',kind:'linear'};
+    unit:match?.[2]??'unknown',kind:'linear'};
 }
 
 async function run(sourcePath,index){
@@ -102,18 +104,6 @@ async function run(sourcePath,index){
     state.stage='reading';
     save();
     const overview=[prepared.images[0]];
-    const location=await ask('unit_location','Найди только явное общее примечание о единицах размеров. Верни JSON {"box":[x,y,w,h]} в координатах приложенного изображения либо {"box":null}. Масштаб и стандарт допусков не определяют единицы.',overview,220);
-    const box=boxOnSource(location?.box,p.fragments[0]);
-    if(box){
-      const note=await call('read_sheet_unit143',{...ref,box});
-      const read=await ask('unit_literal','Перепиши видимое общее примечание о единицах дословно. Верни JSON {"literal":"текст"} или {"literal":null}.',note.images,220);
-      if(typeof read?.literal==='string'&&read.literal.length<=140){
-        const {body:verified}=await call('read_sheet_unit143',{...ref,frame_id:note.body.frame_id,literal:read.literal});
-        state.unit_evidence=verified.evidence??null;
-      }
-    }
-    const unit=state.unit_evidence?.unit;
-    if(!unit)state.questions.push({kind:'SHEET_UNIT',question:'Какие единицы указаны на исходном чертеже?'});
     for(const item of sheet.queue132.pages){
       if(item.mode==='held'){
         state.questions.push({kind:'CHECK_BINDING',page:item.page,label_ids:item.label_ids});
@@ -127,7 +117,7 @@ async function run(sourcePath,index){
       const rows=Array.isArray(response?.readings)?response.readings:[];
       const answers=page.body.items.map(i=>{
         const matches=rows.filter(r=>r?.label_id===i.label_id);
-        return {label_id:i.label_id,frame_id:i.frame_id,...dimension(matches.length===1?matches[0].literal:null,unit)};
+        return {label_id:i.label_id,frame_id:i.frame_id,...dimension(matches.length===1?matches[0].literal:null)};
       });
       const {body:receipt}=await call('dimension_page',{...ref,page:item.page,page_id:page.body.page_id,answers});
       receipt.evidence=receipt.evidence.map(row=>({...row,crop:page.body.items.find(frame=>frame.label_id===row.label_id)?.crop}));
@@ -136,6 +126,27 @@ async function run(sourcePath,index){
       if(receipt.reading_checkpoint144&&state.first_reading_record_s===null)state.first_reading_record_s=elapsed();
       save();
     }
+    const location=await ask('unit_location','Найди только явное общее примечание о единицах размеров. Верни JSON {"box":[x,y,w,h]} в координатах приложенного изображения либо {"box":null}. Масштаб и стандарт допусков не определяют единицы.',overview,220);
+    const box=boxOnSource(location?.box,p.fragments[0]);
+    if(box){
+      const note=await call('read_sheet_unit143',{...ref,box});
+      const read=await ask('unit_literal','Перепиши видимое общее примечание о единицах дословно. Верни JSON {"literal":"текст"} или {"literal":null}.',note.images,220);
+      if(typeof read?.literal==='string'&&read.literal.length<=140){
+        const {body:verified}=await call('read_sheet_unit143',{...ref,frame_id:note.body.frame_id,literal:read.literal});
+        state.unit_evidence=verified.evidence??null;
+        const resumed=new Set(verified.resumed_labels??[]);
+        for(const page of state.pages){
+          const labels=new Set(page.rows.map(row=>row.label_id));
+          page.resolved_after_sheet_unit=(verified.observations133?.items??[]).filter(row=>
+            resumed.has(row.label_id)&&labels.has(row.label_id)&&row.status==='REVIEW'&&row.literal_evidence);
+          page.accepted.push(...page.resolved_after_sheet_unit);
+        }
+      }
+    }
+    const unit=state.unit_evidence?.unit;
+    if(!unit)state.questions.push({kind:'SHEET_UNIT',question:'Какие единицы указаны на исходном чертеже?'});
+    save();
+    if(runSweep)await sweep144({call,ask,ref,state,save});
     state.stage='geometry';
     const evidenced=state.pages.flatMap((page)=>page.accepted.flatMap(accepted=>{
       const item=page.evidence.find(row=>row.label_id===accepted.label_id);
@@ -144,13 +155,15 @@ async function run(sourcePath,index){
       return [{label_id:accepted.label_id,box:item.crop,text:literal,kind:'linear',
         role:item.kind==='overall'?'size':'location'}];
     }));
-    if(evidenced.length){
+    if(evidenced.length&&!runSweep){
       const {body:written}=await call('ocr_commit',{...ref,readings:evidenced.map(({label_id,...reading})=>reading)});
       assert.equal(written.outcomes.length,evidenced.length);
       state.candidate_labels=written.outcomes.map(({id,status},i)=>({id,status,label_id:evidenced[i].label_id}));
       ref.revision=written.revision;
       state.revision=written.revision;
     }
+    if(runSweep)state.candidate_labels=state.sweep_batches.flatMap(batch=>batch.items.filter(row=>row.candidate_id&&['size','location'].includes(row.role))
+      .map(({candidate_id,label_id,text,role,kind})=>({id:candidate_id,label_id,text,role,kind})));
     save();
     const views=state.views.map(({id,role,axes})=>({id,role,axes}));
     const readings=state.pages.flatMap(item=>item.rows.filter(r=>r.literal!==null)
@@ -194,7 +207,7 @@ const results=[];
 for(const [index,input] of inputs.entries()){
   const r=await run(path.resolve(input),index);
   results.push({index:index+1,source_sha256:r.source_sha256,stage:r.stage,failed:r.failure??null,
-    saved_pages:r.pages.filter(p=>p.checkpoint).length,first_reading_record_s:r.first_reading_record_s,total_s:r.total_s,
+    saved_pages:r.pages.filter(p=>p.checkpoint).length,first_reading_record_s:r.first_reading_record_s,total_s:r.total_s,sweep_batches:r.sweep_batches?.length??0,
     has_geometry_draft:!!r.geometry_draft,passport_record:r.passport_record??null,passport_review_passed:r.passport_verification?.passed??false,ready_for_construction:false});
 }
 writeFileSync(path.join(root,'summary.json'),JSON.stringify(results,null,2)+'\n');
