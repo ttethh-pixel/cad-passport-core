@@ -1,0 +1,17 @@
+before,after,metric,expected,kept,gained,lost,wrong,unresolved
+first125,first126,link,126,92,8,0,0,26
+first125,first126,axis,52,26,7,0,0,19
+first125,first126,outer,118,70,8,0,0,40
+first125,first126,edge,74,18,0,0,0,56
+first126,again126,link,126,100,0,0,0,26
+first126,again126,axis,52,33,0,0,0,19
+first126,again126,outer,118,78,0,0,0,40
+first126,again126,edge,74,18,0,0,0,56
+small125,small126,link,126,79,2,0,0,45
+small125,small126,axis,52,21,4,0,0,27
+small125,small126,outer,118,71,1,0,0,46
+small125,small126,edge,74,9,0,0,0,65
+photo125,photo126,link,126,78,10,0,0,38
+photo125,photo126,axis,52,19,7,0,0,26
+photo125,photo126,outer,118,66,10,0,0,42
+photo125,photo126,edge,74,16,0,0,0,58

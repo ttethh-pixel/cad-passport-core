@@ -5,7 +5,7 @@ const area=b=>b[2]*b[3];
 const end=(b,k)=>b[k]+b[k+2];
 const overlap=(a,b,k)=>Math.min(end(a,k),end(b,k))-Math.max(a[k],b[k]);
 const union=(a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),...[0,1].map(k=>Math.max(end(a,k),end(b,k))-Math.min(a[k],b[k]))];
-function combine(boxes){
+export function combine(boxes){
  const groups=[];
  for(let box of boxes){
   for(let j=0;j<groups.length;){

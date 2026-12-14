@@ -1,0 +1,1053 @@
+{
+  "plan": {
+    "status": "PARAMETRIC_CHAIN_DRAFT",
+    "review_only": true,
+    "ready_for_construction": false,
+    "evidence_id": "2e4a5e0aa823883912f987e5a7a18d49824c4d8c3cedc33bc2565687e06aba75",
+    "source_sha256": "0172b6cd4bcec67bd48896523135ee0cfdb0a5f912aa69764178328507c4e712",
+    "view_id": "P1",
+    "unit": "mm",
+    "direction": "horizontal",
+    "stations": [
+      {
+        "id": "station-0",
+        "offset_mm": 0,
+        "expression": "0",
+        "source_station_px": 234,
+        "source_point_px": [
+          233,
+          707
+        ]
+      },
+      {
+        "id": "station-1",
+        "offset_mm": 595,
+        "expression": "CHAIN_PART_1",
+        "source_station_px": 658.5,
+        "source_point_px": [
+          659,
+          754
+        ]
+      },
+      {
+        "id": "station-2",
+        "offset_mm": 640,
+        "expression": "CHAIN_PART_1+CHAIN_PART_2",
+        "source_station_px": 692,
+        "source_point_px": [
+          691,
+          689
+        ]
+      },
+      {
+        "id": "station-3",
+        "offset_mm": 920,
+        "expression": "CHAIN_PART_1+CHAIN_PART_2+CHAIN_PART_3",
+        "source_station_px": 891,
+        "source_point_px": [
+          890,
+          737
+        ]
+      }
+    ],
+    "parameters": [
+      {
+        "name": "CHAIN_PART_1",
+        "label_id": "L46",
+        "value_mm": 595
+      },
+      {
+        "name": "CHAIN_PART_2",
+        "label_id": "L85",
+        "value_mm": 45
+      },
+      {
+        "name": "CHAIN_PART_3",
+        "label_id": "L45",
+        "value_mm": 280
+      }
+    ],
+    "dimensions": [
+      {
+        "label_id": "L86",
+        "value_mm": 920,
+        "kind": "total",
+        "from_id": "station-0",
+        "to_id": "station-3",
+        "frame_id": "4dc621970337faf5dabd255a73a5f26f2d54acc53dc283bb8f61d9b205cde777",
+        "image_sha256": "474ab1dd433572a606b919b8ddffb0daa75d651c7bee2ffa2d53a01473ade36d"
+      },
+      {
+        "label_id": "L46",
+        "value_mm": 595,
+        "kind": "part",
+        "from_id": "station-0",
+        "to_id": "station-1",
+        "frame_id": "860cde37228b11a89edb02c30403e4e3e6755966010019b52f6bb866cae81aa5",
+        "image_sha256": "1063146b0eca5114324053a6fa00eee5cf52cff7e4a3ac84729291ef8a4c0787"
+      },
+      {
+        "label_id": "L85",
+        "value_mm": 45,
+        "kind": "part",
+        "from_id": "station-1",
+        "to_id": "station-2",
+        "frame_id": "7f2bc7ba41f9aeef60ec25a6ca164c2df1d1f9305c6b99a0a31129a99ec4110f",
+        "image_sha256": "b224798574019e94429f02d9a64eb68ff84d9891608469a7ea3d85bb5276e5a6"
+      },
+      {
+        "label_id": "L45",
+        "value_mm": 280,
+        "kind": "part",
+        "from_id": "station-2",
+        "to_id": "station-3",
+        "frame_id": "7d5454559dd8865284f116bcc4921fbace4a528018d0775858692866efe2e7bf",
+        "image_sha256": "9e197bde4e18f88650ec08e5a422c1fa11e1d4037947b4682b2ffb9dbc724375"
+      }
+    ]
+  },
+  "build": {
+    "document_id": "de604fa17c9f4846bf943dedd3841a87",
+    "path": "chain141.grb",
+    "closed": true,
+    "sha256": "7a07a66983faba9dcf227664f899c14cec255ff5f4663ca4f42021b81f9a4e90",
+    "stations": [
+      {
+        "id": "station-0",
+        "ref": "0x2000001",
+        "point_mm": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-1",
+        "ref": "0x2000002",
+        "point_mm": [
+          595,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-2",
+        "ref": "0x2000003",
+        "point_mm": [
+          640,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-3",
+        "ref": "0x2000004",
+        "point_mm": [
+          920,
+          0,
+          0
+        ]
+      }
+    ],
+    "dimensions": [
+      {
+        "label_id": "L86",
+        "ref": "0x4000001",
+        "from_id": "station-0",
+        "to_id": "station-3"
+      },
+      {
+        "label_id": "L46",
+        "ref": "0x4000002",
+        "from_id": "station-0",
+        "to_id": "station-1"
+      },
+      {
+        "label_id": "L85",
+        "ref": "0x4000003",
+        "from_id": "station-1",
+        "to_id": "station-2"
+      },
+      {
+        "label_id": "L45",
+        "ref": "0x4000004",
+        "from_id": "station-2",
+        "to_id": "station-3"
+      }
+    ],
+    "step_variable_names": [
+      "Chainde604fa17c9fP1",
+      "Chainde604fa17c9fP2",
+      "Chainde604fa17c9fP3"
+    ]
+  },
+  "reopened": {
+    "document_id": "de604fa17c9f4846bf943dedd3841a87",
+    "reopened": true,
+    "path": "chain141.grb",
+    "page_ref": "0x21000010",
+    "sha256": "7a07a66983faba9dcf227664f899c14cec255ff5f4663ca4f42021b81f9a4e90",
+    "stations": [
+      {
+        "id": "station-0",
+        "ref": "0x2000001",
+        "point_mm": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-1",
+        "ref": "0x2000002",
+        "point_mm": [
+          595,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-2",
+        "ref": "0x2000003",
+        "point_mm": [
+          640,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-3",
+        "ref": "0x2000004",
+        "point_mm": [
+          920,
+          0,
+          0
+        ]
+      }
+    ],
+    "dimensions": [
+      {
+        "label_id": "L86",
+        "ref": "0x4000001",
+        "from_id": "station-0",
+        "to_id": "station-3",
+        "from_ref": "0x2000001",
+        "to_ref": "0x2000004",
+        "support_refs": [
+          "0x2000001",
+          "0x2000004"
+        ],
+        "value_mm": 920
+      },
+      {
+        "label_id": "L46",
+        "ref": "0x4000002",
+        "from_id": "station-0",
+        "to_id": "station-1",
+        "from_ref": "0x2000001",
+        "to_ref": "0x2000002",
+        "support_refs": [
+          "0x2000001",
+          "0x2000002"
+        ],
+        "value_mm": 595
+      },
+      {
+        "label_id": "L85",
+        "ref": "0x4000003",
+        "from_id": "station-1",
+        "to_id": "station-2",
+        "from_ref": "0x2000002",
+        "to_ref": "0x2000003",
+        "support_refs": [
+          "0x2000002",
+          "0x2000003"
+        ],
+        "value_mm": 45
+      },
+      {
+        "label_id": "L45",
+        "ref": "0x4000004",
+        "from_id": "station-2",
+        "to_id": "station-3",
+        "from_ref": "0x2000003",
+        "to_ref": "0x2000004",
+        "support_refs": [
+          "0x2000003",
+          "0x2000004"
+        ],
+        "value_mm": 280
+      }
+    ]
+  },
+  "summary": {
+    "plan_sha256": "21cdf5f77692d27892cdc1b47e26eb3bf93868b8ace53041ebcd5fa29bb8a996",
+    "seconds": {
+      "build": 0.214,
+      "reopened": 0.773,
+      "verification": 0.001,
+      "missing-mutation": 0.758,
+      "missing-reopened": 0.763,
+      "missing-verification": 0,
+      "foreign-mutation": 0.78,
+      "foreign-reopened": 0.733,
+      "foreign-verification": 0,
+      "shift-mutation": 0.784,
+      "shift-reopened": 0.701,
+      "shift-verification": 0
+    },
+    "controls": {
+      "missing": {
+        "status": "CHECK_CAD_CHAIN",
+        "ready_for_construction": false,
+        "review_only": true,
+        "tolerance_mm": 0.001,
+        "measurements": [
+          {
+            "label_id": "L86",
+            "station_ids": [
+              "station-0",
+              "station-3"
+            ],
+            "expected_mm": 920,
+            "measured_mm": 920,
+            "native_mm": 920,
+            "error_mm": 0,
+            "matches": true
+          },
+          {
+            "label_id": "L45",
+            "station_ids": [
+              "station-2",
+              "station-3"
+            ],
+            "expected_mm": 280,
+            "measured_mm": 280,
+            "native_mm": 280,
+            "error_mm": 0,
+            "matches": true
+          }
+        ],
+        "issues": [
+          {
+            "code": "MISSING_STATION",
+            "station_id": "station-1",
+            "labels": [
+              "L46",
+              "L85"
+            ]
+          },
+          {
+            "code": "MISSING_CAD_DIMENSION",
+            "label_id": "L46"
+          },
+          {
+            "code": "MISSING_CAD_DIMENSION",
+            "label_id": "L85"
+          }
+        ]
+      },
+      "foreign": {
+        "status": "CHECK_CAD_CHAIN",
+        "ready_for_construction": false,
+        "review_only": true,
+        "tolerance_mm": 0.001,
+        "measurements": [
+          {
+            "label_id": "L86",
+            "station_ids": [
+              "station-0",
+              "station-3"
+            ],
+            "expected_mm": 920,
+            "measured_mm": 920,
+            "native_mm": 920,
+            "error_mm": 0,
+            "matches": true
+          },
+          {
+            "label_id": "L85",
+            "station_ids": [
+              "station-1",
+              "station-2"
+            ],
+            "expected_mm": 45,
+            "measured_mm": 45,
+            "native_mm": 45,
+            "error_mm": 0,
+            "matches": true
+          },
+          {
+            "label_id": "L45",
+            "station_ids": [
+              "station-2",
+              "station-3"
+            ],
+            "expected_mm": 280,
+            "measured_mm": 280,
+            "native_mm": 280,
+            "error_mm": 0,
+            "matches": true
+          }
+        ],
+        "issues": [
+          {
+            "code": "WRONG_CAD_DIMENSION_BASIS",
+            "label_id": "L46",
+            "station_ids": [
+              "station-0",
+              "station-1"
+            ],
+            "observed_station_ids": [
+              "station-0",
+              null
+            ]
+          }
+        ]
+      },
+      "shift": {
+        "status": "CHECK_CAD_CHAIN",
+        "ready_for_construction": false,
+        "review_only": true,
+        "tolerance_mm": 0.001,
+        "measurements": [
+          {
+            "label_id": "L86",
+            "station_ids": [
+              "station-0",
+              "station-3"
+            ],
+            "expected_mm": 920,
+            "measured_mm": 920,
+            "native_mm": 920,
+            "error_mm": 0,
+            "matches": true
+          },
+          {
+            "label_id": "L46",
+            "station_ids": [
+              "station-0",
+              "station-1"
+            ],
+            "expected_mm": 595,
+            "measured_mm": 600,
+            "native_mm": 600,
+            "error_mm": 5,
+            "matches": false
+          },
+          {
+            "label_id": "L85",
+            "station_ids": [
+              "station-1",
+              "station-2"
+            ],
+            "expected_mm": 45,
+            "measured_mm": 40,
+            "native_mm": 40,
+            "error_mm": -5,
+            "matches": false
+          },
+          {
+            "label_id": "L45",
+            "station_ids": [
+              "station-2",
+              "station-3"
+            ],
+            "expected_mm": 280,
+            "measured_mm": 280,
+            "native_mm": 280,
+            "error_mm": 0,
+            "matches": true
+          }
+        ],
+        "issues": [
+          {
+            "code": "CAD_DISTANCE_MISMATCH",
+            "label_id": "L46",
+            "station_ids": [
+              "station-0",
+              "station-1"
+            ],
+            "expected_mm": 595,
+            "measured_mm": 600,
+            "error_mm": 5
+          },
+          {
+            "code": "CAD_DISTANCE_MISMATCH",
+            "label_id": "L85",
+            "station_ids": [
+              "station-1",
+              "station-2"
+            ],
+            "expected_mm": 45,
+            "measured_mm": 40,
+            "error_mm": -5
+          }
+        ]
+      }
+    },
+    "cad": {
+      "version": "17.1.33.0",
+      "exe_sha256": "db55077dabd94d54b51dccbbec506fb4c97b30a04bea36ca25804257c9c6201e",
+      "bridge_sha256": "ea91712f6d00734fbfd3202687eec3864ba8857136e6ece1fdfb137e08313353",
+      "initial_documents": 0
+    },
+    "original_sha256": "7a07a66983faba9dcf227664f899c14cec255ff5f4663ca4f42021b81f9a4e90",
+    "original": {
+      "status": "CAD_CHAIN_FOR_REVIEW",
+      "ready_for_construction": false,
+      "review_only": true,
+      "tolerance_mm": 0.001,
+      "measurements": [
+        {
+          "label_id": "L86",
+          "station_ids": [
+            "station-0",
+            "station-3"
+          ],
+          "expected_mm": 920,
+          "measured_mm": 920,
+          "native_mm": 920,
+          "error_mm": 0,
+          "matches": true
+        },
+        {
+          "label_id": "L46",
+          "station_ids": [
+            "station-0",
+            "station-1"
+          ],
+          "expected_mm": 595,
+          "measured_mm": 595,
+          "native_mm": 595,
+          "error_mm": 0,
+          "matches": true
+        },
+        {
+          "label_id": "L85",
+          "station_ids": [
+            "station-1",
+            "station-2"
+          ],
+          "expected_mm": 45,
+          "measured_mm": 45,
+          "native_mm": 45,
+          "error_mm": 0,
+          "matches": true
+        },
+        {
+          "label_id": "L45",
+          "station_ids": [
+            "station-2",
+            "station-3"
+          ],
+          "expected_mm": 280,
+          "measured_mm": 280,
+          "native_mm": 280,
+          "error_mm": 0,
+          "matches": true
+        }
+      ],
+      "issues": []
+    }
+  },
+  "missing-reopened": {
+    "document_id": "de604fa17c9f4846bf943dedd3841a87",
+    "reopened": true,
+    "path": "chain141-missing.grb",
+    "page_ref": "0x21000010",
+    "sha256": "9514447fd2620ffcf45f7a6111909c6ab43dcfe5ee21f50ac05831fcc1cafa5a",
+    "stations": [
+      {
+        "id": "station-0",
+        "ref": "0x2000001",
+        "point_mm": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-2",
+        "ref": "0x2000003",
+        "point_mm": [
+          640,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-3",
+        "ref": "0x2000004",
+        "point_mm": [
+          920,
+          0,
+          0
+        ]
+      }
+    ],
+    "dimensions": [
+      {
+        "label_id": "L86",
+        "ref": "0x4000001",
+        "from_id": "station-0",
+        "to_id": "station-3",
+        "from_ref": "0x2000001",
+        "to_ref": "0x2000004",
+        "support_refs": [
+          "0x2000001",
+          "0x2000004"
+        ],
+        "value_mm": 920
+      },
+      {
+        "label_id": "L45",
+        "ref": "0x4000004",
+        "from_id": "station-2",
+        "to_id": "station-3",
+        "from_ref": "0x2000003",
+        "to_ref": "0x2000004",
+        "support_refs": [
+          "0x2000003",
+          "0x2000004"
+        ],
+        "value_mm": 280
+      }
+    ]
+  },
+  "foreign-reopened": {
+    "document_id": "de604fa17c9f4846bf943dedd3841a87",
+    "reopened": true,
+    "path": "chain141-foreign.grb",
+    "page_ref": "0x21000010",
+    "sha256": "74a2b49c9f2be9926a54fa00838c20d74f904916aa1667eecb77d143eefcb415",
+    "stations": [
+      {
+        "id": "station-0",
+        "ref": "0x2000001",
+        "point_mm": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-1",
+        "ref": "0x2000002",
+        "point_mm": [
+          595,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-2",
+        "ref": "0x2000003",
+        "point_mm": [
+          640,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-3",
+        "ref": "0x2000004",
+        "point_mm": [
+          920,
+          0,
+          0
+        ]
+      }
+    ],
+    "dimensions": [
+      {
+        "label_id": "L86",
+        "ref": "0x4000001",
+        "from_id": "station-0",
+        "to_id": "station-3",
+        "from_ref": "0x2000001",
+        "to_ref": "0x2000004",
+        "support_refs": [
+          "0x2000001",
+          "0x2000004"
+        ],
+        "value_mm": 920
+      },
+      {
+        "label_id": "L46",
+        "ref": "0x4000002",
+        "from_id": "station-0",
+        "to_id": null,
+        "from_ref": "0x2000001",
+        "to_ref": "0x2000005",
+        "support_refs": [
+          "0x2000001",
+          "0x2000005"
+        ],
+        "value_mm": 595
+      },
+      {
+        "label_id": "L85",
+        "ref": "0x4000003",
+        "from_id": "station-1",
+        "to_id": "station-2",
+        "from_ref": "0x2000002",
+        "to_ref": "0x2000003",
+        "support_refs": [
+          "0x2000002",
+          "0x2000003"
+        ],
+        "value_mm": 45
+      },
+      {
+        "label_id": "L45",
+        "ref": "0x4000004",
+        "from_id": "station-2",
+        "to_id": "station-3",
+        "from_ref": "0x2000003",
+        "to_ref": "0x2000004",
+        "support_refs": [
+          "0x2000003",
+          "0x2000004"
+        ],
+        "value_mm": 280
+      }
+    ]
+  },
+  "shift-reopened": {
+    "document_id": "de604fa17c9f4846bf943dedd3841a87",
+    "reopened": true,
+    "path": "chain141-shift.grb",
+    "page_ref": "0x21000010",
+    "sha256": "1da2a3d53af3557e649ad8b9ef2bb19199b0fa829b00980a23d74397980cda37",
+    "stations": [
+      {
+        "id": "station-0",
+        "ref": "0x2000001",
+        "point_mm": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-1",
+        "ref": "0x2000002",
+        "point_mm": [
+          600,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-2",
+        "ref": "0x2000003",
+        "point_mm": [
+          640,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "station-3",
+        "ref": "0x2000004",
+        "point_mm": [
+          920,
+          0,
+          0
+        ]
+      }
+    ],
+    "dimensions": [
+      {
+        "label_id": "L86",
+        "ref": "0x4000001",
+        "from_id": "station-0",
+        "to_id": "station-3",
+        "from_ref": "0x2000001",
+        "to_ref": "0x2000004",
+        "support_refs": [
+          "0x2000001",
+          "0x2000004"
+        ],
+        "value_mm": 920
+      },
+      {
+        "label_id": "L46",
+        "ref": "0x4000002",
+        "from_id": "station-0",
+        "to_id": "station-1",
+        "from_ref": "0x2000001",
+        "to_ref": "0x2000002",
+        "support_refs": [
+          "0x2000001",
+          "0x2000002"
+        ],
+        "value_mm": 600
+      },
+      {
+        "label_id": "L85",
+        "ref": "0x4000003",
+        "from_id": "station-1",
+        "to_id": "station-2",
+        "from_ref": "0x2000002",
+        "to_ref": "0x2000003",
+        "support_refs": [
+          "0x2000002",
+          "0x2000003"
+        ],
+        "value_mm": 40
+      },
+      {
+        "label_id": "L45",
+        "ref": "0x4000004",
+        "from_id": "station-2",
+        "to_id": "station-3",
+        "from_ref": "0x2000003",
+        "to_ref": "0x2000004",
+        "support_refs": [
+          "0x2000003",
+          "0x2000004"
+        ],
+        "value_mm": 280
+      }
+    ]
+  },
+  "offline_score": {
+    "id": 2011,
+    "passed": true,
+    "confirmed": 4,
+    "expected": 4,
+    "verified_reopen": true,
+    "same_source": true,
+    "same_plan": true,
+    "ready_for_construction": false,
+    "rows": [
+      {
+        "label_id": "L86",
+        "reference_label": "L86",
+        "expected_mm": 920,
+        "cad_mm": 920,
+        "cad_native_mm": 920,
+        "frame_matches": true,
+        "source_geometry_matches": true,
+        "native_support_matches": true,
+        "passed": true
+      },
+      {
+        "label_id": "L46",
+        "reference_label": "L46",
+        "expected_mm": 595,
+        "cad_mm": 595,
+        "cad_native_mm": 595,
+        "frame_matches": true,
+        "source_geometry_matches": true,
+        "native_support_matches": true,
+        "passed": true
+      },
+      {
+        "label_id": "L85",
+        "reference_label": "L85",
+        "expected_mm": 45,
+        "cad_mm": 45,
+        "cad_native_mm": 45,
+        "frame_matches": true,
+        "source_geometry_matches": true,
+        "native_support_matches": true,
+        "passed": true
+      },
+      {
+        "label_id": "L45",
+        "reference_label": "L45",
+        "expected_mm": 280,
+        "cad_mm": 280,
+        "cad_native_mm": 280,
+        "frame_matches": true,
+        "source_geometry_matches": true,
+        "native_support_matches": true,
+        "passed": true
+      }
+    ],
+    "controls": {
+      "missing": {
+        "status": "CHECK_CAD_CHAIN",
+        "issues": [
+          {
+            "code": "MISSING_STATION",
+            "station_id": "station-1",
+            "labels": [
+              "L46",
+              "L85"
+            ]
+          },
+          {
+            "code": "MISSING_CAD_DIMENSION",
+            "label_id": "L46"
+          },
+          {
+            "code": "MISSING_CAD_DIMENSION",
+            "label_id": "L85"
+          }
+        ],
+        "measurements": [
+          {
+            "label_id": "L86",
+            "station_ids": [
+              "station-0",
+              "station-3"
+            ],
+            "expected_mm": 920,
+            "measured_mm": 920,
+            "native_mm": 920,
+            "error_mm": 0,
+            "matches": true
+          },
+          {
+            "label_id": "L45",
+            "station_ids": [
+              "station-2",
+              "station-3"
+            ],
+            "expected_mm": 280,
+            "measured_mm": 280,
+            "native_mm": 280,
+            "error_mm": 0,
+            "matches": true
+          }
+        ]
+      },
+      "foreign": {
+        "status": "CHECK_CAD_CHAIN",
+        "issues": [
+          {
+            "code": "WRONG_CAD_DIMENSION_BASIS",
+            "label_id": "L46",
+            "station_ids": [
+              "station-0",
+              "station-1"
+            ],
+            "observed_station_ids": [
+              "station-0",
+              null
+            ]
+          }
+        ],
+        "measurements": [
+          {
+            "label_id": "L86",
+            "station_ids": [
+              "station-0",
+              "station-3"
+            ],
+            "expected_mm": 920,
+            "measured_mm": 920,
+            "native_mm": 920,
+            "error_mm": 0,
+            "matches": true
+          },
+          {
+            "label_id": "L85",
+            "station_ids": [
+              "station-1",
+              "station-2"
+            ],
+            "expected_mm": 45,
+            "measured_mm": 45,
+            "native_mm": 45,
+            "error_mm": 0,
+            "matches": true
+          },
+          {
+            "label_id": "L45",
+            "station_ids": [
+              "station-2",
+              "station-3"
+            ],
+            "expected_mm": 280,
+            "measured_mm": 280,
+            "native_mm": 280,
+            "error_mm": 0,
+            "matches": true
+          }
+        ]
+      },
+      "shift": {
+        "status": "CHECK_CAD_CHAIN",
+        "issues": [
+          {
+            "code": "CAD_DISTANCE_MISMATCH",
+            "label_id": "L46",
+            "station_ids": [
+              "station-0",
+              "station-1"
+            ],
+            "expected_mm": 595,
+            "measured_mm": 600,
+            "error_mm": 5
+          },
+          {
+            "code": "CAD_DISTANCE_MISMATCH",
+            "label_id": "L85",
+            "station_ids": [
+              "station-1",
+              "station-2"
+            ],
+            "expected_mm": 45,
+            "measured_mm": 40,
+            "error_mm": -5
+          }
+        ],
+        "measurements": [
+          {
+            "label_id": "L86",
+            "station_ids": [
+              "station-0",
+              "station-3"
+            ],
+            "expected_mm": 920,
+            "measured_mm": 920,
+            "native_mm": 920,
+            "error_mm": 0,
+            "matches": true
+          },
+          {
+            "label_id": "L46",
+            "station_ids": [
+              "station-0",
+              "station-1"
+            ],
+            "expected_mm": 595,
+            "measured_mm": 600,
+            "native_mm": 600,
+            "error_mm": 5,
+            "matches": false
+          },
+          {
+            "label_id": "L85",
+            "station_ids": [
+              "station-1",
+              "station-2"
+            ],
+            "expected_mm": 45,
+            "measured_mm": 40,
+            "native_mm": 40,
+            "error_mm": -5,
+            "matches": false
+          },
+          {
+            "label_id": "L45",
+            "station_ids": [
+              "station-2",
+              "station-3"
+            ],
+            "expected_mm": 280,
+            "measured_mm": 280,
+            "native_mm": 280,
+            "error_mm": 0,
+            "matches": true
+          }
+        ]
+      }
+    }
+  }
+}

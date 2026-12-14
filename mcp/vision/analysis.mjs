@@ -68,8 +68,10 @@ export async function analyze({name,a,base,r,c,g,found,graph,store,run,approved}
  case 'tflex_check_material_regions':return result(material(src,a));
  case 'tflex_classify_geometry':
  case 'tflex_start_analysis':{
+  const t0=performance.now();
   const l=c.layers??=layers(c.chroma?.src??src,g,found),offset=a.offset??0;
   if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid offset');
+  const t1=performance.now();
   if(name==='tflex_start_analysis'&&!c.closed){
    c.closed=[];
    let budget=8000000;
@@ -83,8 +85,11 @@ export async function analyze({name,a,base,r,c,g,found,graph,store,run,approved}
     }catch(e){c.closed.push({view_id:id,review:e.message});}
    }
   }
+  const t2=performance.now();
+  const fragments=name==='tflex_start_analysis'?render(src,l,a.include_layers===true):null;
+  if(c.profile126&&fragments)Object.assign(c.profile126,{layers:t1-t0,contours:t2-t1,render:performance.now()-t2});
   return result({closed:c.closed,views:l.views,colors:l.colors,total:l.segments.length,labels:semantics(r),detected:found.length,
-    ...(name==='tflex_start_analysis'?{fragments:render(src,l,a.include_layers===true),next:'tflex_read_and_continue',
+    ...(name==='tflex_start_analysis'?{fragments,next:'tflex_read_and_continue',
      instruction:'Вызови tflex_read_and_continue только с drawing_id и revision из этого ответа. Начало анализа не меняет ревизию.'}:
     {segments:l.segments.slice(offset,offset+100),next_offset:l.segments.length>offset+100?offset+100:null,circles:l.circles,arcs:l.arcs,dimension_lines:l.links})});
  }

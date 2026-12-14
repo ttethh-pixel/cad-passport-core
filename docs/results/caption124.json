@@ -1,0 +1,142 @@
+{
+  "sha": "d56ae2e424c93522f97b25a66f55d8fb3670277081db7687014b782d14013768",
+  "requests": [
+    {
+      "view_id": "P1",
+      "caption_id": "L15",
+      "local_ids": [
+        "L59",
+        "L10",
+        "L9",
+        "L7"
+      ],
+      "question": "Какое направление взгляда у этого вида? Это проекция или сечение? Сверь концы линий с исходником. У каких размеров есть знак диаметра и к какой поверхности он относится?"
+    },
+    {
+      "view_id": "P2",
+      "caption_id": "L44",
+      "local_ids": [
+        "L68",
+        "L88",
+        "L89",
+        "L91",
+        "L92",
+        "L93",
+        "L94",
+        "L24",
+        "L75",
+        "L26",
+        "L27",
+        "L38",
+        "L28"
+      ],
+      "question": "Какое направление взгляда у этого вида? Это проекция или сечение? Сверь концы линий с исходником. У каких размеров есть знак диаметра и к какой поверхности он относится?"
+    },
+    {
+      "view_id": "P3",
+      "caption_id": "L13",
+      "local_ids": [],
+      "question": "Проверь подписи под видами. Отличи наименования от размеров, уточни направление взгляда и обозначение сечения."
+    },
+    {
+      "view_id": "P4",
+      "caption_id": "L39",
+      "local_ids": [
+        "L34",
+        "L25"
+      ],
+      "question": "Какое направление взгляда у этого вида? Это проекция или сечение? Сверь концы линий с исходником. У каких размеров есть знак диаметра и к какой поверхности он относится?"
+    }
+  ],
+  "caption_answers": [
+    {
+      "caption_id": "L15",
+      "view_id": "P1",
+      "text": "BOTTOM"
+    },
+    {
+      "caption_id": "L44",
+      "view_id": "P2",
+      "text": "FRONT"
+    },
+    {
+      "caption_id": "L13",
+      "view_id": "P3",
+      "text": "ISOMETRIC"
+    },
+    {
+      "caption_id": "L39",
+      "view_id": "P4",
+      "text": "SECTION A-A"
+    }
+  ],
+  "review": {
+    "review_only": true,
+    "accepted": [
+      {
+        "caption_id": "L15",
+        "view_id": "P1",
+        "text": "BOTTOM",
+        "local_ids": [
+          "L59",
+          "L10",
+          "L9",
+          "L7"
+        ],
+        "role": "bottom",
+        "axes": [
+          "X",
+          "Y"
+        ]
+      },
+      {
+        "caption_id": "L44",
+        "view_id": "P2",
+        "text": "FRONT",
+        "local_ids": [
+          "L68",
+          "L88",
+          "L89",
+          "L91",
+          "L92",
+          "L93",
+          "L94",
+          "L24",
+          "L75",
+          "L26",
+          "L27",
+          "L38",
+          "L28"
+        ],
+        "role": "front",
+        "axes": [
+          "X",
+          "Z"
+        ]
+      },
+      {
+        "caption_id": "L13",
+        "view_id": "P3",
+        "text": "ISOMETRIC",
+        "local_ids": [],
+        "role": "isometric",
+        "axes": null
+      },
+      {
+        "caption_id": "L39",
+        "view_id": "P4",
+        "text": "SECTION A-A",
+        "local_ids": [
+          "L34",
+          "L25"
+        ],
+        "role": "section",
+        "axes": null,
+        "section": "A",
+        "requires_cut_direction": true
+      }
+    ],
+    "pending": []
+  },
+  "wrong_view_rejected": true
+}

@@ -25,6 +25,7 @@ async function check(record,rules,alternatives){
         wall:()=>And(a.gt(b),b.ge(0),c.gt(0),a.sub(b).eq(c.mul(2))),
         tangent:()=>And(b.gt(0),c.gt(0),a.eq(b.add(c))),
         difference:()=>And(a.gt(b),b.ge(0),a.sub(b).eq(c)),
+        angle_equal:()=>And(a.gt(0),a.le(360),b.gt(0),b.le(360),a.sub(b).le(Real.val('0.000001')),b.sub(a).le(Real.val('0.000001'))),
         angle_sum:()=>And(a.gt(0),a.le(360),b.gt(0),c.gt(0),a.eq(b.add(c))),
         equal:()=>a.eq(b),sum:()=>a.eq(args.slice(1).reduce((x,y)=>x.add(y))),
         diameter_radius:()=>And(a.gt(0),a.eq(b.mul(2))),

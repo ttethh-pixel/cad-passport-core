@@ -1,0 +1,5 @@
+id,context,review,prior_kind,prior_task_ids,current_task_ids,held_alternates
+1003,L74,L13,overall,L17|L13|L23|L41,L17|L23|L41|L21,L26
+1055,L83,L32,overall,L18|L32|L24,L18|L24,L15|L17|L21
+1022,,,,L21|L19,L21|L19,
+3001,,,,L32|L23|L9|L6,L32|L23|L9|L6,

@@ -1,0 +1,101 @@
+[
+  {
+    "run": "clean136",
+    "id": "1055",
+    "n": "8",
+    "side": "0",
+    "expected": "edge",
+    "from": "unknown",
+    "to": "edge",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "clean136",
+    "id": "1055",
+    "n": "10",
+    "side": "1",
+    "expected": "axis",
+    "from": "unknown",
+    "to": "axis",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "clean136",
+    "id": "1055",
+    "n": "11",
+    "side": "1",
+    "expected": "axis",
+    "from": "unknown",
+    "to": "axis",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "repeat136",
+    "id": "1055",
+    "n": "8",
+    "side": "0",
+    "expected": "edge",
+    "from": "unknown",
+    "to": "edge",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "repeat136",
+    "id": "1055",
+    "n": "10",
+    "side": "1",
+    "expected": "axis",
+    "from": "unknown",
+    "to": "axis",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "repeat136",
+    "id": "1055",
+    "n": "11",
+    "side": "1",
+    "expected": "axis",
+    "from": "unknown",
+    "to": "axis",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "reduced136",
+    "id": "1055",
+    "n": "11",
+    "side": "1",
+    "expected": "axis",
+    "from": "unknown",
+    "to": "axis",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "jpeg136",
+    "id": "1055",
+    "n": "10",
+    "side": "1",
+    "expected": "axis",
+    "from": "unknown",
+    "to": "axis",
+    "result": "gain",
+    "covered": true
+  },
+  {
+    "run": "jpeg136",
+    "id": "1055",
+    "n": "11",
+    "side": "1",
+    "expected": "axis",
+    "from": "unknown",
+    "to": "axis",
+    "result": "gain",
+    "covered": true
+  }
+]

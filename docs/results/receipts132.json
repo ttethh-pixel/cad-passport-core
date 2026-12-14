@@ -1,0 +1,14 @@
+{
+  "cases": [
+    "revision",
+    "STALE_PAGE",
+    "INCOMPLETE_OR_DUPLICATE",
+    "WRONG_FRAME",
+    "CHECK_BINDING",
+    "ALREADY_SUBMITTED",
+    "STALE_PAGE"
+  ],
+  "unreadable": 3,
+  "accepted": 0,
+  "model": false
+}

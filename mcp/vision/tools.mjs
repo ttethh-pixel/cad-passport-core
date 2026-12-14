@@ -1,3 +1,77 @@
+import {issueChain140,submitChain140} from './chain-frames140.mjs';
+import {checkChainValues140} from './chain-values140.mjs';
+const enabled140=()=>enabled139()&&process.env.TFLEX_STUDY_140==='combined';
+import {chains139} from './chains139.mjs';
+import {witnessChains139} from './chain-witness139.mjs';
+import {colorChains139} from './chain-color139.mjs';
+import {registerChain139} from './chain-registration139.mjs';
+const enabled139=()=>enabled138()&&process.env.TFLEX_STUDY_139==='combined';
+import {caption138,captionSheet138} from './caption138.mjs';
+import {findCaptionRegions138} from './caption-region138.mjs';
+const enabled138=()=>enabled137()&&process.env.TFLEX_STUDY_138==='combined';
+import {caption137} from './caption137.mjs';
+import {roleGeometry137} from './role-geometry137.mjs';
+import {issueCaptionContext137,transfer137} from './transfer137.mjs';
+const enabled137=()=>enabled136('combined')&&process.env.TFLEX_STUDY_137==='combined';
+import {axes136} from './axes136.mjs';
+import {walls136} from './walls136.mjs';
+import {views136} from './views136.mjs';
+import {issuePdfReading136,submitPdfReading136} from './pdf-reading136.mjs';
+const enabled136=mode=>enabled135('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_136);
+import {edge135} from './edge135.mjs';
+import {arrows135} from './arrows135.mjs';
+import {caption135} from './review135.mjs';
+const enabled135=mode=>enabled134('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_135);
+import {correction134,local134} from './correction134.mjs';
+import {arrows134} from './arrows134.mjs';
+const enabled134=mode=>enabled133('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_134);
+import {held133,context133} from './held133.mjs';
+import {dimension133,initial133,local133,summary133} from './observations133.mjs';
+const enabled133=mode=>enabled132('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_133);
+import {detail132} from './detail132.mjs';
+import {centers132,centerDatums132} from './centers132.mjs';
+import {views132} from './views132.mjs';
+import {queue132,page132} from './queue132.mjs';
+const enabled132=mode=>enabled131('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_132);
+import {local131} from './local131.mjs';
+import {gap131} from './gap131.mjs';
+import {radial131,radialDatums131,radialCrops131} from './radial131.mjs';
+import {raster131} from './raster131.mjs';
+const enabled131=mode=>process.env.TFLEX_STUDY_128==='guarded'&&process.env.TFLEX_STUDY_129==='combined'&&
+ process.env.TFLEX_STUDY_130==='combined'&&[mode,'combined'].includes(process.env.TFLEX_STUDY_131);
+import {contour130} from './contour130.mjs';
+import {tips130} from './tips130.mjs';
+import {align130,compare130} from './align130.mjs';
+import {align129,compare129} from './align129.mjs';
+import {pdfEnabled129,hasPdf129,detailPdf129} from './pdf.mjs';
+import {refine129} from './apex129.mjs';
+import {tangents129} from './tangents129.mjs';
+import {focus128} from './focus128.mjs';
+import {joint128} from './joint128.mjs';
+import {reconcile128} from './local128.mjs';
+import {detail128} from './detail128.mjs';
+import {overall128} from './overall128.mjs';
+import {opposing128} from './opposing128.mjs';
+import {checkLocal126} from './local126.mjs';
+import {addRows126} from './chain126.mjs';
+import {tips126} from './tips126.mjs';
+import {scoped126} from './scoped126.mjs';
+import {external125} from './external125.mjs';
+import {conflict125} from './conflict125.mjs';
+import {localTasks125} from './localTasks125.mjs';
+import {local127} from './local127.mjs';
+import {recover127} from './hidden127.mjs';
+import {supports125} from './supports125.mjs';
+import {captionAnswers124} from './caption124.mjs';
+import {chain124,focus124} from './chain124.mjs';
+import {axis124} from './axis124.mjs';
+import {datums123} from './datums123.mjs';
+import {caption123} from './caption123.mjs';
+import {study122} from './study122.mjs';
+import {colourLink121} from './colourLink121.mjs';
+import {offset121} from './offset121.mjs';
+import {revise121} from './shaft121.mjs';
+import {reading120,reviewFrames120} from './reading120.mjs';
 import {captions119} from './captions119.mjs';
 import {enabled117} from './study117.mjs';
 import {checkReplacement117} from './schema117.mjs';
@@ -67,11 +141,15 @@ const side=obj({view_id:str,origin:point,target:point,direction:choice('x','y'),
 const pair=obj({feature_id:str,axis:choice('X','Y','Z'),first:side,second:side});
 const profile={box,axis:choice('x','y'),entry:choice('min','max'),expected:choice('blind_bore','through_bore','pin','outer_cylinder')};
 const sections=list(obj({...profile,feature_id:str,view_id:str,exits:list(point,2,2)},['feature_id','view_id','box','axis','entry','expected']),24);
-const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum','equal','diameter_radius','blind_depth','inside','symmetric','level','pattern','enclosed'),
+const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','angle_equal','sum','equal','diameter_radius','blind_depth','inside','symmetric','level','pattern','enclosed'),
   refs:{...list(str,30,2),description:'feature.parameter в порядке аргументов правила из skill'}}));
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
+  ...(enabled132('queue')?{tflex_dimension_page:['Запроси группу размерных надписей по page из queue132. Для чтений верни page_id и answers. Привязки held доступны только для просмотра.',
+    {page:int,page_id:str,...(enabled134('correction')?{correct_label:str,verify_bases:list(str,2,2),verify_view:str,verify_axis:str,verify_anchors:list(list({type:'number'},2,2),2,2)}:{}),...(enabled133('held')?{context_label:str}:{}),...(enabled133('readings')?{retry_label:str}:{}),answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str}),4,1)},['page']]}:{}),
+  ...(enabled136('pdf')?{tflex_review_pdf_reading:['Запиши ответ по выданному кадру PDF для инженерной сверки.',{label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,checked_context:{type:'boolean'}},['label_id','frame_id','value','unit']]}:{}),
+  ...(enabled140()?{tflex_chain_readings140:['Сверь буквальные чтения одной локальной цепи и единицы по выданным кадрам.',{chain_id:str,unit_frame_id:str,unit_literal:{type:'string',maxLength:140},unit_confirmed:choice('mm','in'),answers:list(obj({label_id:str,frame_id:str,literal:{type:'string',maxLength:80}}),12)},['chain_id','unit_frame_id','unit_literal','answers']]}:{}),
   tflex_bind_readings:['Прими отдельные ответы по меткам текущей ревизии, исключи дубликаты и нечисловые значения.',
     {answers:list({type:'object'},64)},['answers']],
   tflex_recover_response:['Восстанови только безопасное оформление JSON либо запроси один повтор. Результат требует проверки.',
@@ -82,7 +160,7 @@ const specs={...analysisTools,
     {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
   tflex_profile_bands:['Получи перекрывающиеся участки вала или проверь отдельные ответы по ним. Только гипотеза.',
     {answers:list({type:'object'},8)}],
-  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска.',{}],
+  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска. Для проверки подписей верни caption_answers по выданным идентификаторам.',{...(enabled140()?{chain_view140:str,unit_box140:box}:{}),...(enabled137()?{caption_view137:str,caption_id137:str,caption_confirm137:list(obj({view_id:str,caption_id:str,frame_id:str,text:{type:'string',maxLength:100}}),8)}:{}),...(enabled136('views')?{local_view136:str,local_offset136:int}:{}),...(enabled135('review')?{review_scope:choice('full','partial')}:{}),caption_answers:list(obj({caption_id:str,view_id:str,text:{type:'string',maxLength:100}}),8),local_answers:list(obj({caption_id:str,view_id:str,label_id:str,text:str,kind:choice('linear','diameter'),unit:str,role:str,axis:choice('X','Y','Z'),from:str,to:str}),64)}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
     {draft:{type:'object'},nominal_answer:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
@@ -118,7 +196,7 @@ const specs={...analysisTools,
   tflex_test_hypotheses:['Проверить исходные значения и одиночные альтернативы через Z3 без изменения паспорта.',{rules,alternatives:list(obj({ref:str,value:num}),16)},['rules']],
   tflex_fork_passport:['Новый паспорт с исходным листом, всеми чтениями и видами, без прежних признаков, исключений и шагов. Исходник сохранён.',{}],
   tflex_detect_labels:['Найти рамки надписей. Для чтения передай label_ids (до 8) или tile с include_images. Координаты сохраняет MCP. Текст читает модель.',
-    {...page,tile:int,label_ids:list(str,8,1),include_images:{type:'boolean'},rotation:{type:'integer',enum:[0,90,180,270]}}],
+    {...page,...(pdfEnabled129()&&{pdf_box:{...box,description:'Получить только увеличенный фрагмент переданного PDF по [x,y,w,h] исходного листа.'}}),tile:int,label_ids:list(str,8,1),include_images:{type:'boolean'},rotation:{type:'integer',enum:[0,90,180,270]}}],
   tflex_detect_views:['Предложить области видов и разрезов. Границы, буквы и назначение уточнить по листу.',{}],
   tflex_detect_dimension_lines:['Линии, стрелки, выносные, окружности и дуги в исходных пикселях. Для уточнения передай box.',{box,...page}],
   tflex_bind_dimensions:['Сопоставить чтения с опорами и видами. Спорные варианты требуют визуальной проверки.',page],
@@ -130,7 +208,7 @@ const specs={...analysisTools,
 specs.tflex_read_and_continue=['Сохрани rows предыдущей пачки и сразу верни следующую. Поля как у tflex_read_batch. Начни без полей пачки.',specs.tflex_read_batch[1]];
 export function registerVision(tool,ref){
   return Object.entries(specs).map(([name,[description,props,required=[]]])=>
-    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_commit_shape','tflex_read_and_continue','tflex_stage_passport','tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_read_batch'].includes(name)));
+    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_commit_shape','tflex_read_and_continue','tflex_stage_passport','tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_dimension_page','tflex_read_batch'].includes(name)));
 }
 export const isVision=name=>Object.hasOwn(specs,name);
 let cached;
@@ -150,13 +228,29 @@ async function source(store,r){
   if(cached?.key!==key)cached={key,src:await decode(file)};
   return cached;
 }
-async function labels(c){
+async function anchors120(c){
+  if(!c.detection&&process.env.TFLEX_STUDY_126){
+    c.profile126??={};
+    const t=performance.now();
+    c.detection=detectLabels(c.src).then(list=>{c.profile126.labels=performance.now()-t;return list});
+  }
   c.detection??=detectLabels(c.src);
   return c.detection;
 }
+async function labels(c){
+  if(c.reading120)return c.reading120;
+  const list=await anchors120(c),t=performance.now();
+  c.reading120=reading120(c.src,list);
+  if(c.profile126)c.profile126.focus=performance.now()-t;
+  return c.reading120;
+}
 async function drawing(c){
-  const found=await labels(c);
-  if(enabled117('color')||['layout','combined'].includes(process.env.TFLEX_STUDY_118))c.chroma??=chroma117(c.src,found);
+  const found=await anchors120(c);
+  if(enabled117('color')||['layout','combined'].includes(process.env.TFLEX_STUDY_118))c.chroma??=chroma117(c.src,found,['chroma','restore','combined'].includes(process.env.TFLEX_STUDY_123)?30:36);
+  if(c.profile126&&!c.drawing){
+    const t=performance.now();
+    c.drawing=Promise.resolve(graphics(c.chroma?.src??c.src,null,found)).then(g=>{c.profile126.graphics=performance.now()-t;return g});
+  }
   c.drawing??=graphics(c.chroma?.src??c.src,null,found);
   return c.drawing;
 }
@@ -209,9 +303,20 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
+  if(name==='tflex_chain_readings140'&&enabled140())return {...base,...submitChain140(c,base,a,checkChainValues140)};
+  if(name==='tflex_review_pdf_reading'&&enabled136('pdf'))return {...base,...submitPdfReading136(c,base,a)};
+  if(name==='tflex_detect_labels'&&a.pdf_box!==undefined){
+    if(a.label_ids||a.tile!==undefined||a.rotation!==undefined)throw Error('Use pdf_box alone');
+    const match=c.interpretation?.revision===r.revision&&Array.isArray(a.pdf_box)?
+      c.interpretation.value.dimensions.detail128?.requests?.find(q=>q.source_box_px?.length===4&&
+        q.source_box_px.every((v,k)=>v===a.pdf_box[k])):undefined;
+    const result=await detailPdf129(r,a.pdf_box,match?.focus_px,c.src,match,match&&enabled135('pdf')?await labels(c):undefined);
+    if(enabled136('pdf'))issuePdfReading136(c,base,result);
+    return {...base,...result};
+  }
   async function projections(){
     const g=await drawing(c);
-    const l=c.layers??=layers(c.chroma?.src??c.src,g,await labels(c));
+    const l=c.layers??=layers(c.chroma?.src??c.src,g,await anchors120(c));
     const boxes=['layout','combined'].includes(process.env.TFLEX_STUDY_118)&&c.chroma?.regions;
     const trim118=['trim','combined'].includes(process.env.TFLEX_STUDY_118);
     return c.projectionReport??=viewReport(boxes||trim118?{...l,component_boxes:boxes,trim118,source119:trim118&&c.src}:l,c.chroma?.src??c.src);
@@ -219,8 +324,99 @@ export async function runVision(store,name,a,preview){
   async function sheet(){
     if(c.interpretation?.revision===r.revision)return c.interpretation.value;
     const report=await projections();
-    const value=await interpretSheet({src:c.chroma?.src??c.src,g:c.layers,report,labels:await labels(c),marks:catalogue(r)});
-    c.interpretation={revision:r.revision,value};
+    const value=await interpretSheet({src:c.chroma?.src??c.src,g:c.layers,report,labels:await anchors120(c),marks:catalogue(r)});
+    if(['guard','conflict'].includes(process.env.TFLEX_STUDY_120)){
+      value.dimensions=reviewFrames120(value.dimensions,await labels(c),process.env.TFLEX_STUDY_120==='conflict');
+    }
+    if(process.env.TFLEX_STUDY_120==='conflict'&&process.env.TFLEX_STUDY_121)
+      revise121(c.src,await labels(c),value,['offset','colour','joint','bounded'].includes(process.env.TFLEX_STUDY_121)?'focused':process.env.TFLEX_STUDY_121);
+    if(process.env.TFLEX_STUDY_120==='conflict'&&['offset','joint','bounded'].includes(process.env.TFLEX_STUDY_121))
+      offset121(c.src,await labels(c),value,process.env.TFLEX_STUDY_121!=='offset');
+    if(process.env.TFLEX_STUDY_120==='conflict'&&['colour','joint'].includes(process.env.TFLEX_STUDY_121))
+      colourLink121(await labels(c),value);
+    if(process.env.TFLEX_STUDY_120==='conflict'&&process.env.TFLEX_STUDY_121==='joint'&&
+       process.env.TFLEX_STUDY_122)
+      study122(c.src,await labels(c),value,process.env.TFLEX_STUDY_122);
+    if(enabled131('raster'))raster131(c.src,value,await labels(c));
+    if(['tips','tight','refine','combined'].includes(process.env.TFLEX_STUDY_126))
+      value.dimensions.links.push(...tips126(c.src,await labels(c),value,process.env.TFLEX_STUDY_126!=='tips',['refine','combined'].includes(process.env.TFLEX_STUDY_126)));
+    if(['rows','combined'].includes(process.env.TFLEX_STUDY_126))
+      addRows126(c.src,await labels(c),value,c.layers);
+    const experiment128=process.env.TFLEX_STUDY_127==='combined'&&process.env.TFLEX_STUDY_128;
+    const mode128=experiment128==='guarded'?'combined':experiment128;
+    if(['detect','assign','focus','combined'].includes(mode128))opposing128(c.src,await labels(c),value,mode128);
+    if(['late','fine','combined'].includes(mode128))overall128(c.src,await labels(c),value,mode128);
+    if(enabled131('gap'))gap131(c.src,value,await labels(c));
+    if(enabled131('radial'))radial131(c.src,value,await labels(c));
+    if(enabled132('centers'))centers132(c.src,value,await labels(c));
+    if(['joint','detail','combined'].includes(mode128))detail128(c.src,await labels(c),value);
+    const mode129=experiment128==='guarded'&&process.env.TFLEX_STUDY_129;
+    if(['ring','combined'].includes(mode129))tangents129(c.src,value,await labels(c));
+    if(value.dimensions.detail128&&hasPdf129(r))value.dimensions.detail128.pdf_detail={
+      tool:'tflex_detect_labels',field:'pdf_box',instruction:'Передай source_box_px как pdf_box для повторной отрисовки выбранной страницы PDF.'};
+    if(enabled132('detail'))detail132(c.src,value,await labels(c),hasPdf129(r));
+    let crops124;
+    if(process.env.TFLEX_STUDY_123==='combined'){
+      if(['chain','combined','guarded'].includes(process.env.TFLEX_STUDY_124))chain124(value.dimensions);
+      if(['focus','combined','guarded'].includes(process.env.TFLEX_STUDY_124))crops124=focus124(c.src,await labels(c),value.dimensions);
+    }
+    if(['guarded','focus'].includes(experiment128)&&crops124)
+      focus128(c.src,await labels(c),value.dimensions,crops124);
+    if(['apex','combined'].includes(mode129))refine129(c.src,value.dimensions);
+    const mode130=mode129==='combined'&&process.env.TFLEX_STUDY_130;
+    if(['contour','combined'].includes(mode130))contour130(c.src,value,await labels(c));
+    if(['tips','combined'].includes(mode130))tips130(c.src,value.dimensions);
+    const study125=process.env.TFLEX_STUDY_124==='guarded'&&process.env.TFLEX_STUDY_125;
+    const budget=study125?{scans:0,skipped:0,ms:0}:null;
+    const t0=study125&&performance.now();
+    if(['datums','supported','combined'].includes(process.env.TFLEX_STUDY_123))
+    {
+      const scoped=['scope','tight','refine','combined'].includes(process.env.TFLEX_STUDY_126)?scoped126(value,await labels(c)):new Set();
+      const d=value.dimensions;
+      const local=scoped.size?{...value,dimensions:{...d,ambiguous:d.ambiguous.filter(id=>!scoped.has(id))}}:value;
+      d.datums123=datums123(c.src,local,c.layers,process.env.TFLEX_STUDY_123!=='datums');
+      for(const a of d.datums123)if(scoped.has(a.label_id))a.conditional126='ALTERNATE_SHAFT_REVIEW';
+    }
+    const t1=study125&&performance.now();
+    if(value.dimensions.datums123&&['vector','ring','mixed','combined','corner','guarded'].includes(process.env.TFLEX_STUDY_124))
+      axis124(c.src,value,c.layers,process.env.TFLEX_STUDY_124,budget);
+    if(study125){
+      const t2=performance.now();
+      supports125(c.src,value,study125);
+      if(['local','combined'].includes(process.env.TFLEX_STUDY_127)){
+        const groups=local127(value.dimensions);
+        if(groups)value.dimensions.local127=groups;
+        if(['align','combined'].includes(mode129)){
+          const pairings=['align','combined'].includes(mode130)?align130(value):align129(value);
+          if(pairings)value.dimensions.alignment129=pairings;
+        }
+        if(['joint','guarded'].includes(experiment128))joint128(value.dimensions);
+      }
+      if(process.env.TFLEX_STUDY_126==='combined')recover127(c.src,value,process.env.TFLEX_STUDY_127);
+      if(['tight','refine','combined'].includes(process.env.TFLEX_STUDY_126)){
+        for(const a of value.dimensions.datums123.filter(a=>a.conditional126)){
+          for(const [k,e] of a.evidence.entries())if(e.kind==='edge'){
+            a.evidence[k]={kind:'unknown',point_px:e.point_px,source:'conditional_boundary',alternative:e};
+            a[k?'to':'from']='unknown';
+          }
+        }
+      }
+      if(study125==='external')value.dimensions.external125=external125(c.src,await labels(c),value);
+      Object.assign(value.timings_ms,{datums125:t1-t0,axes125:t2-t1,rings125:budget.ms,supports125:performance.now()-t2});
+      value.dimensions.search125={scans:budget.scans,skipped:budget.skipped};
+    }
+    if(enabled131('radial')){
+      radialDatums131(value.dimensions);
+      radialCrops131(value.dimensions,crops124??=new Map());
+    }
+    if(enabled132('centers'))centerDatums132(value.dimensions);
+    if(enabled133('held'))held133(c.src,value,await labels(c));
+    if(enabled134('arrows'))arrows134(c.src,value,await labels(c));
+    if(enabled135('arrows'))arrows135(c.src,value,await labels(c));
+    if(enabled135('edge'))edge135(c.src,value,await labels(c));
+    if(enabled136('walls'))walls136(c.src,value);
+    if(enabled136('axes'))axes136(c.src,value);
+    c.interpretation={revision:r.revision,value,crops124,review135:enabled135('review')};
     return value;
   }
   if(name==='tflex_check_readings'){
@@ -230,11 +426,14 @@ export async function runVision(store,name,a,preview){
     const value=await sheet();
     if(c.interpretation.publicSheet)return c.interpretation.publicSheet;
     const {roles,material,dimensions,hypotheses,sheet:reading}=value;
-    const timings_ms={...value.timings_ms};
+    const timings_ms={...value.timings_ms,...(c.profile126&&{profile126:c.profile126})};
     let t=performance.now();
     const brief=firstBrief(value);
     timings_ms.brief=performance.now()-t;t=performance.now();
-    const anchors=anchorBrief(value);
+    // Promotion affects the follow-up queue only. Keep the original first reading set.
+    const released=dimensions.held133?.released.map(x=>x.label_id)??[];
+    const initial=raw=>released.length?{...raw,dimensions:{...dimensions,ambiguous:[...dimensions.ambiguous,...released]}}:raw;
+    const anchors=anchorBrief(initial(value));
     timings_ms.anchors=performance.now()-t;t=performance.now();
     let axial=axialEvidence({src:c.chroma?.src??c.src,g:c.layers,report:value.report,reading:value});
     if(!axial.hypotheses.length&&!roles.layout){
@@ -246,19 +445,20 @@ export async function runVision(store,name,a,preview){
     const data={roles,material,dimensions,hypotheses,families:reading.families,
       brief,anchors,axial,
       warnings:reading.warnings,timings_ms,units:'source_px',next:'tflex_assess_shape'};
+    if(dimensions.frame_review?.length)data.warnings=[...reading.warnings,'VERIFY_TOLERANCE_FRAME_BEFORE_SCALING'];
     if(enabled117('budget')||['budget','combined'].includes(process.env.TFLEX_STUDY_118))data.budget117=(await drawing(c)).budget117;
     if(value.report.recovery119)data.recovery119=value.report.recovery119;
     if(value.report.parallel118){
       data.parallel118=value.report.parallel118;
       if(['captions','combined'].includes(process.env.TFLEX_STUDY_119))
-        data.captions119=captions119(value.report,await labels(c));
+        data.captions119=captions119(value.report,await anchors120(c));
     }
     if(value.report.views.some(v=>v.trim118))data.trim118=true;
     if(value.report.views.some(v=>v.registration118))data.registration118={review_only:true,source:'colour_components'};
     if(c.chroma)data.chroma117=c.chroma.evidence;
     if(enabled117('nominals'))data.nominal_prompt117=nominalPrompt117(data,c.src);
     if(enabled117('pad'))data.pad_brief117='После единственной заготовки допускается цилиндрическая бобышка ["pad",D,x,y,высота,"max"] от верхней плоскости основания либо "min" от нижней. Высота без толщины основания. Не применяй turn как вторую заготовку. Для отверстий по углам прямоугольника запиши отдельные hole, pattern только по окружности. Неподдерживаемые рёбра оставь в unresolved.';
-    data.reading_tasks=readingTasks(data);
+    data.reading_tasks=readingTasks(initial(data));
     data.turn_brief=turnBrief(data);
     if(enabled114('scale')){
       const hint=scaleBrief114(data);
@@ -280,9 +480,123 @@ export async function runVision(store,name,a,preview){
     const merged=join115(ctx,result.tasks,a.answers);
     return {...base,...merged};
   }
-  if(name==='tflex_interpret_sheet')return {...base,...await interpretation()};
+  if(name==='tflex_dimension_page'&&enabled132('queue')){
+    const ctx=await interpretation(),found=await labels(c);
+    const state=c.interpretation;
+    if(a.correct_label!==undefined&&(!enabled134('correction')||a.context_label!==undefined))throw Error('CORRECTION_NOT_ALLOWED');
+    if(a.context_label!==undefined){
+      if(!enabled133('held')||a.answers!==undefined||a.page_id!==undefined||a.retry_label!==undefined||
+       !queue132(ctx).pages.some(p=>p.page===a.page&&p.mode==='held'&&p.label_ids.includes(a.context_label)))throw Error('INVALID_CONTEXT');
+      return {...base,review_only:true,fragments:[context133(c.src,ctx,a.context_label)]};
+    }
+    if(a.retry_label!==undefined&&!enabled133('readings'))throw Error('RETRY_DISABLED');
+    const handle=a.correct_label!==undefined?correction134:enabled133('readings')?dimension133:page132;
+    return {...base,...handle(state,base,queue132(ctx),a,id=>{
+      const l=found.find(x=>x.id===id);
+      if(!l)throw Error('UNKNOWN_LABEL');
+      const crop=state.crops124?.get(id);
+      return labelCrop(c.src,crop?{...l,reading_box120:crop}:l);
+    })};
+  }
+  if(name==='tflex_interpret_sheet'){
+    const result=await interpretation();
+    const native=['caption','combined'].includes(process.env.TFLEX_STUDY_123)?caption123(c.src,result):{};
+    const beforeCaption138=performance.now();
+    const extra=enabled138()?caption138(c.src,result,native,await labels(c),findCaptionRegions138):native;
+    if(enabled138())extra.timings_ms={...result.timings_ms,caption138:performance.now()-beforeCaption138};
+    if(['questions','combined'].includes(process.env.TFLEX_STUDY_125))conflict125(c.src,result,extra);
+    if(enabled137()&&(a.caption_view137!==undefined||a.caption_id137!==undefined)){
+      if(a.caption_view137===undefined||a.caption_answers!==undefined||a.caption_confirm137!==undefined||
+        a.local_answers!==undefined||a.review_scope!==undefined||a.local_view136!==undefined||a.local_offset136!==undefined||a.chain_view140!==undefined||a.unit_box140!==undefined)
+        throw Error('Request the caption context separately from review answers');
+      const focused=caption137(c.src,captionSheet138({...base,...result,...extra},extra.caption138?.views),{view_id:a.caption_view137,caption_id:a.caption_id137});
+      const question=focused.caption137.questions.find(q=>q.view_id===a.caption_view137);
+      const eligible=question.candidates.filter(q=>q.frame_id);
+      const overview=focused.fragments.find(f=>f.purpose==='caption_context137');
+      if(overview&&eligible.length===1&&question.candidates.length===1)
+        issueCaptionContext137(c,base,overview,a.caption_view137,eligible[0].caption_id);
+      return {...base,...focused};
+    }
+    if(enabled140()&&a.unit_box140!==undefined&&a.chain_view140===undefined)throw Error('Select the chain view before requesting its units');
+    if(enabled140()&&a.chain_view140!==undefined&&(a.local_view136!==undefined||a.local_offset136!==undefined||a.local_answers!==undefined))
+      throw Error('Request the chain frames separately from local readings');
+    if(a.caption_answers!==undefined){
+      const evidence=captionAnswers124(extra.caption_review123?.requests??[],a.caption_answers);
+      if(extra.caption138&&!a.caption_confirm137?.length){
+        const recovered=new Set(extra.caption138.candidates.map(c=>c.caption_id));
+        evidence.accepted=evidence.accepted.filter(q=>{
+          if(!recovered.has(q.caption_id))return true;
+          evidence.pending.push({...q,reason:'CHECK_RECOVERED_CAPTION'});
+          return false;
+        });
+      }
+      extra.caption_evidence124=evidence;
+    }
+    if(enabled136('views')&&(a.local_view136!==undefined||a.local_offset136!==undefined)){
+      if(a.local_view136===undefined||a.caption_answers!==undefined||a.local_answers!==undefined||a.review_scope!==undefined)
+        throw Error('Request local view separately from review answers');
+      const found=await labels(c);
+      const sheet=views132(c.src,local131(c.src,{...result,...extra},found),found);
+      return {...base,...views136(c.src,sheet,found,{view_id:a.local_view136,offset:a.local_offset136})};
+    }
+    if(enabled137()&&a.caption_confirm137!==undefined&&
+       (!a.caption_answers?.length||a.local_answers!==undefined||a.review_scope!=='partial'))
+      throw Error('Confirm caption context in a separate partial review');
+    const reviewed=enabled135('review')?caption135(extra,a.review_scope??'full',a.caption_answers,a.local_answers):undefined;
+    if(extra.caption_evidence124&&['local','combined'].includes(process.env.TFLEX_STUDY_125))
+      extra.local_tasks125=localTasks125(result,extra.caption_evidence124);
+    if(a.local_answers!==undefined)
+      extra.local_review126=checkLocal126(extra.local_tasks125,a.local_answers);
+    if(extra.local_review126&&result.dimensions.local127&&['local','combined','guarded'].includes(process.env.TFLEX_STUDY_128))
+      extra.local_review128=reconcile128(result.dimensions.local127,extra.local_review126);
+    if(extra.local_review126&&result.dimensions.alignment129)
+      extra.local_review129=(result.dimensions.alignment129.pairs[0]?.descending?compare130:compare129)(
+        result.dimensions.alignment129,extra.local_review126);
+    if(enabled132('queue')){
+      const {groups,...summary}=queue132(result);
+      if(enabled133('held'))summary.instruction+=' Для спорной надписи укажи page и context_label с её label_id, чтобы получить общий вид с отметками.';
+      if(enabled134('correction'))summary.instruction+=' При числовом конфликте запроси новый фрагмент через page и correct_label.';
+      extra.queue132=summary;
+    }
+    if(enabled131('local')){
+      const sheet=local131(c.src,{...base,...result,...extra},await labels(c));
+      const checked=enabled132('views')?views132(c.src,sheet,await labels(c)):sheet;
+      if(enabled133('readings'))checked.observations133=enabled137()&&a.caption_confirm137!==undefined?
+        summary133(c.interpretation,base):(enabled134('correction')?local134:local133)(c.interpretation,base,checked,reviewed);
+      if(enabled136('views'))Object.assign(checked,views136(c.src,checked,await labels(c)));
+      if(enabled137()){
+        checked.caption137=caption137(c.src,captionSheet138(checked,extra.caption138?.views)).caption137;
+        if(enabled139()){
+          const labels139=await labels(c);
+          const started=performance.now();
+          const candidate=chains139(c.src,checked,c,base,a.caption_confirm137,{
+            monochrome:(src,sheet)=>witnessChains139(src,sheet,labels139),
+            colour:(src,sheet)=>colorChains139(src,sheet,labels139),
+            registration:registerChain139
+          });
+          if(candidate)checked.chains139=candidate;
+          checked.timings_ms={...checked.timings_ms,chains139:performance.now()-started};
+        }
+        if(enabled140()&&a.chain_view140!==undefined)
+          return {...base,...issueChain140(c.src,checked,c,base,await labels(c),a)};
+        return transfer137(checked,c,base,a.caption_confirm137,roleGeometry137);
+      }
+      return checked;
+    }
+    return {...base,...result,...extra};
+  }
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){
     const ctx=await interpretation(),bound=bindReadings(ctx.reading_tasks,a.answers??[]);
+    if(enabled133('readings')){
+      const draft=initial133(c.interpretation,base,queue132(ctx),bound.accepted);
+      const blocked=new Set(draft.items.filter(l=>l.status!=='REVIEW').map(l=>l.label_id));
+      if(bound.accepted.some(r=>blocked.has(r.label_id))){
+        bound.rejected.push(...bound.accepted.filter(r=>blocked.has(r.label_id)).map(r=>({label_id:r.label_id,code:'CHECK_OBSERVATIONS'})));
+        bound.accepted=bound.accepted.filter(r=>!blocked.has(r.label_id));
+        bound.advice='Сверь с предыдущими наблюдениями до переноса в паспорт.';
+      }
+      bound.observations133=draft;
+    }
     const linked=enabled113('links')&&bound.accepted.length?link113(ctx,bound.accepted,c.src):null;
     if(name==='tflex_bind_readings')return {...base,...bound,...linked};
     const patch=enabled113('pattern')?pattern113(ctx,a.draft,linked?.links??[]):null;
@@ -502,7 +816,9 @@ export async function runVision(store,name,a,preview){
   const found=await labels(c);
   if(name==='tflex_read_batch')return batch(store,r,c.src,found,a);
   if(name==='tflex_detect_labels'){
+    const crops=c.interpretation?.revision===r.revision&&c.interpretation.crops124;
     let selected=forTile(r,found,a.tile);
+    if(crops?.size)selected=selected.map(l=>crops.has(l.id)?{...l,reading_box120:crops.get(l.id)}:l);
     if(a.label_ids){
       if(!Array.isArray(a.label_ids)||a.label_ids.length>8)throw Error('Choose at most eight labels');
       selected=a.label_ids.map(id=>selected.find(l=>l.id===id));

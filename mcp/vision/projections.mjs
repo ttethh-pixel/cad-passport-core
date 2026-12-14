@@ -1,6 +1,6 @@
 import {sparse119} from './sparse119.mjs';
 import {oblique119} from './oblique119.mjs';
-import {register118,parallelPair118,trim118} from './registration118.mjs';
+import {combine,register118,parallelPair118,trim118} from './registration118.mjs';
 // Only compare coordinates on the same source sheet. A consistent layout
 // is a hypothesis, not a choice of projection convention or proof of a bore.
 const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
@@ -182,6 +182,32 @@ export function projectionHypotheses(g={}){
   }
  }
  let recovery119;
+ // If the edge grouping fragmented a projection, try colour components
+ // only when three independently supported rectangles agree on all spans.
+ if(['restore','combined'].includes(process.env.TFLEX_STUDY_123)&&g.component_boxes?.length>=3&&
+    g.component_boxes.length<32&&!layout_candidates.some(l=>l.status==='candidate')&&!parallel){
+   const boxes=combine(g.component_boxes);
+   if(boxes.length>=3&&boxes.length<=6){
+     const recovered=boxes.map((box,k)=>{
+       const strokes=segments.filter(s=>inside(s.a,box)&&inside(s.b,box));
+       const rings=circles.filter(c=>inside(c.center,box)&&c.radius<=Math.min(...box.slice(2))*.52);
+       return {box,span_px:box.slice(2),id:'P'+(k+1),axes:null,strokes,rings,
+         kind_hint:'unassigned',registration118:true};
+     });
+     const pairs=relate(recovered),options=layouts(recovered,pairs);
+     const valid=options.filter(l=>l.status==='candidate');
+     if(valid.length===1&&['front','plan','side'].every(role=>{
+       const v=recovered.find(a=>a.id===valid[0][role]);
+       const structural=v.strokes.filter(s=>['outer','inner','hidden'].includes(s.layer));
+       return structural.length>=3&&[0,1].every(i=>
+         structural.some(s=>Math.abs(s.a[i]-s.b[i])>=.16*v.box[2+i])||
+         v.rings.some(c=>c.radius>=.12*v.box[2+i]));
+     })&&recovered.every(v=>v.strokes.length>=3)){
+       views=recovered;links=pairs;layout_candidates=options;
+       recovery119={method:'colour_spans',review_only:true};
+     }
+   }
+ }
  const mode=process.env.TFLEX_STUDY_119;
  if(g.source119&&mode){
   const original=views.map(v=>v.box);

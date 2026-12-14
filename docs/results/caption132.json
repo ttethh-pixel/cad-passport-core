@@ -1,0 +1,1481 @@
+{
+  "manual": {
+    "review": {
+      "review_only": true,
+      "rows": [
+        {
+          "label_id": "L59",
+          "view_id": "P1",
+          "caption_id": "L15",
+          "role": "bottom",
+          "possible_axis": "X",
+          "anchors_px": [
+            [
+              936,
+              287
+            ],
+            [
+              1174,
+              287
+            ]
+          ],
+          "status": "review",
+          "text": "250",
+          "kind": "linear",
+          "unit": "mm",
+          "bases": [
+            "slot-left",
+            "slot-right"
+          ],
+          "codes": [],
+          "reported_mm": 250
+        },
+        {
+          "label_id": "L10",
+          "view_id": "P1",
+          "caption_id": "L15",
+          "role": "bottom",
+          "possible_axis": "Y",
+          "anchors_px": [
+            [
+              1333,
+              340
+            ],
+            [
+              1333,
+              532
+            ]
+          ],
+          "status": "review",
+          "text": "Ø200",
+          "kind": "diameter",
+          "unit": "mm",
+          "bases": [
+            "journal-near",
+            "journal-far"
+          ],
+          "codes": [],
+          "reported_mm": 200
+        },
+        {
+          "label_id": "L9",
+          "view_id": "P1",
+          "caption_id": "L15",
+          "role": "bottom",
+          "possible_axis": "Y",
+          "anchors_px": [
+            [
+              225,
+              382
+            ],
+            [
+              225,
+              491
+            ]
+          ],
+          "status": "review",
+          "text": "Ø115",
+          "kind": "diameter",
+          "unit": "mm",
+          "bases": [
+            "stem-near",
+            "stem-far"
+          ],
+          "codes": [],
+          "reported_mm": 115
+        },
+        {
+          "label_id": "L7",
+          "view_id": "P1",
+          "caption_id": "L15",
+          "role": "bottom",
+          "possible_axis": "X",
+          "anchors_px": [
+            [
+              1174,
+              287
+            ],
+            [
+              1188,
+              287
+            ]
+          ],
+          "status": "review",
+          "text": "15",
+          "kind": "linear",
+          "unit": "mm",
+          "bases": [
+            "slot-right",
+            "end"
+          ],
+          "codes": [],
+          "reported_mm": 15
+        },
+        {
+          "label_id": "L68",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "X",
+          "anchors_px": [
+            [
+              1152,
+              718
+            ],
+            [
+              1188,
+              718
+            ]
+          ],
+          "status": "review",
+          "text": "38",
+          "kind": "linear",
+          "unit": "mm",
+          "bases": [
+            "bore-floor",
+            "end"
+          ],
+          "codes": [],
+          "reported_mm": 38
+        },
+        {
+          "label_id": "L88",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "X",
+          "anchors_px": [
+            [
+              840,
+              1111
+            ],
+            [
+              879,
+              1111
+            ]
+          ],
+          "status": "review",
+          "text": "40",
+          "kind": "linear",
+          "unit": "mm",
+          "bases": [
+            "shoulder",
+            "flange-left"
+          ],
+          "codes": [],
+          "reported_mm": 40
+        },
+        {
+          "label_id": "L89",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "X",
+          "anchors_px": [
+            [
+              936,
+              1111
+            ],
+            [
+              1174,
+              1111
+            ]
+          ],
+          "status": "review",
+          "text": "250",
+          "kind": "linear",
+          "unit": "mm",
+          "bases": [
+            "slot-left",
+            "slot-right"
+          ],
+          "codes": [],
+          "reported_mm": 250
+        },
+        {
+          "label_id": "L91",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "X",
+          "anchors_px": [
+            [
+              312,
+              1156
+            ],
+            [
+              879,
+              1156
+            ]
+          ],
+          "status": "review",
+          "text": "595",
+          "kind": "linear",
+          "unit": "mm",
+          "bases": [
+            "start",
+            "flange-left"
+          ],
+          "codes": [],
+          "reported_mm": 595
+        },
+        {
+          "label_id": "L92",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "X",
+          "anchors_px": [
+            [
+              878,
+              1156
+            ],
+            [
+              922,
+              1156
+            ]
+          ],
+          "status": "review",
+          "text": "45",
+          "kind": "linear",
+          "unit": "mm",
+          "bases": [
+            "flange-left",
+            "flange-right"
+          ],
+          "codes": [],
+          "reported_mm": 45
+        },
+        {
+          "label_id": "L93",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "X",
+          "anchors_px": [
+            [
+              922,
+              1156
+            ],
+            [
+              1188,
+              1156
+            ]
+          ],
+          "status": "review",
+          "text": "280",
+          "kind": "linear",
+          "unit": "mm",
+          "bases": [
+            "flange-right",
+            "end"
+          ],
+          "codes": [],
+          "reported_mm": 280
+        },
+        {
+          "label_id": "L94",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "X",
+          "anchors_px": [
+            [
+              312,
+              1195
+            ],
+            [
+              1188,
+              1195
+            ]
+          ],
+          "status": "review",
+          "text": "920",
+          "kind": "linear",
+          "unit": "mm",
+          "bases": [
+            "start",
+            "end"
+          ],
+          "codes": [],
+          "reported_mm": 920
+        },
+        {
+          "label_id": "L24",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "Z",
+          "anchors_px": [
+            [
+              1354,
+              769
+            ],
+            [
+              1354,
+              1007
+            ]
+          ],
+          "status": "review",
+          "text": "Ø250",
+          "kind": "diameter",
+          "unit": "mm",
+          "bases": [
+            "flange-top",
+            "flange-bottom"
+          ],
+          "codes": [],
+          "reported_mm": 250
+        },
+        {
+          "label_id": "L75",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "Z",
+          "anchors_px": [
+            [
+              1312,
+              793
+            ],
+            [
+              1312,
+              983
+            ]
+          ],
+          "status": "review",
+          "text": "Ø200",
+          "kind": "diameter",
+          "unit": "mm",
+          "bases": [
+            "journal-top",
+            "journal-bottom"
+          ],
+          "codes": [],
+          "reported_mm": 200
+        },
+        {
+          "label_id": "L26",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "Z",
+          "anchors_px": [
+            [
+              174,
+              821
+            ],
+            [
+              174,
+              955
+            ]
+          ],
+          "status": "review",
+          "text": "Ø140",
+          "kind": "diameter",
+          "unit": "mm",
+          "bases": [
+            "shoulder-top",
+            "shoulder-bottom"
+          ],
+          "codes": [],
+          "reported_mm": 140
+        },
+        {
+          "label_id": "L27",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "Z",
+          "anchors_px": [
+            [
+              225,
+              833
+            ],
+            [
+              225,
+              943
+            ]
+          ],
+          "status": "review",
+          "text": "Ø115",
+          "kind": "diameter",
+          "unit": "mm",
+          "bases": [
+            "stem-top",
+            "stem-bottom"
+          ],
+          "codes": [],
+          "reported_mm": 115
+        },
+        {
+          "label_id": "L38",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "X",
+          "anchors_px": [
+            [
+              1174,
+              1111
+            ],
+            [
+              1188,
+              1111
+            ]
+          ],
+          "status": "review",
+          "text": "15",
+          "kind": "linear",
+          "unit": "mm",
+          "bases": [
+            "slot-right",
+            "end"
+          ],
+          "codes": [],
+          "reported_mm": 15
+        },
+        {
+          "label_id": "L28",
+          "view_id": "P2",
+          "caption_id": "L44",
+          "role": "front",
+          "possible_axis": "Z",
+          "anchors_px": [
+            [
+              1259,
+              843
+            ],
+            [
+              1259,
+              858
+            ]
+          ],
+          "status": "review",
+          "text": "Ø16",
+          "kind": "diameter",
+          "unit": "mm",
+          "bases": [
+            "bore-top",
+            "bore-bottom"
+          ],
+          "codes": [],
+          "reported_mm": 16
+        }
+      ],
+      "chains": [
+        {
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "sum_mm": 920,
+          "conflict": false
+        }
+      ],
+      "missing": [],
+      "instruction": "Проверены только форма записи и явно заданные цепи. Сверь поверхности с чертежом. Перенос в паспорт и построение не выполнялись.",
+      "geometry128": {
+        "review_only": true,
+        "chains": [
+          {
+            "total_id": "L94",
+            "part_ids": [
+              "L91",
+              "L92",
+              "L93"
+            ],
+            "view_id": "P2",
+            "codes": [],
+            "consistent": true
+          }
+        ]
+      },
+      "alignment129": {
+        "review_only": true,
+        "pairs": [
+          {
+            "labels": [
+              "L59",
+              "L89"
+            ],
+            "views": [
+              "P1",
+              "P2"
+            ],
+            "direction": "horizontal",
+            "mapping": "same",
+            "limits_px": [
+              [
+                936,
+                1174
+              ],
+              [
+                936,
+                1174
+              ]
+            ],
+            "descending": [
+              false,
+              false
+            ],
+            "result": "CONSISTENT"
+          },
+          {
+            "labels": [
+              "L7",
+              "L38"
+            ],
+            "views": [
+              "P1",
+              "P2"
+            ],
+            "direction": "horizontal",
+            "mapping": "same",
+            "limits_px": [
+              [
+                1174,
+                1188
+              ],
+              [
+                1174,
+                1188
+              ]
+            ],
+            "descending": [
+              false,
+              false
+            ],
+            "result": "CONSISTENT"
+          }
+        ]
+      },
+      "views132": {
+        "review_only": true,
+        "chains": [
+          {
+            "view_id": "P2",
+            "total_id": "L94",
+            "part_ids": [
+              "L91",
+              "L92",
+              "L93"
+            ],
+            "traces": [
+              {
+                "code": "CONTINUOUS",
+                "boundary_ids": [
+                  "S280"
+                ],
+                "from_px": [
+                  312,
+                  1195
+                ],
+                "to_px": [
+                  312,
+                  900
+                ],
+                "samples": 296,
+                "hits": 295,
+                "distinct": 251,
+                "max_gap_px": 1
+              },
+              {
+                "code": "CONTINUOUS",
+                "boundary_ids": [
+                  "S279"
+                ],
+                "from_px": [
+                  878,
+                  1156
+                ],
+                "to_px": [
+                  878,
+                  859
+                ],
+                "samples": 298,
+                "hits": 296,
+                "distinct": 290,
+                "max_gap_px": 2
+              },
+              {
+                "code": "CONTINUOUS",
+                "boundary_ids": [
+                  "S292"
+                ],
+                "from_px": [
+                  922,
+                  1156
+                ],
+                "to_px": [
+                  921,
+                  822
+                ],
+                "samples": 335,
+                "hits": 334,
+                "distinct": 327,
+                "max_gap_px": 1
+              },
+              {
+                "code": "CONTINUOUS",
+                "boundary_ids": [
+                  "S121",
+                  "S125"
+                ],
+                "from_px": [
+                  1188,
+                  1195
+                ],
+                "to_px": [
+                  1188,
+                  983
+                ],
+                "samples": 213,
+                "hits": 213,
+                "distinct": 211,
+                "max_gap_px": 0
+              }
+            ],
+            "missing_ids": [],
+            "code": "REVIEW",
+            "axis": "X"
+          }
+        ],
+        "instruction": "Сверь подпись, направление и непрерывность выносных до кромки. При разрыве проверь точку break_px по исходнику. REVIEW не разрешает построение."
+      },
+      "local131": {
+        "review_only": true,
+        "chains": [
+          {
+            "view_id": "P2",
+            "direction": "horizontal",
+            "total_id": "L94",
+            "part_ids": [
+              "L91",
+              "L92",
+              "L93"
+            ],
+            "walls": [
+              {
+                "coordinate_px": 312,
+                "boundary_ids": [
+                  "S280"
+                ]
+              },
+              {
+                "coordinate_px": 878.5,
+                "boundary_ids": [
+                  "S279"
+                ]
+              },
+              {
+                "coordinate_px": 922,
+                "boundary_ids": [
+                  "S292"
+                ]
+              },
+              {
+                "coordinate_px": 1188,
+                "boundary_ids": [
+                  "S121",
+                  "S125"
+                ]
+              }
+            ],
+            "code": "REVIEW"
+          }
+        ],
+        "instruction": "Сверь подпись вида, затем прочитай всю цепь и обе опоры каждой части. Стенки указаны в координатах листа. Не выводи номиналы из пикселей. Проверь знак направления отдельно."
+      },
+      "transferred": [
+        {
+          "label_id": "L94",
+          "view_id": "P2",
+          "anchors": [
+            [
+              312,
+              1195
+            ],
+            [
+              1188,
+              1195
+            ]
+          ],
+          "span_px": 876,
+          "status": "review",
+          "box": [
+            736,
+            1177,
+            29,
+            15
+          ],
+          "kind": "overall",
+          "axis": "X",
+          "origin": "local_chain131",
+          "caption_id": "L44",
+          "segment": "local-L94",
+          "ref": null,
+          "nominal_mm": null
+        },
+        {
+          "label_id": "L91",
+          "view_id": "P2",
+          "anchors": [
+            [
+              312,
+              1156
+            ],
+            [
+              879,
+              1156
+            ]
+          ],
+          "span_px": 567,
+          "status": "review",
+          "box": [
+            581,
+            1138,
+            29,
+            15
+          ],
+          "kind": "step",
+          "axis": "X",
+          "origin": "local_chain131",
+          "caption_id": "L44",
+          "segment": "local-L91",
+          "ref": null,
+          "nominal_mm": null
+        },
+        {
+          "label_id": "L92",
+          "view_id": "P2",
+          "anchors": [
+            [
+              878,
+              1156
+            ],
+            [
+              922,
+              1156
+            ]
+          ],
+          "span_px": 44,
+          "status": "review",
+          "box": [
+            890,
+            1138,
+            20,
+            15
+          ],
+          "kind": "step",
+          "axis": "X",
+          "origin": "local_chain131",
+          "caption_id": "L44",
+          "segment": "local-L92",
+          "ref": null,
+          "nominal_mm": null
+        },
+        {
+          "label_id": "L93",
+          "view_id": "P2",
+          "anchors": [
+            [
+              922,
+              1156
+            ],
+            [
+              1188,
+              1156
+            ]
+          ],
+          "span_px": 266,
+          "status": "review",
+          "box": [
+            1040,
+            1138,
+            30,
+            15
+          ],
+          "kind": "step",
+          "axis": "X",
+          "origin": "local_chain131",
+          "caption_id": "L44",
+          "segment": "local-L93",
+          "ref": null,
+          "nominal_mm": null
+        }
+      ]
+    },
+    "mismatch129": {
+      "review_only": true,
+      "pairs": [
+        {
+          "labels": [
+            "L59",
+            "L89"
+          ],
+          "views": [
+            "P1",
+            "P2"
+          ],
+          "direction": "horizontal",
+          "mapping": "same",
+          "limits_px": [
+            [
+              936,
+              1174
+            ],
+            [
+              936,
+              1174
+            ]
+          ],
+          "descending": [
+            false,
+            false
+          ],
+          "result": "VALUE_CONFLICT"
+        },
+        {
+          "labels": [
+            "L7",
+            "L38"
+          ],
+          "views": [
+            "P1",
+            "P2"
+          ],
+          "direction": "horizontal",
+          "mapping": "same",
+          "limits_px": [
+            [
+              1174,
+              1188
+            ],
+            [
+              1174,
+              1188
+            ]
+          ],
+          "descending": [
+            false,
+            false
+          ],
+          "result": "CONSISTENT"
+        }
+      ]
+    },
+    "checks128": [
+      {
+        "patch": {
+          "unit": "cm"
+        },
+        "result": {
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "view_id": "P2",
+          "codes": [
+            "VERIFY_UNITS",
+            "UNCONFIRMED_PATH"
+          ],
+          "consistent": false
+        }
+      },
+      {
+        "patch": {
+          "axis": "Z"
+        },
+        "result": {
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "view_id": "P2",
+          "codes": [
+            "VERIFY_DIRECTION",
+            "UNCONFIRMED_PATH"
+          ],
+          "consistent": false
+        }
+      },
+      {
+        "patch": {
+          "text": "Ø45",
+          "kind": "diameter"
+        },
+        "result": {
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "view_id": "P2",
+          "codes": [
+            "NON_LINEAR",
+            "UNCONFIRMED_PATH"
+          ],
+          "consistent": false
+        }
+      },
+      {
+        "patch": {
+          "from": "other"
+        },
+        "result": {
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "view_id": "P2",
+          "codes": [
+            "VERIFY_JOINTS",
+            "UNCONFIRMED_PATH"
+          ],
+          "consistent": false
+        }
+      }
+    ],
+    "negative": [
+      [
+        "L9",
+        [
+          "VERIFY_SYMBOL"
+        ]
+      ],
+      [
+        "L91",
+        [
+          "CHAIN_CONFLICT"
+        ]
+      ],
+      [
+        "L92",
+        [
+          "CHAIN_CONFLICT"
+        ]
+      ],
+      [
+        "L93",
+        [
+          "CHAIN_CONFLICT"
+        ]
+      ],
+      [
+        "L94",
+        [
+          "CHAIN_CONFLICT"
+        ]
+      ],
+      [
+        "L28",
+        [
+          "VERIFY_DIRECTION"
+        ]
+      ]
+    ]
+  },
+  "tasks": {
+    "review_only": true,
+    "items": [
+      {
+        "label_id": "L59",
+        "view_id": "P1",
+        "caption_id": "L15",
+        "role": "bottom",
+        "possible_axis": "X",
+        "anchors_px": [
+          [
+            936,
+            287
+          ],
+          [
+            1174,
+            287
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L10",
+        "view_id": "P1",
+        "caption_id": "L15",
+        "role": "bottom",
+        "possible_axis": "Y",
+        "anchors_px": [
+          [
+            1333,
+            340
+          ],
+          [
+            1333,
+            532
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L9",
+        "view_id": "P1",
+        "caption_id": "L15",
+        "role": "bottom",
+        "possible_axis": "Y",
+        "anchors_px": [
+          [
+            225,
+            382
+          ],
+          [
+            225,
+            491
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L7",
+        "view_id": "P1",
+        "caption_id": "L15",
+        "role": "bottom",
+        "possible_axis": "X",
+        "anchors_px": [
+          [
+            1174,
+            287
+          ],
+          [
+            1188,
+            287
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L68",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "X",
+        "anchors_px": [
+          [
+            1152,
+            718
+          ],
+          [
+            1188,
+            718
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L88",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "X",
+        "anchors_px": [
+          [
+            840,
+            1111
+          ],
+          [
+            879,
+            1111
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L89",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "X",
+        "anchors_px": [
+          [
+            936,
+            1111
+          ],
+          [
+            1174,
+            1111
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L91",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "X",
+        "anchors_px": [
+          [
+            312,
+            1156
+          ],
+          [
+            879,
+            1156
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L92",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "X",
+        "anchors_px": [
+          [
+            878,
+            1156
+          ],
+          [
+            922,
+            1156
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L93",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "X",
+        "anchors_px": [
+          [
+            922,
+            1156
+          ],
+          [
+            1188,
+            1156
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L94",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "X",
+        "anchors_px": [
+          [
+            312,
+            1195
+          ],
+          [
+            1188,
+            1195
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L24",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "Z",
+        "anchors_px": [
+          [
+            1354,
+            769
+          ],
+          [
+            1354,
+            1007
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L75",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "Z",
+        "anchors_px": [
+          [
+            1312,
+            793
+          ],
+          [
+            1312,
+            983
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L26",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "Z",
+        "anchors_px": [
+          [
+            174,
+            821
+          ],
+          [
+            174,
+            955
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L27",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "Z",
+        "anchors_px": [
+          [
+            225,
+            833
+          ],
+          [
+            225,
+            943
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L38",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "X",
+        "anchors_px": [
+          [
+            1174,
+            1111
+          ],
+          [
+            1188,
+            1111
+          ]
+        ],
+        "status": "review"
+      },
+      {
+        "label_id": "L28",
+        "view_id": "P2",
+        "caption_id": "L44",
+        "role": "front",
+        "possible_axis": "Z",
+        "anchors_px": [
+          [
+            1259,
+            843
+          ],
+          [
+            1259,
+            858
+          ]
+        ],
+        "status": "review"
+      }
+    ],
+    "batches": [
+      {
+        "label_ids": [
+          "L59",
+          "L10",
+          "L9",
+          "L7",
+          "L68",
+          "L88",
+          "L89",
+          "L91"
+        ]
+      },
+      {
+        "label_ids": [
+          "L92",
+          "L93",
+          "L94",
+          "L24",
+          "L75",
+          "L26",
+          "L27",
+          "L38"
+        ]
+      },
+      {
+        "label_ids": [
+          "L28"
+        ]
+      }
+    ],
+    "held": [
+      {
+        "view_id": "P4",
+        "label_ids": [
+          "L34",
+          "L25"
+        ],
+        "reason": "CUT_DIRECTION_REQUIRED"
+      }
+    ],
+    "instruction": "Запроси tflex_detect_labels по каждой группе. Прочитай текст и единицы дословно, проверь знак диаметра, направление взгляда и обе опоры. Не переносить в план без проверки."
+  },
+  "sha": "d56ae2e424c93522f97b25a66f55d8fb3670277081db7687014b782d14013768",
+  "requests": [
+    {
+      "view_id": "P1",
+      "caption_id": "L15",
+      "local_ids": [
+        "L59",
+        "L10",
+        "L9",
+        "L7"
+      ],
+      "question": "Какое направление взгляда у этого вида? Это проекция или сечение? Сверь концы линий с исходником. У каких размеров есть знак диаметра и к какой поверхности он относится?"
+    },
+    {
+      "view_id": "P2",
+      "caption_id": "L44",
+      "local_ids": [
+        "L68",
+        "L88",
+        "L89",
+        "L91",
+        "L92",
+        "L93",
+        "L94",
+        "L24",
+        "L75",
+        "L26",
+        "L27",
+        "L38",
+        "L28"
+      ],
+      "question": "Какое направление взгляда у этого вида? Это проекция или сечение? Сверь концы линий с исходником. У каких размеров есть знак диаметра и к какой поверхности он относится?"
+    },
+    {
+      "view_id": "P3",
+      "caption_id": "L13",
+      "local_ids": [],
+      "question": "Проверь подписи под видами. Отличи наименования от размеров, уточни направление взгляда и обозначение сечения."
+    },
+    {
+      "view_id": "P4",
+      "caption_id": "L39",
+      "local_ids": [
+        "L34",
+        "L25"
+      ],
+      "question": "Какое направление взгляда у этого вида? Это проекция или сечение? Сверь концы линий с исходником. У каких размеров есть знак диаметра и к какой поверхности он относится?"
+    }
+  ],
+  "caption_answers": [
+    {
+      "caption_id": "L15",
+      "view_id": "P1",
+      "text": "BOTTOM"
+    },
+    {
+      "caption_id": "L44",
+      "view_id": "P2",
+      "text": "FRONT"
+    },
+    {
+      "caption_id": "L13",
+      "view_id": "P3",
+      "text": "ISOMETRIC"
+    },
+    {
+      "caption_id": "L39",
+      "view_id": "P4",
+      "text": "SECTION A-A"
+    }
+  ],
+  "review": {
+    "review_only": true,
+    "accepted": [
+      {
+        "caption_id": "L15",
+        "view_id": "P1",
+        "text": "BOTTOM",
+        "local_ids": [
+          "L59",
+          "L10",
+          "L9",
+          "L7"
+        ],
+        "role": "bottom",
+        "axes": [
+          "X",
+          "Y"
+        ]
+      },
+      {
+        "caption_id": "L44",
+        "view_id": "P2",
+        "text": "FRONT",
+        "local_ids": [
+          "L68",
+          "L88",
+          "L89",
+          "L91",
+          "L92",
+          "L93",
+          "L94",
+          "L24",
+          "L75",
+          "L26",
+          "L27",
+          "L38",
+          "L28"
+        ],
+        "role": "front",
+        "axes": [
+          "X",
+          "Z"
+        ]
+      },
+      {
+        "caption_id": "L13",
+        "view_id": "P3",
+        "text": "ISOMETRIC",
+        "local_ids": [],
+        "role": "isometric",
+        "axes": null
+      },
+      {
+        "caption_id": "L39",
+        "view_id": "P4",
+        "text": "SECTION A-A",
+        "local_ids": [
+          "L34",
+          "L25"
+        ],
+        "role": "section",
+        "axes": null,
+        "section": "A",
+        "requires_cut_direction": true
+      }
+    ],
+    "pending": []
+  },
+  "wrong_view_rejected": true
+}

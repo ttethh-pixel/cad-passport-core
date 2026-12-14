@@ -1,0 +1,2707 @@
+{
+  "radial131": [
+    {
+      "id": "2004",
+      "global": [
+        {
+          "label_id": "L60",
+          "view_id": "P1",
+          "box": [
+            585,
+            958,
+            9,
+            20
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1015
+            ],
+            [
+              593,
+              1039
+            ]
+          ],
+          "span_px": 24,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "row": [
+              "L29",
+              "L28"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        },
+        {
+          "label_id": "L67",
+          "view_id": "P1",
+          "box": [
+            584,
+            1096,
+            9,
+            16
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1039
+            ],
+            [
+              593,
+              1051
+            ]
+          ],
+          "span_px": 12,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "row": [
+              "L29",
+              "L28"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 10,
+          "span_original_px": 1
+        },
+        {
+          "n": 18,
+          "span_original_px": 2
+        },
+        {
+          "n": 19,
+          "span_original_px": 2
+        },
+        {
+          "n": 24,
+          "span_original_px": 2
+        },
+        {
+          "n": 25,
+          "span_original_px": 1
+        }
+      ]
+    },
+    {
+      "id": "3001",
+      "global": [],
+      "local": [],
+      "missing": []
+    }
+  ],
+  "gap131": [
+    {
+      "id": "2006",
+      "global": [
+        {
+          "label_id": "L6",
+          "view_id": "P2",
+          "axis": "Y",
+          "anchors": [
+            [
+              809,
+              401
+            ],
+            [
+              809,
+              408
+            ]
+          ],
+          "box": [
+            801,
+            372,
+            11,
+            16
+          ],
+          "kind": "step",
+          "span_px": 7,
+          "origin": "outside_gap131",
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "arrow_evidence": [
+            true,
+            true
+          ]
+        },
+        {
+          "label_id": "L29",
+          "view_id": "P3",
+          "axis": "Y",
+          "anchors": [
+            [
+              1449,
+              1005
+            ],
+            [
+              1535,
+              1005
+            ]
+          ],
+          "box": [
+            1484,
+            994,
+            20,
+            13
+          ],
+          "kind": "step",
+          "span_px": 86,
+          "origin": "interior_gap131",
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "arrow_evidence": [
+            true,
+            true
+          ]
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 2,
+          "span_original_px": 1
+        },
+        {
+          "n": 6,
+          "span_original_px": 2
+        },
+        {
+          "n": 14,
+          "span_original_px": 138
+        }
+      ]
+    },
+    {
+      "id": "2004",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 10,
+          "span_original_px": 1
+        },
+        {
+          "n": 13,
+          "span_original_px": 24
+        },
+        {
+          "n": 16,
+          "span_original_px": 12
+        },
+        {
+          "n": 18,
+          "span_original_px": 2
+        },
+        {
+          "n": 19,
+          "span_original_px": 2
+        },
+        {
+          "n": 24,
+          "span_original_px": 2
+        },
+        {
+          "n": 25,
+          "span_original_px": 1
+        }
+      ]
+    },
+    {
+      "id": "3001",
+      "global": [],
+      "local": [],
+      "missing": []
+    }
+  ],
+  "local131": [
+    {
+      "id": "2011",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 6,
+          "span_original_px": 238
+        },
+        {
+          "n": 7,
+          "span_original_px": 14
+        },
+        {
+          "n": 13,
+          "span_original_px": 36
+        },
+        {
+          "n": 18,
+          "span_original_px": 38
+        },
+        {
+          "n": 19,
+          "span_original_px": 238
+        },
+        {
+          "n": 20,
+          "span_original_px": 14
+        },
+        {
+          "n": 21,
+          "span_original_px": 566
+        },
+        {
+          "n": 22,
+          "span_original_px": 43
+        },
+        {
+          "n": 23,
+          "span_original_px": 267
+        },
+        {
+          "n": 24,
+          "span_original_px": 876
+        },
+        {
+          "n": 28,
+          "span_original_px": 176
+        },
+        {
+          "n": 29,
+          "span_original_px": 43
+        }
+      ],
+      "chains": [
+        {
+          "view_id": "P2",
+          "direction": "horizontal",
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "walls": [
+            {
+              "coordinate_px": 312,
+              "boundary_ids": [
+                "S280"
+              ]
+            },
+            {
+              "coordinate_px": 878.5,
+              "boundary_ids": [
+                "S279"
+              ]
+            },
+            {
+              "coordinate_px": 922,
+              "boundary_ids": [
+                "S292"
+              ]
+            },
+            {
+              "coordinate_px": 1188,
+              "boundary_ids": [
+                "S121",
+                "S125"
+              ]
+            }
+          ],
+          "code": "READ_CAPTION"
+        }
+      ]
+    },
+    {
+      "id": "3001",
+      "global": [],
+      "local": [],
+      "missing": []
+    }
+  ],
+  "focus131": [
+    {
+      "id": "2011",
+      "global": [],
+      "local": [
+        {
+          "label_id": "L45",
+          "view_id": "P1",
+          "anchors": [
+            [
+              692,
+              867
+            ],
+            [
+              891,
+              867
+            ]
+          ],
+          "span_px": 199,
+          "status": "review",
+          "raster131": {
+            "review_only": true,
+            "thresholds": [
+              15,
+              12
+            ]
+          }
+        },
+        {
+          "label_id": "L46",
+          "view_id": "P1",
+          "anchors": [
+            [
+              234,
+              867
+            ],
+            [
+              659,
+              867
+            ]
+          ],
+          "span_px": 425,
+          "status": "review",
+          "raster131": {
+            "review_only": true,
+            "thresholds": [
+              15,
+              12
+            ]
+          }
+        },
+        {
+          "label_id": "L85",
+          "view_id": "P1",
+          "anchors": [
+            [
+              658,
+              867
+            ],
+            [
+              692,
+              867
+            ]
+          ],
+          "span_px": 34,
+          "status": "review",
+          "raster131": {
+            "review_only": true,
+            "thresholds": [
+              15,
+              12
+            ]
+          }
+        },
+        {
+          "label_id": "L30",
+          "view_id": "P1",
+          "anchors": [
+            [
+              944,
+              632
+            ],
+            [
+              944,
+              644
+            ]
+          ],
+          "span_px": 12,
+          "status": "review",
+          "raster131": {
+            "review_only": true,
+            "thresholds": [
+              15,
+              12
+            ]
+          }
+        },
+        {
+          "label_id": "L64",
+          "view_id": "P2",
+          "anchors": [
+            [
+              169,
+              286
+            ],
+            [
+              169,
+              368
+            ]
+          ],
+          "span_px": 82,
+          "status": "review",
+          "raster131": {
+            "review_only": true,
+            "thresholds": [
+              15,
+              12
+            ]
+          }
+        }
+      ],
+      "missing": [
+        {
+          "n": 6,
+          "span_original_px": 238
+        },
+        {
+          "n": 7,
+          "span_original_px": 14
+        },
+        {
+          "n": 13,
+          "span_original_px": 36
+        },
+        {
+          "n": 18,
+          "span_original_px": 38
+        },
+        {
+          "n": 19,
+          "span_original_px": 238
+        },
+        {
+          "n": 20,
+          "span_original_px": 14
+        },
+        {
+          "n": 21,
+          "span_original_px": 566
+        },
+        {
+          "n": 22,
+          "span_original_px": 43
+        },
+        {
+          "n": 23,
+          "span_original_px": 267
+        },
+        {
+          "n": 24,
+          "span_original_px": 876
+        },
+        {
+          "n": 28,
+          "span_original_px": 176
+        },
+        {
+          "n": 29,
+          "span_original_px": 43
+        }
+      ]
+    }
+  ],
+  "tight131": [
+    {
+      "id": "2011",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 6,
+          "span_original_px": 238
+        },
+        {
+          "n": 7,
+          "span_original_px": 14
+        },
+        {
+          "n": 13,
+          "span_original_px": 36
+        },
+        {
+          "n": 18,
+          "span_original_px": 38
+        },
+        {
+          "n": 19,
+          "span_original_px": 238
+        },
+        {
+          "n": 20,
+          "span_original_px": 14
+        },
+        {
+          "n": 21,
+          "span_original_px": 566
+        },
+        {
+          "n": 22,
+          "span_original_px": 43
+        },
+        {
+          "n": 23,
+          "span_original_px": 267
+        },
+        {
+          "n": 24,
+          "span_original_px": 876
+        },
+        {
+          "n": 28,
+          "span_original_px": 176
+        },
+        {
+          "n": 29,
+          "span_original_px": 43
+        }
+      ]
+    }
+  ],
+  "clip131": [
+    {
+      "id": "2004",
+      "global": [
+        {
+          "label_id": "L61",
+          "view_id": "P1",
+          "box": [
+            583,
+            958,
+            10,
+            19
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1015
+            ],
+            [
+              593,
+              1039
+            ]
+          ],
+          "span_px": 24,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              583,
+              957,
+              11,
+              21
+            ],
+            "row": [
+              "L28",
+              "L27"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        },
+        {
+          "label_id": "L73",
+          "view_id": "P1",
+          "box": [
+            585,
+            1096,
+            8,
+            16
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1039
+            ],
+            [
+              593,
+              1051
+            ]
+          ],
+          "span_px": 12,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              584,
+              1096,
+              10,
+              17
+            ],
+            "row": [
+              "L28",
+              "L27"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 2,
+          "span_original_px": 64
+        },
+        {
+          "n": 7,
+          "span_original_px": 88
+        },
+        {
+          "n": 8,
+          "span_original_px": 88
+        },
+        {
+          "n": 10,
+          "span_original_px": 1
+        },
+        {
+          "n": 11,
+          "span_original_px": 76
+        },
+        {
+          "n": 18,
+          "span_original_px": 2
+        },
+        {
+          "n": 19,
+          "span_original_px": 2
+        },
+        {
+          "n": 21,
+          "span_original_px": 22
+        },
+        {
+          "n": 24,
+          "span_original_px": 2
+        },
+        {
+          "n": 25,
+          "span_original_px": 1
+        }
+      ]
+    }
+  ],
+  "pair131": [
+    {
+      "id": "2004",
+      "global": [
+        {
+          "label_id": "L60",
+          "view_id": "P1",
+          "box": [
+            585,
+            958,
+            9,
+            20
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1015
+            ],
+            [
+              593,
+              1039
+            ]
+          ],
+          "span_px": 24,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              584,
+              957,
+              10,
+              21
+            ],
+            "row": [
+              "L29",
+              "L28"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        },
+        {
+          "label_id": "L67",
+          "view_id": "P1",
+          "box": [
+            584,
+            1096,
+            9,
+            16
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1039
+            ],
+            [
+              593,
+              1051
+            ]
+          ],
+          "span_px": 12,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              584,
+              1096,
+              10,
+              17
+            ],
+            "row": [
+              "L29",
+              "L28"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 10,
+          "span_original_px": 1
+        },
+        {
+          "n": 18,
+          "span_original_px": 2
+        },
+        {
+          "n": 19,
+          "span_original_px": 2
+        },
+        {
+          "n": 24,
+          "span_original_px": 2
+        },
+        {
+          "n": 25,
+          "span_original_px": 1
+        }
+      ]
+    }
+  ],
+  "cleanF131": [
+    {
+      "id": "3001",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "2011",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 6,
+          "span_original_px": 238
+        },
+        {
+          "n": 7,
+          "span_original_px": 14
+        },
+        {
+          "n": 13,
+          "span_original_px": 36
+        },
+        {
+          "n": 18,
+          "span_original_px": 38
+        },
+        {
+          "n": 19,
+          "span_original_px": 238
+        },
+        {
+          "n": 20,
+          "span_original_px": 14
+        },
+        {
+          "n": 21,
+          "span_original_px": 566
+        },
+        {
+          "n": 22,
+          "span_original_px": 43
+        },
+        {
+          "n": 23,
+          "span_original_px": 267
+        },
+        {
+          "n": 24,
+          "span_original_px": 876
+        },
+        {
+          "n": 28,
+          "span_original_px": 176
+        },
+        {
+          "n": 29,
+          "span_original_px": 43
+        }
+      ],
+      "chains": [
+        {
+          "view_id": "P2",
+          "direction": "horizontal",
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "walls": [
+            {
+              "coordinate_px": 312,
+              "boundary_ids": [
+                "S280"
+              ]
+            },
+            {
+              "coordinate_px": 878.5,
+              "boundary_ids": [
+                "S279"
+              ]
+            },
+            {
+              "coordinate_px": 922,
+              "boundary_ids": [
+                "S292"
+              ]
+            },
+            {
+              "coordinate_px": 1188,
+              "boundary_ids": [
+                "S121",
+                "S125"
+              ]
+            }
+          ],
+          "code": "READ_CAPTION"
+        }
+      ]
+    },
+    {
+      "id": "1003",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1022",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1038",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1007",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1029",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1055",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "2004",
+      "global": [
+        {
+          "label_id": "L60",
+          "view_id": "P1",
+          "box": [
+            585,
+            958,
+            9,
+            20
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1015
+            ],
+            [
+              593,
+              1039
+            ]
+          ],
+          "span_px": 24,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              584,
+              957,
+              10,
+              21
+            ],
+            "row": [
+              "L29",
+              "L28"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        },
+        {
+          "label_id": "L67",
+          "view_id": "P1",
+          "box": [
+            584,
+            1096,
+            9,
+            16
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1039
+            ],
+            [
+              593,
+              1051
+            ]
+          ],
+          "span_px": 12,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              584,
+              1096,
+              10,
+              17
+            ],
+            "row": [
+              "L29",
+              "L28"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 10,
+          "span_original_px": 1
+        },
+        {
+          "n": 18,
+          "span_original_px": 2
+        },
+        {
+          "n": 19,
+          "span_original_px": 2
+        },
+        {
+          "n": 24,
+          "span_original_px": 2
+        },
+        {
+          "n": 25,
+          "span_original_px": 1
+        }
+      ]
+    },
+    {
+      "id": "1053",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "2006",
+      "global": [
+        {
+          "label_id": "L6",
+          "view_id": "P2",
+          "axis": "Y",
+          "anchors": [
+            [
+              809,
+              401
+            ],
+            [
+              809,
+              408
+            ]
+          ],
+          "box": [
+            801,
+            372,
+            11,
+            16
+          ],
+          "kind": "step",
+          "span_px": 7,
+          "origin": "outside_gap131",
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "arrow_evidence": [
+            true,
+            true
+          ]
+        },
+        {
+          "label_id": "L29",
+          "view_id": "P3",
+          "axis": "Y",
+          "anchors": [
+            [
+              1449,
+              1005
+            ],
+            [
+              1535,
+              1005
+            ]
+          ],
+          "box": [
+            1484,
+            994,
+            20,
+            13
+          ],
+          "kind": "step",
+          "span_px": 86,
+          "origin": "interior_gap131",
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "arrow_evidence": [
+            true,
+            true
+          ]
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 2,
+          "span_original_px": 1
+        },
+        {
+          "n": 6,
+          "span_original_px": 2
+        },
+        {
+          "n": 14,
+          "span_original_px": 138
+        }
+      ]
+    }
+  ],
+  "repeatF131": [
+    {
+      "id": "3001",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "2011",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 6,
+          "span_original_px": 238
+        },
+        {
+          "n": 7,
+          "span_original_px": 14
+        },
+        {
+          "n": 13,
+          "span_original_px": 36
+        },
+        {
+          "n": 18,
+          "span_original_px": 38
+        },
+        {
+          "n": 19,
+          "span_original_px": 238
+        },
+        {
+          "n": 20,
+          "span_original_px": 14
+        },
+        {
+          "n": 21,
+          "span_original_px": 566
+        },
+        {
+          "n": 22,
+          "span_original_px": 43
+        },
+        {
+          "n": 23,
+          "span_original_px": 267
+        },
+        {
+          "n": 24,
+          "span_original_px": 876
+        },
+        {
+          "n": 28,
+          "span_original_px": 176
+        },
+        {
+          "n": 29,
+          "span_original_px": 43
+        }
+      ],
+      "chains": [
+        {
+          "view_id": "P2",
+          "direction": "horizontal",
+          "total_id": "L94",
+          "part_ids": [
+            "L91",
+            "L92",
+            "L93"
+          ],
+          "walls": [
+            {
+              "coordinate_px": 312,
+              "boundary_ids": [
+                "S280"
+              ]
+            },
+            {
+              "coordinate_px": 878.5,
+              "boundary_ids": [
+                "S279"
+              ]
+            },
+            {
+              "coordinate_px": 922,
+              "boundary_ids": [
+                "S292"
+              ]
+            },
+            {
+              "coordinate_px": 1188,
+              "boundary_ids": [
+                "S121",
+                "S125"
+              ]
+            }
+          ],
+          "code": "READ_CAPTION"
+        }
+      ]
+    },
+    {
+      "id": "1003",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1022",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1038",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1007",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1029",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1055",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "2004",
+      "global": [
+        {
+          "label_id": "L60",
+          "view_id": "P1",
+          "box": [
+            585,
+            958,
+            9,
+            20
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1015
+            ],
+            [
+              593,
+              1039
+            ]
+          ],
+          "span_px": 24,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              584,
+              957,
+              10,
+              21
+            ],
+            "row": [
+              "L29",
+              "L28"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        },
+        {
+          "label_id": "L67",
+          "view_id": "P1",
+          "box": [
+            584,
+            1096,
+            9,
+            16
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1039
+            ],
+            [
+              593,
+              1051
+            ]
+          ],
+          "span_px": 12,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              584,
+              1096,
+              10,
+              17
+            ],
+            "row": [
+              "L29",
+              "L28"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 10,
+          "span_original_px": 1
+        },
+        {
+          "n": 18,
+          "span_original_px": 2
+        },
+        {
+          "n": 19,
+          "span_original_px": 2
+        },
+        {
+          "n": 24,
+          "span_original_px": 2
+        },
+        {
+          "n": 25,
+          "span_original_px": 1
+        }
+      ]
+    },
+    {
+      "id": "1053",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "2006",
+      "global": [
+        {
+          "label_id": "L6",
+          "view_id": "P2",
+          "axis": "Y",
+          "anchors": [
+            [
+              809,
+              401
+            ],
+            [
+              809,
+              408
+            ]
+          ],
+          "box": [
+            801,
+            372,
+            11,
+            16
+          ],
+          "kind": "step",
+          "span_px": 7,
+          "origin": "outside_gap131",
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "arrow_evidence": [
+            true,
+            true
+          ]
+        },
+        {
+          "label_id": "L29",
+          "view_id": "P3",
+          "axis": "Y",
+          "anchors": [
+            [
+              1449,
+              1005
+            ],
+            [
+              1535,
+              1005
+            ]
+          ],
+          "box": [
+            1484,
+            994,
+            20,
+            13
+          ],
+          "kind": "step",
+          "span_px": 86,
+          "origin": "interior_gap131",
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "arrow_evidence": [
+            true,
+            true
+          ]
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 2,
+          "span_original_px": 1
+        },
+        {
+          "n": 6,
+          "span_original_px": 2
+        },
+        {
+          "n": 14,
+          "span_original_px": 138
+        }
+      ]
+    }
+  ],
+  "reducedF131": [
+    {
+      "id": "3001",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 5,
+          "span_original_px": 26
+        },
+        {
+          "n": 14,
+          "span_original_px": 33
+        }
+      ]
+    },
+    {
+      "id": "2011",
+      "global": [],
+      "local": [
+        {
+          "label_id": "L45",
+          "view_id": "P1",
+          "anchors": [
+            [
+              692,
+              867
+            ],
+            [
+              891,
+              867
+            ]
+          ],
+          "span_px": 199,
+          "status": "review",
+          "raster131": {
+            "review_only": true,
+            "thresholds": [
+              15,
+              12
+            ]
+          }
+        },
+        {
+          "label_id": "L46",
+          "view_id": "P1",
+          "anchors": [
+            [
+              234,
+              867
+            ],
+            [
+              659,
+              867
+            ]
+          ],
+          "span_px": 425,
+          "status": "review",
+          "raster131": {
+            "review_only": true,
+            "thresholds": [
+              15,
+              12
+            ]
+          }
+        },
+        {
+          "label_id": "L85",
+          "view_id": "P1",
+          "anchors": [
+            [
+              658,
+              867
+            ],
+            [
+              692,
+              867
+            ]
+          ],
+          "span_px": 34,
+          "status": "review",
+          "raster131": {
+            "review_only": true,
+            "thresholds": [
+              15,
+              12
+            ]
+          }
+        },
+        {
+          "label_id": "L30",
+          "view_id": "P1",
+          "anchors": [
+            [
+              944,
+              632
+            ],
+            [
+              944,
+              644
+            ]
+          ],
+          "span_px": 12,
+          "status": "review",
+          "raster131": {
+            "review_only": true,
+            "thresholds": [
+              15,
+              12
+            ]
+          }
+        },
+        {
+          "label_id": "L64",
+          "view_id": "P2",
+          "anchors": [
+            [
+              169,
+              286
+            ],
+            [
+              169,
+              368
+            ]
+          ],
+          "span_px": 82,
+          "status": "review",
+          "raster131": {
+            "review_only": true,
+            "thresholds": [
+              15,
+              12
+            ]
+          }
+        }
+      ],
+      "missing": [
+        {
+          "n": 6,
+          "span_original_px": 238
+        },
+        {
+          "n": 7,
+          "span_original_px": 14
+        },
+        {
+          "n": 13,
+          "span_original_px": 36
+        },
+        {
+          "n": 18,
+          "span_original_px": 38
+        },
+        {
+          "n": 19,
+          "span_original_px": 238
+        },
+        {
+          "n": 20,
+          "span_original_px": 14
+        },
+        {
+          "n": 21,
+          "span_original_px": 566
+        },
+        {
+          "n": 22,
+          "span_original_px": 43
+        },
+        {
+          "n": 23,
+          "span_original_px": 267
+        },
+        {
+          "n": 24,
+          "span_original_px": 876
+        },
+        {
+          "n": 28,
+          "span_original_px": 176
+        },
+        {
+          "n": 29,
+          "span_original_px": 43
+        }
+      ]
+    },
+    {
+      "id": "1003",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 5,
+          "span_original_px": 100
+        }
+      ]
+    },
+    {
+      "id": "1022",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 3,
+          "span_original_px": 54
+        }
+      ]
+    },
+    {
+      "id": "1038",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1007",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 7,
+          "span_original_px": 118
+        }
+      ]
+    },
+    {
+      "id": "1029",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 3,
+          "span_original_px": 130
+        },
+        {
+          "n": 4,
+          "span_original_px": 118
+        }
+      ]
+    },
+    {
+      "id": "1055",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 7,
+          "span_original_px": 88
+        }
+      ]
+    },
+    {
+      "id": "2004",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 4,
+          "span_original_px": 21
+        },
+        {
+          "n": 9,
+          "span_original_px": 230
+        },
+        {
+          "n": 10,
+          "span_original_px": 1
+        },
+        {
+          "n": 13,
+          "span_original_px": 24
+        },
+        {
+          "n": 16,
+          "span_original_px": 12
+        },
+        {
+          "n": 18,
+          "span_original_px": 2
+        },
+        {
+          "n": 19,
+          "span_original_px": 2
+        },
+        {
+          "n": 22,
+          "span_original_px": 22
+        },
+        {
+          "n": 24,
+          "span_original_px": 2
+        },
+        {
+          "n": 25,
+          "span_original_px": 1
+        }
+      ]
+    },
+    {
+      "id": "1053",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 3,
+          "span_original_px": 30
+        },
+        {
+          "n": 5,
+          "span_original_px": 12
+        },
+        {
+          "n": 6,
+          "span_original_px": 18
+        },
+        {
+          "n": 8,
+          "span_original_px": 35
+        },
+        {
+          "n": 13,
+          "span_original_px": 12
+        },
+        {
+          "n": 25,
+          "span_original_px": 89
+        }
+      ]
+    },
+    {
+      "id": "2006",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 2,
+          "span_original_px": 1
+        },
+        {
+          "n": 3,
+          "span_original_px": 7
+        },
+        {
+          "n": 5,
+          "span_original_px": 77
+        },
+        {
+          "n": 6,
+          "span_original_px": 2
+        },
+        {
+          "n": 14,
+          "span_original_px": 138
+        },
+        {
+          "n": 22,
+          "span_original_px": 87
+        }
+      ]
+    }
+  ],
+  "jpegF131": [
+    {
+      "id": "3001",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 14,
+          "span_original_px": 33
+        }
+      ]
+    },
+    {
+      "id": "2011",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 6,
+          "span_original_px": 238
+        },
+        {
+          "n": 7,
+          "span_original_px": 14
+        },
+        {
+          "n": 13,
+          "span_original_px": 36
+        },
+        {
+          "n": 18,
+          "span_original_px": 38
+        },
+        {
+          "n": 19,
+          "span_original_px": 238
+        },
+        {
+          "n": 20,
+          "span_original_px": 14
+        },
+        {
+          "n": 21,
+          "span_original_px": 566
+        },
+        {
+          "n": 22,
+          "span_original_px": 43
+        },
+        {
+          "n": 23,
+          "span_original_px": 267
+        },
+        {
+          "n": 24,
+          "span_original_px": 876
+        },
+        {
+          "n": 28,
+          "span_original_px": 176
+        },
+        {
+          "n": 29,
+          "span_original_px": 43
+        }
+      ],
+      "chains": [
+        {
+          "view_id": "P2",
+          "direction": "horizontal",
+          "total_id": "L88",
+          "part_ids": [
+            "L87",
+            "L86",
+            "L85"
+          ],
+          "walls": [
+            {
+              "coordinate_px": 312,
+              "boundary_ids": [
+                "S195",
+                "S198",
+                "S200",
+                "S283"
+              ]
+            },
+            {
+              "coordinate_px": 879,
+              "boundary_ids": [
+                "S280"
+              ]
+            },
+            {
+              "coordinate_px": 922,
+              "boundary_ids": [
+                "S186",
+                "S225",
+                "S276"
+              ]
+            },
+            {
+              "coordinate_px": 1188,
+              "boundary_ids": [
+                "S278",
+                "S285"
+              ]
+            }
+          ],
+          "code": "READ_CAPTION"
+        }
+      ]
+    },
+    {
+      "id": "1003",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1022",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1038",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1007",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1029",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "1055",
+      "global": [],
+      "local": [],
+      "missing": []
+    },
+    {
+      "id": "2004",
+      "global": [
+        {
+          "label_id": "L61",
+          "view_id": "P1",
+          "box": [
+            583,
+            958,
+            10,
+            19
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1015
+            ],
+            [
+              593,
+              1039
+            ]
+          ],
+          "span_px": 24,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              583,
+              957,
+              11,
+              21
+            ],
+            "row": [
+              "L28",
+              "L27"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        },
+        {
+          "label_id": "L73",
+          "view_id": "P1",
+          "box": [
+            585,
+            1096,
+            8,
+            16
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1039
+            ],
+            [
+              593,
+              1051
+            ]
+          ],
+          "span_px": 12,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              584,
+              1096,
+              10,
+              17
+            ],
+            "row": [
+              "L28",
+              "L27"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 2,
+          "span_original_px": 64
+        },
+        {
+          "n": 7,
+          "span_original_px": 88
+        },
+        {
+          "n": 8,
+          "span_original_px": 88
+        },
+        {
+          "n": 10,
+          "span_original_px": 1
+        },
+        {
+          "n": 11,
+          "span_original_px": 76
+        },
+        {
+          "n": 18,
+          "span_original_px": 2
+        },
+        {
+          "n": 19,
+          "span_original_px": 2
+        },
+        {
+          "n": 21,
+          "span_original_px": 22
+        },
+        {
+          "n": 24,
+          "span_original_px": 2
+        },
+        {
+          "n": 25,
+          "span_original_px": 1
+        }
+      ]
+    },
+    {
+      "id": "1053",
+      "global": [],
+      "local": [],
+      "missing": [
+        {
+          "n": 25,
+          "span_original_px": 89
+        }
+      ]
+    },
+    {
+      "id": "2006",
+      "global": [
+        {
+          "label_id": "L49",
+          "view_id": "P2",
+          "axis": "Y",
+          "anchors": [
+            [
+              809,
+              401
+            ],
+            [
+              809,
+              408
+            ]
+          ],
+          "box": [
+            799,
+            371,
+            10,
+            17
+          ],
+          "kind": "step",
+          "span_px": 7,
+          "origin": "outside_gap131",
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "arrow_evidence": [
+            true,
+            true
+          ]
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 2,
+          "span_original_px": 1
+        },
+        {
+          "n": 5,
+          "span_original_px": 77
+        },
+        {
+          "n": 6,
+          "span_original_px": 2
+        },
+        {
+          "n": 7,
+          "span_original_px": 97
+        },
+        {
+          "n": 8,
+          "span_original_px": 99
+        },
+        {
+          "n": 10,
+          "span_original_px": 138
+        },
+        {
+          "n": 14,
+          "span_original_px": 138
+        },
+        {
+          "n": 22,
+          "span_original_px": 87
+        }
+      ]
+    }
+  ],
+  "testAGF131": [
+    {
+      "id": "3001",
+      "global": [],
+      "local": [],
+      "missing": []
+    }
+  ],
+  "testBGF131": [
+    {
+      "id": "2004",
+      "global": [
+        {
+          "label_id": "L60",
+          "view_id": "P1",
+          "box": [
+            585,
+            958,
+            9,
+            20
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1015
+            ],
+            [
+              593,
+              1039
+            ]
+          ],
+          "span_px": 24,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              584,
+              957,
+              10,
+              21
+            ],
+            "row": [
+              "L29",
+              "L28"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        },
+        {
+          "label_id": "L67",
+          "view_id": "P1",
+          "box": [
+            584,
+            1096,
+            9,
+            16
+          ],
+          "axis": "Z",
+          "kind": "step",
+          "origin": "radial131",
+          "anchors": [
+            [
+              593,
+              1039
+            ],
+            [
+              593,
+              1051
+            ]
+          ],
+          "span_px": 12,
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "radial131": {
+            "reading_box": [
+              584,
+              1096,
+              10,
+              17
+            ],
+            "row": [
+              "L29",
+              "L28"
+            ],
+            "center": [
+              593,
+              1039
+            ],
+            "circle": [
+              593,
+              1015
+            ],
+            "radius_px": 4,
+            "arc": 24
+          }
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 10,
+          "span_original_px": 1
+        },
+        {
+          "n": 18,
+          "span_original_px": 2
+        },
+        {
+          "n": 19,
+          "span_original_px": 2
+        },
+        {
+          "n": 24,
+          "span_original_px": 2
+        },
+        {
+          "n": 25,
+          "span_original_px": 1
+        }
+      ]
+    }
+  ],
+  "testCGF131": [
+    {
+      "id": "2006",
+      "global": [
+        {
+          "label_id": "L6",
+          "view_id": "P2",
+          "axis": "Y",
+          "anchors": [
+            [
+              809,
+              401
+            ],
+            [
+              809,
+              408
+            ]
+          ],
+          "box": [
+            801,
+            372,
+            11,
+            16
+          ],
+          "kind": "step",
+          "span_px": 7,
+          "origin": "outside_gap131",
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "arrow_evidence": [
+            true,
+            true
+          ]
+        },
+        {
+          "label_id": "L29",
+          "view_id": "P3",
+          "axis": "Y",
+          "anchors": [
+            [
+              1449,
+              1005
+            ],
+            [
+              1535,
+              1005
+            ]
+          ],
+          "box": [
+            1484,
+            994,
+            20,
+            13
+          ],
+          "kind": "step",
+          "span_px": 86,
+          "origin": "interior_gap131",
+          "status": "review",
+          "nominal_mm": null,
+          "ref": null,
+          "arrow_evidence": [
+            true,
+            true
+          ]
+        }
+      ],
+      "local": [],
+      "missing": [
+        {
+          "n": 2,
+          "span_original_px": 1
+        },
+        {
+          "n": 6,
+          "span_original_px": 2
+        },
+        {
+          "n": 14,
+          "span_original_px": 138
+        }
+      ]
+    }
+  ],
+  "transfer": [
+    {
+      "index": 1,
+      "sha": "07d13f3ea8fe6c79599a67e63c18d403c422cb4bed458c354a21ed01166c8ba0",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 2,
+      "sha": "5ff82766fafabc23215be06e30c123999bb3de2d03d34a5b8ba56720d178933c",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 3,
+      "sha": "564f605d039dbd35cc95fdea4a216dc1401ffcd84845674b8012cd474757f7aa",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 4,
+      "sha": "a622cde3f59c2e8b54fc0a38f3b86a337f0e5e4fd9fa9054eeb556ff5ac7043d",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 5,
+      "sha": "3961c636827b226880a39e4903d87f47632b68d6fc3e47f80b691026f98954c9",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 6,
+      "sha": "571055a6ff06837c8b422d931f0ab71316e9da930f1c85e2048d39654998418f",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 7,
+      "sha": "ba71d81a2e3bd79d6b9332c22ccf68248a6727d759a778828b37162b9d7ad4fc",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 8,
+      "sha": "6418174b04b2871507c912938236b7ccfd443493402087996c9a10f64fd8d564",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 9,
+      "sha": "d8ae6ae497ddfdb08633f51a24579b468f0154a11d235a554433794805410c70",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 10,
+      "sha": "599132be2e142e67add76904ffd07e2f685e8c113b11081bdb574d321eeeec74",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 11,
+      "sha": "6672a80d20a6b919f27a5f67cbceda9e20e6b0a3b38d9d444b27a5076e61b3f8",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 12,
+      "sha": "f734a3cb1e853ddeeed66cbd07ebc5e3fdd48248bbcc71703f33ffbb8f39a6b2",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 13,
+      "sha": "6f97b8e41b0e3bca7a76ddd08a1314daed9f20f904073dd10e8167327f9f306d",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 14,
+      "sha": "231dd12c10587bb5d0a39e8cfbaf2158913b6fce2a2a81c750e67fe0fab49cfd",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 15,
+      "sha": "6db5e1a0d3e00094fc1aeda44f0f1926de8e58dca5dfdec7a2145d2b738831c0",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 16,
+      "sha": "c333761e839d89c32abefb1213033dd348f7de939cc92191545fc080a67a6ed0",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 17,
+      "sha": "79232bd0098ace7e338084177e339c6238cdf89785e1f30087a91833dc2a0670",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 18,
+      "sha": "3d0eec840a0c5f03be201c33152cafd3fe241020377b19ab2f6a485c92ae0120",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 19,
+      "sha": "8934806f95c20c51db6f8f2fc552a2b48757428c7fa5da58e981994921e05668",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 20,
+      "sha": "2f92eaf12105735ba29590d9ab7d29ec652a230455e9dfab2a507d55fb0a1f56",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 21,
+      "sha": "0458e481e4d096d886a55a32fbe79ea4e8bc097ea6b604ebf2961d4d2440da0a",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 22,
+      "sha": "2b10fdd08f5315a37f861e6ffb0f9439d8c332f2ab1a24944917bf1876d42e28",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 23,
+      "sha": "84e21b5df66013707de7be655b248a4189404852291c57f5ce8a153ea1409765",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 24,
+      "sha": "46d07fabc87063803c29b025fe2d671d4bc4d155d7562dd5d347a03406db508f",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 25,
+      "sha": "31d12ae625d5cef7507f1e690d361270df62a71177f16e01fc9b5a2f91b92a2b",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    },
+    {
+      "index": 26,
+      "sha": "14cc1f1a77d696275a5fdb4260c5cae3206d0c30f757fc21b6608255e68afbcd",
+      "added": 0,
+      "addedLocal": 0,
+      "chains": 0
+    }
+  ]
+}

@@ -49,7 +49,8 @@ function leader(o,v,circles,mark){
 export function dimensionLinks({src,g,report,labels=[],marks=[]}){
  const views=(report?.views??[]).filter(v=>v.kind_hint!=='possible_axonometric'&&v.box);
  const segments=g?.segments??[],byId=new Map(segments.map(s=>[s.id,s]));
- const links=[],readings=new Map(),ambiguous=[];
+ const links=[],readings=new Map(),ambiguous=[],alternatives126=[];
+ const log=(label_id,reason,hits=[])=>{if(process.env.TFLEX_STUDY_126)alternatives126.push({label_id,reason,hits:hits.slice(0,12),truncated:hits.length>12})};
  for(const m of marks){
   if(!m.box||m.field!=='value'||m.unit!=='mm'||!(m.value>0)||!Number.isFinite(m.value)||
    ['metadata','possible_grid'].includes(m.hint))continue;
@@ -63,7 +64,7 @@ export function dimensionLinks({src,g,report,labels=[],marks=[]}){
   options:(g?.links??[]).filter(o=>o.label_id===l.id)}));
  for(const {label_id,box,options} of candidates){
   const mark=readings.get(box.join(','));
-  if(mark===null){ambiguous.push(label_id);continue;}
+  if(mark===null){log(label_id,'duplicate_reading');ambiguous.push(label_id);continue;}
   const hits=[];
   for(const o of options.slice(0,8)){
    // The general dimension detector penalises oblique shafts by three
@@ -86,17 +87,17 @@ export function dimensionLinks({src,g,report,labels=[],marks=[]}){
   if(!best)continue;
   if(hits.slice(1).some(t=>best.score-t.score<.6&&(t.view_id!==best.view_id||t.kind!==best.kind||
    t.anchors.some((p,k)=>dist(p,best.anchors[k])>5)))){
-   ambiguous.push(label_id);continue;
+   log(label_id,'competing_geometry',hits);ambiguous.push(label_id);continue;
   }
   links.push({label_id,box,...best,nominal_mm:mark?.value??null,ref:mark?.ref??null});
  }
  const used=new Map();
  for(const l of links){
   const key=JSON.stringify([l.segment,l.anchors]);
-  if(used.has(key)){used.get(key).status=l.status='review';ambiguous.push(l.label_id);}
+  if(used.has(key)){log(l.label_id,'shared_arrows',[used.get(key),l]);used.get(key).status=l.status='review';ambiguous.push(l.label_id);}
   used.set(key,l);
  }
- return {links,ambiguous,truncated:labels.length>input.length,examined:input.length};
+ return {links,ambiguous,...(alternatives126.length&&{alternatives126}),truncated:labels.length>input.length,examined:input.length};
 }
 
 function stockDimensions(ops){
