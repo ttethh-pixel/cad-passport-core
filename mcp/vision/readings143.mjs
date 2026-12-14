@@ -42,8 +42,10 @@ export function verifiedUnit143(context, ref) {
   return context.units143?.key === key(ref) ? context.units143.confirmed : undefined;
 }
 
-export function verifyLiteral143(answer, sheetUnit, retainPending=false) {
-  if (answer.value === null) return {error:'UNREADABLE'};
+export function verifyLiteral143(answer, sheetUnit, retainPending=false, readFirst=false) {
+  const hasLiteralWithoutUnit=readFirst&&retainPending&&!sheetUnit&&answer.value===null&&
+    ['unknown','unconfirmed'].includes(answer.unit)&&typeof answer.literal==='string'&&!!answer.literal.trim();
+  if (answer.value===null&&!hasLiteralWithoutUnit) return {error:'UNREADABLE'};
   if (typeof answer.literal !== 'string' || answer.literal.length > 80) return {error:'READ_LITERAL'};
   const literal=answer.literal.trim();
   const plain=/^(\d{1,7}(?:[.,]\d{1,6})?)(?:\s*([\p{L}]+))?$/u.exec(literal);
@@ -55,8 +57,9 @@ export function verifyLiteral143(answer, sheetUnit, retainPending=false) {
   if(tolerance!==null&&tolerance>parsed)return {error:'CHECK_LITERAL_TOLERANCE'};
   const reported = typeof answer.value === 'string' && /^\d+(?:[.,]\d+)?$/.test(answer.value.trim()) ?
     Number(answer.value.trim().replace(',','.')) : answer.value;
-  if (!(parsed > 0) || parsed > 1e6 || parsed !== reported) return {error:'CHECK_LITERAL_VALUE'};
+  if (!(parsed > 0) || parsed > 1e6 || (!hasLiteralWithoutUnit&&parsed!==reported)) return {error:'CHECK_LITERAL_VALUE'};
   const explicit = normalizeUnit(suffix);
+  if (hasLiteralWithoutUnit&&suffix) return {error:'CHECK_LITERAL_VALUE'};
   if (suffix && !explicit) return {error:'CHECK_LITERAL_UNIT'};
   const unit = explicit ?? sheetUnit?.unit;
   const evidence={literal:answer.literal,...(tolerance===null?{}:{symmetric_tolerance:tolerance})};

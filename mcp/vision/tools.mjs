@@ -538,7 +538,7 @@ export async function runVision(store,name,a,preview){
     }
     if(a.retry_label!==undefined&&!enabled133('readings'))throw Error('RETRY_DISABLED');
     const handle=a.correct_label!==undefined?correction134:enabled133('readings')?dimension133:page132;
-    const checkLiteral=reading143()?row=>verifyLiteral143(row,verifiedUnit143(c,base),unitResume143()&&a.correct_label===undefined):undefined;
+    const checkLiteral=reading143()?row=>verifyLiteral143(row,verifiedUnit143(c,base),unitResume143()&&a.correct_label===undefined,readFirst143()):undefined;
     const queue=queue132(ctx);
     if(recoverRequests143()&&a.answers===undefined&&a.page_id===undefined&&a.retry_label===undefined&&
       a.correct_label===undefined&&a.context_label===undefined&&!queue.pages.some(page=>page.page===a.page)){

@@ -128,3 +128,15 @@ test('addressed horizontal crops preserve a prefix supported by a leader shelf',
   for(let y=33;y<=45;y++)src.data.fill(255,4*(y*src.width+45),4*(y*src.width+47));
   assert.equal(leaderReading143(src,label),null,'an empty prefix field is insufficient');
 });
+
+test('a readable bare literal with unknown units survives a null normalized value',()=>{
+  const answer={value:null,unit:'unconfirmed',literal:'80'};
+  assert.deepEqual(verifyLiteral143(answer,undefined,true,true),{
+    error:'READ_SHEET_UNIT',pending:{value:80,literal:'80'}
+  });
+  assert.deepEqual(verifyLiteral143({...answer,literal:'80 mm'},undefined,true,true),{error:'CHECK_LITERAL_VALUE'});
+  assert.deepEqual(verifyLiteral143({...answer,unit:'mm'},undefined,true,true),{error:'UNREADABLE'});
+  assert.deepEqual(verifyLiteral143({...answer,literal:''},undefined,true,true),{error:'UNREADABLE'});
+  assert.deepEqual(verifyLiteral143(answer,{unit:'mm',frame_id:'unit'},true,true),{error:'UNREADABLE'});
+  assert.deepEqual(verifyLiteral143(answer,undefined,true,false),{error:'UNREADABLE'});
+});
