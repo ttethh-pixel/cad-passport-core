@@ -27,7 +27,13 @@ function trace(events) {
   const completed=tool=>calls.filter(event=>normalize(event.tool)===tool&&returned.get(event.callId)?.status==='completed');
   const output=event=>{
     const result=returned.get(event.callId)?.result;
-    return typeof result==='string'?parse(result):result??null;
+    if(typeof result!=='string')return result??null;
+    const complete=parse(result);
+    if(complete)return complete;
+    // The appended geometry preview may be cut in the console journal. The native
+    // preparation receipt preceding it remains independently parseable.
+    const prefix=normalize(event.tool)==='tflex_prepare_drawing_passport'?result.indexOf(',\"engineering_first143\":'):-1;
+    return prefix<0?null:parse(result.slice(0,prefix)+'}');
   };
   const prepares=completed('tflex_prepare_drawing_passport');
   const batches=completed('tflex_read_and_continue');
@@ -94,7 +100,8 @@ const reports=ids.map(id=>{
   const payload=finished?.type==='final'&&typeof finished.text==='string'?parse(finished.text):null;
   const structure=payload&&!Array.isArray(payload)&&['NEEDS_EVIDENCE','PASSPORT_FOR_REVIEW'].includes(payload.status)&&
     [payload.views,payload.features,payload.unresolved].every(Array.isArray);
-  const inspected=counts.interpretations_completed+counts.interpretations_inside_prepare>0;
+  const inspected=counts.interpretations_completed+counts.interpretations_inside_prepare>0||
+    run.route==='attached'&&metrics?.some(row=>row.tool==='tflex_interpret_sheet'&&!row.failed);
   const valid=run.exit_code===0&&finished?.reason?.kind==='completed'&&fresh&&inspected&&
     otherAccess.length===0&&!counts.any_ready_for_construction&&Boolean(structure);
   return {
