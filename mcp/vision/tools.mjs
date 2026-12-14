@@ -1,3 +1,9 @@
+import {local131} from './local131.mjs';
+import {gap131} from './gap131.mjs';
+import {radial131,radialDatums131,radialCrops131} from './radial131.mjs';
+import {raster131} from './raster131.mjs';
+const enabled131=mode=>process.env.TFLEX_STUDY_128==='guarded'&&process.env.TFLEX_STUDY_129==='combined'&&
+ process.env.TFLEX_STUDY_130==='combined'&&[mode,'combined'].includes(process.env.TFLEX_STUDY_131);
 import {contour130} from './contour130.mjs';
 import {tips130} from './tips130.mjs';
 import {align130,compare130} from './align130.mjs';
@@ -285,6 +291,7 @@ export async function runVision(store,name,a,preview){
     if(process.env.TFLEX_STUDY_120==='conflict'&&process.env.TFLEX_STUDY_121==='joint'&&
        process.env.TFLEX_STUDY_122)
       study122(c.src,await labels(c),value,process.env.TFLEX_STUDY_122);
+    if(enabled131('raster'))raster131(c.src,value,await labels(c));
     if(['tips','tight','refine','combined'].includes(process.env.TFLEX_STUDY_126))
       value.dimensions.links.push(...tips126(c.src,await labels(c),value,process.env.TFLEX_STUDY_126!=='tips',['refine','combined'].includes(process.env.TFLEX_STUDY_126)));
     if(['rows','combined'].includes(process.env.TFLEX_STUDY_126))
@@ -293,6 +300,8 @@ export async function runVision(store,name,a,preview){
     const mode128=experiment128==='guarded'?'combined':experiment128;
     if(['detect','assign','focus','combined'].includes(mode128))opposing128(c.src,await labels(c),value,mode128);
     if(['late','fine','combined'].includes(mode128))overall128(c.src,await labels(c),value,mode128);
+    if(enabled131('gap'))gap131(c.src,value,await labels(c));
+    if(enabled131('radial'))radial131(c.src,value,await labels(c));
     if(['joint','detail','combined'].includes(mode128))detail128(c.src,await labels(c),value);
     const mode129=experiment128==='guarded'&&process.env.TFLEX_STUDY_129;
     if(['ring','combined'].includes(mode129))tangents129(c.src,value,await labels(c));
@@ -347,6 +356,10 @@ export async function runVision(store,name,a,preview){
       if(study125==='external')value.dimensions.external125=external125(c.src,await labels(c),value);
       Object.assign(value.timings_ms,{datums125:t1-t0,axes125:t2-t1,rings125:budget.ms,supports125:performance.now()-t2});
       value.dimensions.search125={scans:budget.scans,skipped:budget.skipped};
+    }
+    if(enabled131('radial')){
+      radialDatums131(value.dimensions);
+      radialCrops131(value.dimensions,crops124??=new Map());
     }
     c.interpretation={revision:r.revision,value,crops124};
     return value;
@@ -424,6 +437,7 @@ export async function runVision(store,name,a,preview){
     if(extra.local_review126&&result.dimensions.alignment129)
       extra.local_review129=(result.dimensions.alignment129.pairs[0]?.descending?compare130:compare129)(
         result.dimensions.alignment129,extra.local_review126);
+    if(enabled131('local'))return local131(c.src,{...base,...result,...extra},await labels(c));
     return {...base,...result,...extra};
   }
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){

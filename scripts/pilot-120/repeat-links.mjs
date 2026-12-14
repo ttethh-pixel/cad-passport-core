@@ -21,7 +21,7 @@ function bySource(dir){
        assert.notEqual(l.supports[0].edge,l.supports[1].edge);
        assert(!s.dimensions.ambiguous.includes(l.label_id));
      }
-     if(['offset_shaft','paired_shaft','colour_witness','short_external','colour_shaft','external_row126','taper126'].includes(l.origin)){
+     if(['offset_shaft','paired_shaft','colour_witness','short_external','colour_shaft','external_row126','taper126','radial131','interior_gap131','outside_gap131'].includes(l.origin)){
        if(!j.study122||!l.witness122?.verified)assert.equal(l.status,'review');
        assert.equal(l.nominal_mm,null);
        assert(!l.ref);
@@ -42,8 +42,8 @@ function bySource(dir){
    for(const t of s.reading_tasks){
      assert(active.has(t.label_id)&&!s.dimensions.ambiguous.includes(t.label_id));
    }
-   const data=JSON.stringify([s.roles,s.dimensions,s.reading_tasks]);
-   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study130||j.study129||j.study128||j.study127||j.study126||j.study125||j.study124||j.study123||j.study122||j.study121}];
+   const data=JSON.stringify([s.roles,s.dimensions,s.reading_tasks,...(s.local131?[s.local131]:[])]);
+   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study131||j.study130||j.study129||j.study128||j.study127||j.study126||j.study125||j.study124||j.study123||j.study122||j.study121}];
  }));
 }
 const a=bySource(before),b=bySource(after);

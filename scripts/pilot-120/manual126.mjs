@@ -31,7 +31,7 @@ export async function manual126(client,ref,caption_answers,tasks){
    assert(!res.ready_for_construction&&res.local_review126.review_only);
    if(['local','combined','guarded'].includes(process.env.TFLEX_STUDY_128)){
      assert(res.local_review128?.review_only);
-     return {...res.local_review126,geometry128:res.local_review128,alignment129:res.local_review129};
+     return {...res.local_review126,geometry128:res.local_review128,alignment129:res.local_review129,...(res.local131&&{local131:res.local131,transferred:res.dimensions.links.filter(l=>l.origin==='local_chain131')})};
    }
    return res.local_review126;
  };
