@@ -266,7 +266,7 @@ async function run(sourcePath,index){
           save();
           const {body:verification}=await call('verify_passport',{drawing_id:ref.drawing_id,revision:saved.revision});
           state.passport_verification={passed:verification.ready_for_construction===true&&
-            verification.compilation?.accepted===true,issues:verification.issues??[]};
+            verification.compilation?.accepted===true,issues:verification.issues??[],reread:verification.reread??null};
         }
       }
     }

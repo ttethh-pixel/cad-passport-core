@@ -36,3 +36,15 @@ test('missing shared edge, competing annotations or another bore leave the datum
  assert.equal(assess(edges,geometry,[{...labels[0],value:12}]),null);
  assert.equal(assess(edges,geometry,labels,{...draft,ops:[draft.ops[0],['hole',8,0,0,'X']]}),null);
 });
+
+test('diameter leader must leave the rim and end beside its own text',()=>{
+ const marks=[{...labels[0],box:[415,181,30,18]}];
+ const ray={id:'real-leader',axis:'oblique',a:[366,218],b:[416,200],length:53};
+ const unrelated={...ray,id:'unrelated',a:[380,217]};
+ const shape={...geometry,segments:[ray,unrelated]};
+ const result=assess(edges,shape,marks);
+ assert.equal(result.leader.segment_id,'real-leader');
+ assert.deepEqual(result.leader.tip_px,[366,218]);
+ assert.equal(assess(edges,{...shape,segments:[unrelated]},marks).leader,null);
+ assert.equal(assess(edges,shape,[{...marks[0],box:[469,179,26,15]}]).leader,null);
+});

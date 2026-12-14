@@ -32,6 +32,29 @@ function bindAxis(edges,axis,size,view,point){
  return options.length===1?options[0]:null;
 }
 
+function distanceToBox([x,y],[left,top,w,h]){
+ return Math.hypot(Math.max(0,left-x,x-left-w),Math.max(0,top-y,y-top-h));
+}
+
+function radialLeader(geometry,view,mark,circle){
+ const tolerance=Math.max(4,.065*circle.radius),boxGap=Math.max(5,Math.min(14,mark.box[3]*.45));
+ const hits=[];
+ for(const line of geometry.segments??[]){
+  if(line.axis!=='oblique'||line.length<16||line.length<.5*circle.radius)continue;
+  for(const [tip,end] of [[line.a,line.b],[line.b,line.a]]){
+   if(!contains(view.box,tip)||!contains(view.box,end)||distanceToBox(end,mark.box)>boxGap)continue;
+   const [rx,ry]=tip.map((v,i)=>v-circle.center[i]),radius=Math.hypot(rx,ry);
+   if(Math.abs(radius-circle.radius)>tolerance)continue;
+   const [dx,dy]=end.map((v,i)=>v-tip[i]);
+   if((rx*dx+ry*dy)/(radius*Math.hypot(dx,dy))<.65)continue;
+   if(hits.every(h=>Math.hypot(h.tip_px[0]-tip[0],h.tip_px[1]-tip[1])>tolerance)){
+    hits.push({segment_id:line.id,tip_px:tip,end_px:end,source_box:mark.box});
+   }
+  }
+ }
+ return hits.length===1?hits[0]:null;
+}
+
 export function holeDatum144(draft,graph,geometry,labels,views){
  const [stock,hole]=draft.ops;
  if(stock?.[0]!=='block'||hole?.[0]!=='hole'||draft.ops.length!==2||(hole[4]??'Z')!=='Z')return null;
@@ -52,5 +75,5 @@ export function holeDatum144(draft,graph,geometry,labels,views){
  if(Math.abs(circle.radius*2-expected)>Math.max(5,.06*expected))return null;
  return {review_only:true,view_id:view.id,callout_ref:callout.ref,circle_px:circle,
   basis:'X вправо, Y вверх, ноль в центре наружного прямоугольника. Сверь направление выноски и ось отверстия.',
-  coordinates:[x,y]};
+  coordinates:[x,y],leader:radialLeader(geometry,view,callout,circle)};
 }
