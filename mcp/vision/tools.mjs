@@ -6,6 +6,7 @@ import {associateRaisedFeatures143} from './raised-features143.mjs';
 const enabled143=mode=>enabled136('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_143);
 const reading143=()=>enabled143('reading');
 const unitResume143=()=>reading143()&&process.env.TFLEX_UNIT_RESUME_143==='1';
+const readFirst143=()=>unitResume143()&&process.env.TFLEX_READ_FIRST_143==='1';
 function readingCrop143(src,label,rotation){
   const context=rotation===undefined&&reading143()&&process.env.TFLEX_LEADER_CONTEXT_143==='1'
     ?leaderReading143(src,label):null;
@@ -165,7 +166,7 @@ const specs={...analysisTools,
     {page:int,page_id:str,...(enabled134('correction')?{correct_label:str,verify_bases:list(str,2,2),verify_view:str,verify_axis:str,verify_anchors:list(list({type:'number'},2,2),2,2)}:{}),...(enabled133('held')?{context_label:str}:{}),...(enabled133('readings')?{retry_label:str}:{}),answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str,...(reading143()?{literal:{type:'string',maxLength:80}}:{})},
       ['label_id','frame_id','value','unit','kind']),4,1)},['page']]}:{}),
   ...(enabled136('pdf')?{tflex_review_pdf_reading:['Запиши ответ по выданному кадру PDF для инженерной сверки.',{label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,checked_context:{type:'boolean'}},['label_id','frame_id','value','unit']]}:{}),
-  ...(reading143()?{tflex_read_sheet_unit143:['Получи фрагмент общего примечания о единицах либо подтверди его буквальное чтение.',
+  ...(reading143()?{tflex_read_sheet_unit143:[readFirst143()?'Проверь статус единиц без аргументов, укажи box видимого примечания о единицах или передай frame_id и literal. Размеры можно записать до уточнения.':'Получи фрагмент общего примечания о единицах либо подтверди его буквальное чтение.',
     {box,frame_id:str,literal:{type:'string',maxLength:140},unit_confirmed:choice('mm','in')},[]]}:{}),
   ...(enabled140()?{tflex_chain_readings140:['Сверь буквальные чтения одной локальной цепи и единицы по выданным кадрам.',{chain_id:str,unit_frame_id:str,unit_literal:{type:'string',maxLength:140},unit_confirmed:choice('mm','in'),answers:list(obj({label_id:str,frame_id:str,literal:{type:'string',maxLength:80}}),12)},['chain_id','unit_frame_id','unit_literal','answers']]}:{}),
   tflex_bind_readings:['Прими отдельные ответы по меткам текущей ревизии, исключи дубликаты и нечисловые значения.',
@@ -322,7 +323,7 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
   if(name==='tflex_read_sheet_unit143'&&reading143()){
-    const result=unit143(c,base,c.src,a);
+    const result=unit143(c,base,c.src,a,readFirst143());
     const resumed=unitResume143()&&result.status==='SHEET_UNIT_FOR_REVIEW'?resumeUnit143(c.interpretation,base,result.evidence):null;
     return {...base,...result,...resumed};
   }
@@ -530,7 +531,10 @@ export async function runVision(store,name,a,preview){
     if(a.retry_label!==undefined&&!enabled133('readings'))throw Error('RETRY_DISABLED');
     const handle=a.correct_label!==undefined?correction134:enabled133('readings')?dimension133:page132;
     const checkLiteral=reading143()?row=>verifyLiteral143(row,verifiedUnit143(c,base),unitResume143()&&a.correct_label===undefined):undefined;
-    return {...base,...handle(state,base,queue132(ctx),a,id=>{
+    const queue=queue132(ctx);
+    if(readFirst143()&&a.correct_label===undefined)queue.literal_instruction143=
+      'Запиши каждую прочитанную надпись сейчас с её literal и frame_id. Если суффикса нет и общие единицы ещё не подтверждены, передай unit=unknown. MCP сохранит буквальное чтение без пересчёта. Одно уточнение об единицах после чтения заменяет повтор кадров.';
+    return {...base,...handle(state,base,queue,a,id=>{
       const l=found.find(x=>x.id===id);
       if(!l)throw Error('UNKNOWN_LABEL');
       const crop=state.crops124?.get(id);

@@ -1,0 +1,183 @@
+{
+  "id": "1038",
+  "route": "attached",
+  "source_sha256": "56bece924c52ca28a6195564487ce56b691646acf46a51286216a6a382374ea2",
+  "events_sha256": "1f6c7d17d8d82bac65be37bff1f230bc3dfbfa98caacc59f4288d4f80bde5de5",
+  "seconds": 300.1173015,
+  "status": "TIMED_OUT",
+  "reported_status": null,
+  "fresh": true,
+  "inspected": true,
+  "other_access": [],
+  "calls": [
+    "tflex_prepare_drawing_passport",
+    "tflex_dimension_page",
+    "tflex_read_sheet_unit143",
+    "tflex_dimension_page",
+    "tflex_dimension_page",
+    "tflex_read_sheet_unit143",
+    "tflex_detect_labels",
+    "tflex_detect_labels",
+    "tflex_detect_labels",
+    "tflex_detect_labels",
+    "tflex_dimension_page",
+    "tflex_profile_bands",
+    "tflex_reconstruct_profile",
+    "tflex_match_projections",
+    "tflex_detect_labels"
+  ],
+  "trace": {
+    "prepare_attempts": 1,
+    "prepare_successes": 1,
+    "prioritized_frames_issued": 11,
+    "dimension_rows_accepted": 0,
+    "dimension_rows_waiting_for_unit": 0,
+    "sheet_unit_confirmed": false,
+    "detected_labels": null,
+    "ocr_batches_issued": 0,
+    "ocr_rows_sent": 0,
+    "calls_before_first_interpretation": null,
+    "interpretations_completed": 0,
+    "interpretations_inside_prepare": 0,
+    "any_ready_for_construction": false
+  },
+  "performance": {
+    "mcp_seconds": 6.107759600000001,
+    "other_wall_seconds": 294.0095419,
+    "image_count": 14,
+    "mcp_tools": [
+      {
+        "tool": "tflex_prepare_drawing_passport",
+        "seconds": 0.3028118000000013,
+        "failed": false,
+        "image_count": 1,
+        "image_base64_chars": 191468,
+        "response_json_bytes": 198326
+      },
+      {
+        "tool": "tflex_interpret_sheet",
+        "seconds": 5.7235224,
+        "failed": false,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 195195
+      },
+      {
+        "tool": "tflex_dimension_page",
+        "seconds": 0.013704799999999523,
+        "failed": false,
+        "image_count": 4,
+        "image_base64_chars": 4648,
+        "response_json_bytes": 10386
+      },
+      {
+        "tool": "tflex_read_sheet_unit143",
+        "seconds": 0.010485899999999673,
+        "failed": false,
+        "image_count": 1,
+        "image_base64_chars": 4996,
+        "response_json_bytes": 6558
+      },
+      {
+        "tool": "tflex_dimension_page",
+        "seconds": 0.007982199999998557,
+        "failed": false,
+        "image_count": 3,
+        "image_base64_chars": 3124,
+        "response_json_bytes": 7846
+      },
+      {
+        "tool": "tflex_dimension_page",
+        "seconds": 0.0032668000000121537,
+        "failed": false,
+        "image_count": 2,
+        "image_base64_chars": 1840,
+        "response_json_bytes": 5534
+      },
+      {
+        "tool": "tflex_read_sheet_unit143",
+        "seconds": 0.010501099999994039,
+        "failed": false,
+        "image_count": 1,
+        "image_base64_chars": 1100,
+        "response_json_bytes": 2676
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.002061599999986356,
+        "failed": true,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 331
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.001087100000004284,
+        "failed": true,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 331
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.0017914999999920837,
+        "failed": true,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 176
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.003899600000004284,
+        "failed": false,
+        "image_count": 2,
+        "image_base64_chars": 1620,
+        "response_json_bytes": 4013
+      },
+      {
+        "tool": "tflex_dimension_page",
+        "seconds": 0.0012717999999877065,
+        "failed": true,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 176
+      },
+      {
+        "tool": "tflex_profile_bands",
+        "seconds": 0.0012176000000035856,
+        "failed": false,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 415
+      },
+      {
+        "tool": "tflex_reconstruct_profile",
+        "seconds": 0.021123200000001816,
+        "failed": false,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 9421
+      },
+      {
+        "tool": "tflex_match_projections",
+        "seconds": 0.0007287000000069383,
+        "failed": true,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 290
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.0023035000000090804,
+        "failed": false,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 23879
+      }
+    ]
+  },
+  "features": 0,
+  "unresolved": 0,
+  "addressed_questions": 0,
+  "native_cad_verified": false
+}

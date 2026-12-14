@@ -67,12 +67,13 @@ test('verified bare readings stay pending and reuse their original frame after a
   const state={}, context={}, ref={drawing_id:'drawing',revision:1};
   const groups=[{page:1,mode:'first',items:[{label_id:'A',view_id:'view',axis:'x',kind:'step',
     anchors_px:[[12,4],[34,4]],bases:['edge','edge']}]}];
-  const plan={instruction:'Read',groups};
+  const plan={instruction:'Read',literal_instruction143:'Save the literal before checking the unit.',groups};
   const render=label_id=>({label_id,crop:[0,0,4,4],rotation:0,png:'example'});
   const handling=row=>verifyLiteral143(row,verifiedUnit143(context,ref),true);
   const page=args=>dimension133(state,ref,plan,{page:1,...args},render,handling);
   const issued=page({});
-  const row={label_id:'A',frame_id:issued.items[0].frame_id,value:2.5,unit:'mm',kind:'linear',literal:'2,5 ±0,1'};
+  assert.match(issued.instruction,/before checking the unit/);
+  const row={label_id:'A',frame_id:issued.items[0].frame_id,value:2.5,unit:'unknown',kind:'linear',literal:'2,5 ±0,1'};
   const submitted=page({page_id:issued.page_id,answers:[row]});
   assert.deepEqual(submitted.accepted,[]);
   assert.deepEqual(submitted.observations133.unit_question143.label_ids,['A']);
@@ -85,9 +86,15 @@ test('verified bare readings stay pending and reuse their original frame after a
   assert.equal(legacy.items[0].status,'WAITING_SHEET_UNIT');
   const src=new PNG({width:48,height:24});
   src.data.fill(255);
+  const status=unit143(context,ref,src,{},true);
+  assert.equal(status.status,'SHEET_UNIT_UNCONFIRMED');
+  assert.equal(verifiedUnit143(context,ref),undefined);
+  assert.throws(()=>unit143(context,ref,src,{literal:'ALL DIMENSIONS ARE IN INCHES'},true),/WRONG_UNIT_FRAME/);
   const noteFrame=unit143(context,ref,src,{box:[3,5,42,15]});
   const unit=unit143(context,ref,src,{frame_id:noteFrame.frame_id,literal:'ALL DIMENSIONS ARE IN INCHES'});
   assert.equal(unit.status,'SHEET_UNIT_FOR_REVIEW');
+  assert.deepEqual(unit143(context,ref,src,{},true),unit);
+  assert.equal(unit143(context,{...ref,revision:2},src,{},true).status,'SHEET_UNIT_UNCONFIRMED');
   assert.equal(resumeUnit143(state,{...ref,revision:2},unit.evidence),null);
   const resumed=resumeUnit143(state,ref,unit.evidence);
   assert.deepEqual(resumed.resumed_labels,['A']);

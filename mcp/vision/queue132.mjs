@@ -80,5 +80,5 @@ export function page132(state,ref,plan,args,render,checkLiteral){
  if(!issued)receipts.set(key,{id,frames,closed:false});
  return {...page,items,review_only:true,page_id:id,submitted:!!issued?.closed,fragments,
    instruction:page.mode==='held'?'Сверь концы с выносными на исходнике. Ввод заблокирован.':plan.instruction+
-     (checkLiteral?' Передай буквальную надпись в literal. Для номинала без суффикса сначала подтверди общее примечание через tflex_read_sheet_unit143.':'')};
+     (checkLiteral?' '+(plan.literal_instruction143??'Передай буквальную надпись в literal. Для номинала без суффикса сначала подтверди общее примечание через tflex_read_sheet_unit143.'):'')};
 }

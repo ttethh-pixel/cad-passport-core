@@ -6,7 +6,7 @@ const aliases = new Map([['mm','mm'], ['мм','mm'], ['cm','cm'], ['см','cm'],
 const normalizeUnit = value => typeof value === 'string' ? aliases.get(value.trim().toLowerCase()) : undefined;
 const key = ref => JSON.stringify([ref.drawing_id, ref.revision]);
 
-export function unit143(context, ref, src, args) {
+export function unit143(context, ref, src, args, readFirst=false) {
   if (context.units143?.key !== key(ref)) context.units143 = {key:key(ref)};
   const state = context.units143;
   if (args.box !== undefined) {
@@ -22,6 +22,10 @@ export function unit143(context, ref, src, args) {
     state.frame = {frame_id,image_sha256,crop:fragment.crop};
     return {status:'READ_SHEET_UNIT',frame_id,fragments:[{...fragment,frame_id,purpose:'sheet_unit143'}],
       instruction:'Перепиши общее примечание о единицах дословно и верни frame_id. Укажи UNREADABLE при сомнении.'};
+  }
+  if (readFirst&&args.frame_id===undefined&&args.literal===undefined&&args.unit_confirmed===undefined) {
+    if (state.confirmed) return {status:'SHEET_UNIT_FOR_REVIEW',evidence:state.confirmed};
+    return {status:'SHEET_UNIT_UNCONFIRMED',instruction:'Сохрани буквальные чтения через tflex_dimension_page с unit=unknown. Если есть видимое общее примечание, передай его рамку в box. При отсутствии источника задай один вопрос пользователю.'};
   }
   const frame = state.frame;
   if (!frame || args.frame_id !== frame.frame_id) throw Error('WRONG_UNIT_FRAME');
