@@ -1,0 +1,14 @@
+[
+  {
+    "file": "plate.png",
+    "sha256": "a9d5c6be2c79dd631e2fa1c0c82987d35722fc3ae84fb0aed93926124389fff7"
+  },
+  {
+    "file": "flange.png",
+    "sha256": "bc9f7211aa97d84f5f8fb105e6d4379e6f3fd0b2525c47754f71009614ca1212"
+  },
+  {
+    "file": "sleeve.png",
+    "sha256": "48c1f8f467941c823d84ab316308e4f6691bdb6047430d10a1cda2ee5df1516f"
+  }
+]
