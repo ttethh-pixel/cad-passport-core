@@ -241,6 +241,21 @@ async function run(sourcePath,index){
     if(draft&&unit==='mm'&&!state.envelope_review?.length&&Array.isArray(draft.ops)&&draft.ops.length){
       const {body}=await call('assess_shape',{...ref,draft});
       state.assessment={plan:body.plan,problems:body.problems,feature_review:body.feature_review};
+      save();
+      if(body.plan?.accepted===false&&draft.ops.length===2&&draft.ops[0][0]==='block'&&draft.ops[1][0]==='hole'){
+        let evidence;
+        try{({body:evidence}=await call('shape_evidence',{...ref,draft}));}
+        catch(error){state.hole_datum_error=error.message;}
+        if(evidence?.hole_datum144){
+          state.hole_datum=evidence.hole_datum144;
+          const proposed=state.hole_datum.coordinates.map(row=>row.value_mm);
+          if(draft.ops[1].slice(2,4).some((value,index)=>typeof value==='number'&&Math.abs(value-proposed[index])>.02)){
+            state.questions.push({kind:'CHECK_HOLE_DATUM',view_id:state.hole_datum.view_id,
+              question:'Сверить базу и координаты центра по вложенным размерным опорам.',proposed_mm:proposed});
+          }
+        }
+        save();
+      }
       if(body.plan&&!body.feature_review?.blocked){
         const {body:saved}=await call('commit_shape',{...ref,draft});
         state.passport_record=saved.error??{drawing_id:saved.drawing_id,revision:saved.revision,

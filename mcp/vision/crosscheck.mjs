@@ -1,5 +1,6 @@
 import {dimensionGraph} from './graph.mjs';
 import {catalogue} from './shape.mjs';
+import {holeDatum144} from './hole-datum144.mjs';
 
 // An independent reading can trigger a question, never a confirmation or a change.
 export function crosscheck(draft,reading={}){
@@ -41,6 +42,7 @@ export function reviewEvidence(record,src,g,draft,result,reading={},offset=0,lim
   });
   return {parameter:l.parameter,used:l.ref,value:p?.value,unit:p?.unit,total_candidates:options.length,candidates};
  });
- return {issues:crosscheck(draft,reading),items,total:pending.length,next_offset:offset+limit<pending.length?offset+limit:null,
+ const datum=process.env.TFLEX_CHECKPOINT_144==='1'&&holeDatum144(draft,graph,g,labels,r.body.passport.views);
+ return {issues:crosscheck(draft,reading),items,...(datum&&{hole_datum144:datum}),total:pending.length,next_offset:offset+limit<pending.length?offset+limit:null,
   scope:'Сверь обе опоры на листе и на связанном виде. Совпадение чисел или мнение второй модели не подтверждает размер. Для производной укажи формулу.'};
 }

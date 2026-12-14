@@ -2,6 +2,13 @@ import {dimensions} from './graphics.mjs';
 import {contains,center} from './regions.mjs';
 
 import {nominal} from '../dimension-text.mjs';
+import {parseMark} from './batch.mjs';
+
+function graphNominal(text){
+  const mark=parseMark(text);
+  if(!mark?.through)return nominal(text);
+  return {mm:mark.value_mm,kind:'diameter',through:true,...(mark.quantity>1&&{count:mark.quantity})};
+}
 export const orthos=r=>r.body.passport.views.filter(v=>v.reviewed&&['section','view','detail'].includes(v.kind));
 const median=a=>{const b=a.slice().sort((x,y)=>x-y);return (b[b.length>>1]+b[(b.length-1)>>1])/2;};
 const round=n=>+n.toFixed(4);
@@ -10,7 +17,7 @@ export function calibration(edges){
   const votes=new Map();
   for(const e of edges){
     const o=e.line;
-    if(!o||e.flags?.includes('CHECK_ALTERNATE_LINE')||o.length<18||!o.extensions.every(Boolean)||e.count||e.kind==='radius'||e.mm<=0)continue;
+    if(!o||e.flags?.includes('CHECK_ALTERNATE_LINE')||o.length<18||!o.extensions.every(Boolean)||e.count||e.through||e.kind==='radius'||e.mm<=0)continue;
     votes.set(o.segment,o.length/e.mm);
   }
   const data=[...votes.values()];
@@ -29,12 +36,12 @@ function chooseView(views,o,c){
   return candidates[0]?.n&&candidates[0].n!==candidates[1]?.n?candidates[0].id:null;
 }
 export function dimensionGraph(r,src,g){
-  const readings=r.ocr.candidates.filter(c=>!r.body.ignored_ids?.includes(c.id)&&(!c.role||c.role==='size')&&nominal(c.text));
+  const readings=r.ocr.candidates.filter(c=>!r.body.ignored_ids?.includes(c.id)&&(!c.role||c.role==='size')&&graphNominal(c.text));
   if(readings.length>500)throw Error('Split a dense drawing into sheets (500 dimensions maximum)');
   const views=orthos(r);
   const ds=dimensions(src,g,readings);
   const edges=readings.map((c,i)=>{
-    const value=nominal(c.text);
+    const value=graphNominal(c.text);
     const lines=ds[i].options.filter(l=>l.axis!=='oblique').map(l=>{
       const a=l.axis==='x'?0:1;
       return {...l,span:l.anchors.map(p=>p[a]),length:Math.abs(l.anchors[1][a]-l.anchors[0][a])};
@@ -47,7 +54,7 @@ export function dimensionGraph(r,src,g){
   // Use a leave-one-out estimate only to rank alternate line attachments, never to change OCR.
   const raw=edges.map(e=>({...e,flags:[]}));
   for(const e of edges){
-    if(!e.view_id||e.kind==='radius'||e.count||!e.line)continue;
+    if(!e.view_id||e.kind==='radius'||e.count||e.through||!e.line)continue;
     const fit=calibration(raw.filter(p=>p.view_id===e.view_id&&p.line?.segment!==e.line.segment));
     if(!fit)continue;
     const err=l=>Math.abs(l.length-e.mm*fit.px_per_mm);
@@ -63,7 +70,7 @@ export function dimensionGraph(r,src,g){
   for(const e of edges){
     const l=e.line;
     if(!e.view_id)e.flags.push('CHECK_VIEW');
-    if(e.count||e.kind==='radius'){e.flags.push('CHECK_LEADER');continue;}
+    if(e.count||e.through||e.kind==='radius'){e.flags.push('CHECK_LEADER');continue;}
     if(!l){e.flags.push('NO_LINE');continue;}
     if(!l.extensions.every(Boolean)||!l.arrow_evidence.every(Boolean))e.flags.push('CHECK_ENDPOINTS');
     const peers=edges.filter(b=>b.view_id===e.view_id&&b.line?.segment!==l.segment);
@@ -75,7 +82,7 @@ export function dimensionGraph(r,src,g){
     if(!e.view_id||!l.extensions.every(Boolean)||e.flags.includes('SCALE_OUTLIER'))continue;
     const near=(a,b)=>Math.abs(a-b)<=3;
     const [lo,hi]=l.span;
-    const parallel=peers.filter(p=>p.line?.axis===l.axis&&!p.count&&p.kind!=='radius'&&p.line.extensions.every(Boolean)).sort((p,q)=>Math.abs(p.line.anchors[0][l.axis==='x'?1:0]-l.anchors[0][l.axis==='x'?1:0])-Math.abs(q.line.anchors[0][l.axis==='x'?1:0]-l.anchors[0][l.axis==='x'?1:0])).slice(0,20);
+    const parallel=peers.filter(p=>p.line?.axis===l.axis&&!p.count&&!p.through&&p.kind!=='radius'&&p.line.extensions.every(Boolean)).sort((p,q)=>Math.abs(p.line.anchors[0][l.axis==='x'?1:0]-l.anchors[0][l.axis==='x'?1:0])-Math.abs(q.line.anchors[0][l.axis==='x'?1:0]-l.anchors[0][l.axis==='x'?1:0])).slice(0,20);
     for(const p of parallel){
       const [a,b]=p.line.span;
       if(near(a,lo)&&near(b,hi)&&p.id<e.id)relations.push({kind:'equal',ids:[e.id,p.id],residual_mm:round(e.mm-p.mm)});

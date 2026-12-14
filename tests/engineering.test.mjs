@@ -47,3 +47,15 @@ test('independent view scales and closed chains survive translation and rescalin
   assert.ok(bad.edges[2].flags.includes('SCALE_OUTLIER'));
   assert.equal(bad.edges[6].flags.includes('SCALE_OUTLIER'),false);
 });
+
+test('a through leader stays in the graph and cannot calibrate a linear view',()=>{
+ const features=[],views=[{id:'top',reviewed:true,kind:'view',box:[0,0,200,150]}];
+ const src={width:200,height:150,data:Buffer.alloc(200*150*4,255)};
+ const candidates=[{id:'m1',text:'Ø13 THRU',role:'size',box:[89,39,30,16]}];
+ const g=dimensionGraph({body:{features,passport:{views}},ocr:{candidates}},src,{segments:[]});
+ assert.deepEqual(g.edges.map(e=>[e.id,e.mm,e.kind,e.through]),[['m1',13,'diameter',true]]);
+ assert.ok(g.edges[0].flags.includes('CHECK_LEADER'));
+ const votes=[0,1,2].map(segment=>({mm:13,kind:'diameter',through:true,
+  line:{segment,length:52,extensions:['a','b']}}));
+ assert.equal(calibration(votes),null);
+});
