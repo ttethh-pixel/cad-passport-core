@@ -62,7 +62,9 @@ async function run(sourcePath,index){
     const body=r.structuredContent;
     log({kind:'mcp',tool,seconds:elapsed()-started,status:body?.status??null,
       images:r.content.filter(i=>i.type==='image').length,failed:!!r.isError});
-    if(r.isError)throw Error(r.content[0]?.text??tool);
+    const featureConflict=['assess_shape','commit_shape'].includes(tool)&&body?.error?.code==='FEATURE_CONFLICT'&&
+      body.feature_review?.blocked===true;
+    if(r.isError&&!featureConflict)throw Error(r.content[0]?.text??tool);
     assert(body&&(!body.ready_for_construction||tool==='verify_passport'),tool);
     return {body,images:(body.fragments??[]).map(frame=>{
       const image=r.content[frame.image_number];
@@ -241,6 +243,9 @@ async function run(sourcePath,index){
     if(draft&&unit==='mm'&&!state.envelope_review?.length&&Array.isArray(draft.ops)&&draft.ops.length){
       const {body}=await call('assess_shape',{...ref,draft});
       state.assessment={plan:body.plan,problems:body.problems,feature_review:body.feature_review};
+      if(body.feature_review?.blocked){
+        state.questions.push({kind:'FEATURE_CONFLICT',codes:body.feature_review.blockers,question:body.feature_review.advice});
+      }
       save();
       if(body.plan?.accepted===false&&draft.ops.length===2&&draft.ops[0][0]==='block'&&draft.ops[1][0]==='hole'){
         let evidence;
@@ -260,8 +265,8 @@ async function run(sourcePath,index){
         const {body:saved}=await call('commit_shape',{...ref,draft});
         state.passport_record=saved.error??{drawing_id:saved.drawing_id,revision:saved.revision,
           problems:saved.problems,plan_accepted:!!saved.plan?.accepted};
-        state.revision=saved.revision;
         if(!saved.error&&Number.isSafeInteger(saved.revision)){
+          state.revision=saved.revision;
           state.stage='passport_verification';
           save();
           const {body:verification}=await call('verify_passport',{drawing_id:ref.drawing_id,revision:saved.revision});
