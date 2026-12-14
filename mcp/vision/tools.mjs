@@ -497,7 +497,7 @@ export async function runVision(store,name,a,preview){
     if(c.chroma)data.chroma117=c.chroma.evidence;
     if(enabled117('nominals'))data.nominal_prompt117=nominalPrompt117(data,c.src);
     if(enabled117('pad'))data.pad_brief117='После единственной заготовки допускается цилиндрическая бобышка ["pad",D,x,y,высота,"max"] от верхней плоскости основания либо "min" от нижней. Высота без толщины основания. Не применяй turn как вторую заготовку. Для отверстий по углам прямоугольника запиши отдельные hole, pattern только по окружности. Неподдерживаемые рёбра оставь в unresolved.';
-    data.reading_tasks=readingTasks(initial(data));
+    data.reading_tasks=readingTasks(initial(data),readFirst143());
     data.turn_brief=turnBrief(data);
     if(enabled114('scale')){
       const hint=scaleBrief114(data);

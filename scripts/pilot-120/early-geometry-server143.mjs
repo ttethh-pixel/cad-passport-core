@@ -29,6 +29,8 @@ const server=fileURLToPath(new URL('../../mcp/engineer-server.mjs',import.meta.u
 const child=spawn(process.execPath,[server,'--dsh-vision'],{stdio:['pipe','pipe','inherit'],windowsHide:true});
 const pending=new Map();
 const metricsPath=process.env.TFLEX_PILOT_METRICS_143;
+const runEpoch=Number(process.env.TFLEX_PILOT_EPOCH_143)||null;
+const elapsed=()=>runEpoch===null?null:(Date.now()-runEpoch)/1000;
 const input=createInterface({input:process.stdin,crlfDelay:Infinity});
 const output=createInterface({input:child.stdout,crlfDelay:Infinity});
 const write=message=>process.stdout.write(JSON.stringify(message)+'\n');
@@ -41,7 +43,8 @@ input.on('line',line=>{
   }
   const observed=['initialize','tools/list'].includes(request.method)||(metricsPath||attachedSource)&&request.method==='tools/call';
   if(request.id!==undefined&&observed){
-    pending.set(request.id,{method:request.method,tool:request.params?.name,start:performance.now()});
+    pending.set(request.id,{method:request.method,tool:request.params?.name,start:performance.now(),started_s:elapsed(),
+      submitted_rows:request.params?.name==='tflex_dimension_page'&&Array.isArray(request.params?.arguments?.answers)?request.params.arguments.answers.length:0});
   }
   if(attachedSource&&request.method==='tools/call'&&request.params?.name==='tflex_prepare_drawing_passport'){
     const args=request.params.arguments??{};
@@ -59,11 +62,13 @@ output.on('line',line=>{
   const response=JSON.parse(line);
   const request=pending.get(response.id);
   pending.delete(response.id);
-  const {method,tool,start}=request??{};
+  const {method,tool,start,started_s,submitted_rows}=request??{};
   if(metricsPath&&method==='tools/call'){
     const content=response.result?.content??[];
     const frames=content.filter(item=>item.type==='image');
-    appendFileSync(metricsPath,JSON.stringify({tool,seconds:(performance.now()-start)/1000,
+    const structured=response.result?.structuredContent;
+    appendFileSync(metricsPath,JSON.stringify({tool,started_s,finished_s:elapsed(),submitted_rows,
+      waiting_rows:structured?.pending_unit143?.length??0,accepted_rows:structured?.accepted?.length??0,seconds:(performance.now()-start)/1000,
       failed:Boolean(response.error||response.result?.isError),image_count:frames.length,
       image_base64_chars:frames.reduce((sum,item)=>sum+(item.data?.length??0),0),
       response_json_bytes:Buffer.byteLength(line)})+'\n');
@@ -75,7 +80,7 @@ output.on('line',line=>{
   if(attachedSource&&tool==='tflex_prepare_drawing_passport'&&response.result?.structuredContent?.package_lookup==='SKIPPED_BY_REQUEST'){
     const {drawing_id,revision}=response.result.structuredContent;
     const id=randomUUID();
-    pending.set(id,{method:'tools/call',tool:'tflex_interpret_sheet',start:performance.now(),prepared:response});
+    pending.set(id,{method:'tools/call',tool:'tflex_interpret_sheet',start:performance.now(),started_s:elapsed(),submitted_rows:0,prepared:response});
     child.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{
       name:'tflex_interpret_sheet',arguments:{drawing_id,revision}
     }})+'\n');

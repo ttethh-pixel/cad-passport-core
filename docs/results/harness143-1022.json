@@ -1,0 +1,106 @@
+{
+  "id": "1022",
+  "route": "attached",
+  "read_first": false,
+  "source_sha256": "6a61356eb5544fc9d2dbb9b7ca98848fd16368d89276620fcdf68ba7c6dfa917",
+  "events_sha256": "3fff2c1c36a8b45a7f5b1b0fcfc6d0dd136a133851e9d5bb57fef935835928b4",
+  "seconds": 152.5906149,
+  "status": "GENERATION_LIMIT",
+  "harness_reason": "max-tokens",
+  "reported_status": null,
+  "fresh": true,
+  "inspected": true,
+  "other_access": [],
+  "calls": [
+    "tflex_prepare_drawing_passport",
+    "tflex_detect_labels",
+    "tflex_dimension_page",
+    "tflex_read_sheet_unit143",
+    "tflex_dimension_page",
+    "tflex_dimension_page"
+  ],
+  "trace": {
+    "prepare_attempts": 1,
+    "prepare_successes": 1,
+    "prioritized_frames_issued": 6,
+    "dimension_rows_accepted": 0,
+    "dimension_rows_waiting_for_unit": 0,
+    "sheet_unit_confirmed": false,
+    "detected_labels": null,
+    "ocr_batches_issued": 0,
+    "ocr_rows_sent": 0,
+    "calls_before_first_interpretation": null,
+    "interpretations_completed": 0,
+    "interpretations_inside_prepare": 1,
+    "any_ready_for_construction": false
+  },
+  "performance": {
+    "mcp_seconds": 4.588543699999998,
+    "mcp_busy_wall_seconds": null,
+    "other_wall_seconds": 148.0020712,
+    "first_reading_record_s": null,
+    "image_count": 7,
+    "mcp_tools": [
+      {
+        "tool": "tflex_prepare_drawing_passport",
+        "seconds": 0.2876761999999999,
+        "failed": false,
+        "image_count": 1,
+        "image_base64_chars": 135808,
+        "response_json_bytes": 142666
+      },
+      {
+        "tool": "tflex_interpret_sheet",
+        "seconds": 4.2777839,
+        "failed": false,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 94563
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.002884999999994761,
+        "failed": true,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 175
+      },
+      {
+        "tool": "tflex_dimension_page",
+        "seconds": 0.011324699999997393,
+        "failed": false,
+        "image_count": 4,
+        "image_base64_chars": 4840,
+        "response_json_bytes": 10562
+      },
+      {
+        "tool": "tflex_read_sheet_unit143",
+        "seconds": 0.0019275000000052386,
+        "failed": true,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 217
+      },
+      {
+        "tool": "tflex_dimension_page",
+        "seconds": 0.0032687000000005354,
+        "failed": false,
+        "image_count": 1,
+        "image_base64_chars": 1284,
+        "response_json_bytes": 3980
+      },
+      {
+        "tool": "tflex_dimension_page",
+        "seconds": 0.0036777000000001864,
+        "failed": false,
+        "image_count": 1,
+        "image_base64_chars": 1272,
+        "response_json_bytes": 3968
+      }
+    ]
+  },
+  "features": 0,
+  "unresolved": 0,
+  "addressed_questions": 0,
+  "native_cad_verified": false
+}

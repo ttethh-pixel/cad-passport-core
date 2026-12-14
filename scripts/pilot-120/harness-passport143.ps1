@@ -5,9 +5,11 @@ param(
  [ValidateSet('base','combined')][string]$Mode='combined',
  [ValidateSet('standard','focused','attached')][string]$Route='standard',
  [switch]$PreserveReadings,
+ [switch]$ReadFirst,
  [ValidateRange(0,3600)][int]$TimeLimitSeconds=0
 )
 $ErrorActionPreference='Stop'
+if($ReadFirst -and (!$PreserveReadings -or $Mode -ne 'combined')){throw 'ReadFirst requires the preserved-reading experiment in combined mode'}
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $cli=Join-Path $HOME 'AppData/Local/Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd'
 if(!(Test-Path -LiteralPath $cli)){throw 'DeepSeek Harness CLI is missing'}
@@ -68,6 +70,7 @@ foreach($n in 118..141){
 }
 if($Mode -eq 'combined'){$env:TFLEX_STUDY_143='combined'}
 $env:TFLEX_UNIT_RESUME_143=if($PreserveReadings){'1'}else{'0'}
+$env:TFLEX_READ_FIRST_143=if($ReadFirst){'1'}else{'0'}
 $unitGuidance=if($PreserveReadings){'Если MCP вернул unit_question143, оставь эти чтения в паспорте как буквальные и задай один общий вопрос. Кадры уже сохранены. При ответе по примечанию MCP сам применит единицу к сохранённым строкам текущего листа.'}else{''}
 $prompt=@"
 Составь паспорт детали с нуля по единственному исходному изображению. Работай только через MCP tflex и его кадры. Запрещены shell, поиск/открытие других файлов, библиотека, готовые паспорта, вызовы CAD и построение.
@@ -76,6 +79,7 @@ $prompt=@"
 $unitGuidance
 3. Верни только JSON с полями status (PASSPORT_FOR_REVIEW либо NEEDS_EVIDENCE), views, features, unresolved. features содержит конструктивные элементы, их расположение и подтверждённые параметры; для каждого параметра укажи вид, буквальную надпись, метку или область в пикселях, две опоры где применимо. unresolved указывает вид, область и конкретный вопрос. Не разрешай построение и не выводи текст вне JSON.
 "@
+$env:TFLEX_PILOT_EPOCH_143=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds().ToString()
 $start=[Diagnostics.Stopwatch]::StartNew()
 $timedOut=$false
 Push-Location -LiteralPath $run
@@ -119,5 +123,5 @@ try{
 }finally{Pop-Location}
 if(Select-String -LiteralPath (Join-Path $run 'stderr.log') -Pattern 'tflex-passport143 .*initial connection|server instructions exceed' -Quiet){$status=91}
 $hash=(Get-FileHash -LiteralPath $inputFile).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; route=$Route; preserve_readings=[bool]$PreserveReadings; timed_out=$timedOut; limit_s=$TimeLimitSeconds; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
+[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; route=$Route; preserve_readings=[bool]$PreserveReadings; read_first=[bool]$ReadFirst; timed_out=$timedOut; limit_s=$TimeLimitSeconds; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
 exit $status

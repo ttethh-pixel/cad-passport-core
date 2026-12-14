@@ -27,6 +27,17 @@ const sourceBoundRow=row=>row&&line(row.view_id??row.view??row['вид'])&&
     line(row.label_id??row.frame_id??row.region));
 const normalize=name=>name.replace(/^mcp__tflex__/,'');
 
+function busySeconds(metrics,seconds){
+  if(!metrics?.length||metrics.some(row=>!Number.isFinite(row.started_s)||!Number.isFinite(row.finished_s)||row.finished_s<row.started_s))return null;
+  let busy=0,end=0;
+  for(const row of [...metrics].sort((a,b)=>a.started_s-b.started_s)){
+    const finish=Math.min(seconds,row.finished_s);
+    busy+=Math.max(0,finish-Math.max(end,row.started_s));
+    end=Math.max(end,finish);
+  }
+  return busy;
+}
+
 function trace(events) {
   const calls=events.filter(event=>event.type==='tool_call');
   const actions=calls.filter(event=>event.tool.startsWith('mcp__tflex__')).map(event=>normalize(event.tool));
@@ -109,18 +120,27 @@ const reports=ids.map(id=>{
   const metricsFile=path.join(dir,'mcp-times.jsonl');
   const metrics=fs.existsSync(metricsFile)?journalRows(fs.readFileSync(metricsFile,'utf8'),run.timed_out):null;
   const mcpSeconds=metrics?.reduce((sum,row)=>sum+row.seconds,0)??null;
+  const mcpBusy=busySeconds(metrics,run.seconds);
+  const timedPages=metrics?.filter(row=>row.tool==='tflex_dimension_page'&&Number.isFinite(row.finished_s))??[];
+  const firstRecord=timedPages.filter(row=>!row.failed&&((row.waiting_rows??0)+(row.accepted_rows??0)>0))
+    .reduce((first,row)=>Math.min(first,row.finished_s),Infinity);
   const payload=finished?.type==='final'&&typeof finished.text==='string'?parse(finished.text):null;
   const structure=payload&&!Array.isArray(payload)&&['NEEDS_EVIDENCE','PASSPORT_FOR_REVIEW'].includes(payload.status)&&
     [payload.views,payload.features,payload.unresolved].every(Array.isArray);
   const inspected=counts.interpretations_completed+counts.interpretations_inside_prepare>0||
     run.route==='attached'&&metrics?.some(row=>row.tool==='tflex_interpret_sheet'&&!row.failed);
+  const generationLimited=finished?.type==='final'&&finished.reason?.kind==='max-tokens'&&
+    fresh&&inspected&&otherAccess.length===0;
   const valid=run.exit_code===0&&finished?.reason?.kind==='completed'&&fresh&&inspected&&
     otherAccess.length===0&&!counts.any_ready_for_construction&&Boolean(structure);
   return {
-    id,route:run.route??'standard',source_sha256:run.source_sha256,events_sha256:sha(log),seconds:run.seconds,
-    status:valid?payload.status:run.timed_out?'TIMED_OUT':'UNQUALIFIED',reported_status:structure?payload.status:null,
+    id,route:run.route??'standard',read_first:run.read_first??false,source_sha256:run.source_sha256,events_sha256:sha(log),seconds:run.seconds,
+    status:valid?payload.status:run.timed_out?'TIMED_OUT':generationLimited?'GENERATION_LIMIT':'UNQUALIFIED',
+    harness_reason:finished?.type==='final'?finished.reason?.kind??null:null,reported_status:structure?payload.status:null,
     fresh,inspected,other_access:otherAccess,calls:actions,trace:counts,
-    performance:mcpSeconds===null?null:{mcp_seconds:mcpSeconds,other_wall_seconds:Math.max(0,run.seconds-mcpSeconds),
+    performance:mcpSeconds===null?null:{mcp_seconds:mcpSeconds,mcp_busy_wall_seconds:mcpBusy,
+      other_wall_seconds:Math.max(0,run.seconds-(mcpBusy??mcpSeconds)),
+      first_reading_record_s:Number.isFinite(firstRecord)?firstRecord:null,
       image_count:metrics.reduce((sum,row)=>sum+row.image_count,0),mcp_tools:metrics},
     features:structure?payload.features.length:0,
     unresolved:structure?payload.unresolved.length:0,

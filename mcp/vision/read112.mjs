@@ -2,12 +2,12 @@ import {enabled113} from './select113.mjs';
 import {anchorBrief} from './anchors111.mjs';
 
 // The identifier belongs to the crop, never to an inferred reading.
-export function readingTasks(sheet){
+export function readingTasks(sheet,readFirst=false){
  const {label_ids}=anchorBrief(sheet);
  return label_ids.map(label_id=>{
   const l=sheet.dimensions.links.find(x=>x.label_id===label_id);
   return {label_id,view_id:l.view_id,axis:l.axis,kind:l.kind,
-   prompt:'Прочитай одну размерную надпись на фрагменте. Верни JSON {"value":число или null,"unit":"mm","kind":"linear"}. '+
+   prompt:readFirst?'Для надписи из очереди вызови tflex_dimension_page. Передай literal, frame_id, value и kind. Если на кадре нет суффикса и общие единицы не подтверждены, передай unit=unknown. Для сомнения в самом числе передай value=null.':'Прочитай одну размерную надпись на фрагменте. Верни JSON {"value":число или null,"unit":"mm","kind":"linear"}. '+
     'Для диаметра kind=diameter, радиуса radius, глубины depth. Единица mm, cm или in. '+
     'Десятичная запятая означает дробь. Не бери допуск, число повторов или угол вместо номинала. Если не уверен, value=null.'+(enabled113('links')?' Для Ø укажи quantity, pitch_diameter_mm и depth_mm только если явно подписаны. Не читай рамку допуска как размер.':'')};
  });
