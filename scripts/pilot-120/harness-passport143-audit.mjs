@@ -29,10 +29,20 @@ function trace(events) {
     const result=returned.get(event.callId)?.result;
     return typeof result==='string'?parse(result):result??null;
   };
+  const prepares=completed('tflex_prepare_drawing_passport');
   const batches=completed('tflex_read_and_continue');
   const fullAnalysis=completed('tflex_start_analysis');
   const firstInterpretation=actions.indexOf('tflex_interpret_sheet');
-  return {calls,actions,counts:{
+  const pages=completed('tflex_dimension_page');
+  const unitRequests=completed('tflex_read_sheet_unit143');
+  const prioritized=[...completed('tflex_detect_labels'),...pages];
+  return {calls,actions,prepares,outputs:output,counts:{
+    prepare_attempts:actions.filter(tool=>tool==='tflex_prepare_drawing_passport').length,
+    prepare_successes:prepares.length,
+    prioritized_frames_issued:prioritized.reduce((count,event)=>count+(output(event)?.fragments?.length??0),0),
+    dimension_rows_accepted:pages.reduce((count,event)=>count+(output(event)?.accepted?.length??0),0),
+    dimension_rows_waiting_for_unit:pages.reduce((count,event)=>count+(output(event)?.reading_questions143?.filter(row=>row.code==='READ_SHEET_UNIT').length??0),0),
+    sheet_unit_confirmed:unitRequests.some(event=>output(event)?.status==='SHEET_UNIT_FOR_REVIEW'),
     detected_labels:fullAnalysis.length?output(fullAnalysis[0])?.detected??null:null,
     ocr_batches_issued:batches.filter(event=>output(event)?.status==='needs_model_ocr'&&output(event)?.batch_id).length,
     ocr_rows_sent:batches.reduce((count,event)=>count+(event.input?.rows?.length??0),0),
@@ -58,11 +68,12 @@ const reports=ids.map(id=>{
   assert.equal(sha(fs.readFileSync(input)),run.source_sha256);
   const log=fs.readFileSync(path.join(dir,'events.jsonl'));
   const events=log.toString('utf8').replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(JSON.parse);
-  const {calls,actions,counts}=trace(events);
+  const {calls,actions,counts,prepares,outputs}=trace(events);
   const finished=events.at(-1);
-  const preparation=calls.filter(event=>normalize(event.tool)==='tflex_prepare_drawing_passport');
-  const fresh=preparation.length===1&&preparation[0].input?.passport_mode==='fresh'&&
-    path.resolve(dir,preparation[0].input.image_path??'.')===input;
+  const [prepare]=prepares;
+  const prepared=prepare?outputs(prepare):null;
+  const fresh=prepares.length===1&&prepare.input?.passport_mode==='fresh'&&
+    prepared?.package_lookup==='SKIPPED_BY_REQUEST'&&prepared.source?.sha256===run.source_sha256;
   const otherAccess=calls.filter(event=>{
     if(forbiddenMcp.test(normalize(event.tool))||/^(?:bash|shell|terminal|powershell|exec|web_fetch|web_search)$/i.test(event.tool))return true;
     if(!sourceOnlyTools.has(event.tool))return false;
@@ -73,6 +84,9 @@ const reports=ids.map(id=>{
     }
     return path.resolve(dir,event.input?.file_path??event.input?.path??'.')!==input;
   }).map(event=>event.tool);
+  const metricsFile=path.join(dir,'mcp-times.jsonl');
+  const metrics=fs.existsSync(metricsFile)?fs.readFileSync(metricsFile,'utf8').trim().split(/\r?\n/).filter(Boolean).map(JSON.parse):null;
+  const mcpSeconds=metrics?.reduce((sum,row)=>sum+row.seconds,0)??null;
   const payload=finished?.type==='final'&&typeof finished.text==='string'?parse(finished.text):null;
   const structure=payload&&!Array.isArray(payload)&&['NEEDS_EVIDENCE','PASSPORT_FOR_REVIEW'].includes(payload.status)&&
     [payload.views,payload.features,payload.unresolved].every(Array.isArray);
@@ -83,6 +97,8 @@ const reports=ids.map(id=>{
     id,route:run.route??'standard',source_sha256:run.source_sha256,events_sha256:sha(log),seconds:run.seconds,
     status:valid?payload.status:'UNQUALIFIED',reported_status:structure?payload.status:null,
     fresh,inspected,other_access:otherAccess,calls:actions,trace:counts,
+    performance:mcpSeconds===null?null:{mcp_seconds:mcpSeconds,other_wall_seconds:Math.max(0,run.seconds-mcpSeconds),
+      image_count:metrics.reduce((sum,row)=>sum+row.image_count,0),mcp_tools:metrics},
     features:structure?payload.features.length:0,
     unresolved:structure?payload.unresolved.length:0,
     addressed_questions:structure?payload.unresolved.filter(row=>sourceBoundRow(row)&&line(row.question??row['вопрос'])).length:0,

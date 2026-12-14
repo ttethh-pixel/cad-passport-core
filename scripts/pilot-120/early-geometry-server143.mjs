@@ -1,4 +1,5 @@
 // Lab-only stdio view of the same MCP, for targeted-first Harness trials.
+import {appendFileSync} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
@@ -21,6 +22,7 @@ const instructions=[
 const server=fileURLToPath(new URL('../../mcp/engineer-server.mjs',import.meta.url));
 const child=spawn(process.execPath,[server,'--dsh-vision'],{stdio:['pipe','pipe','inherit'],windowsHide:true});
 const pending=new Map();
+const metricsPath=process.env.TFLEX_PILOT_METRICS_143;
 const input=createInterface({input:process.stdin,crlfDelay:Infinity});
 const output=createInterface({input:child.stdout,crlfDelay:Infinity});
 const write=message=>process.stdout.write(JSON.stringify(message)+'\n');
@@ -31,16 +33,26 @@ input.on('line',line=>{
     write({jsonrpc:'2.0',id:request.id,error:{code:-32602,message:'Tool unavailable in targeted passport trial'}});
     return;
   }
-  if(request.id!==undefined&&['initialize','tools/list'].includes(request.method)){
-    pending.set(request.id,request.method);
+  const observed=['initialize','tools/list'].includes(request.method)||metricsPath&&request.method==='tools/call';
+  if(request.id!==undefined&&observed){
+    pending.set(request.id,{method:request.method,tool:request.params?.name,start:performance.now()});
   }
   child.stdin.write(line+'\n');
 });
 output.on('line',line=>{
   if(!line.trim())return;
   const response=JSON.parse(line);
-  const method=pending.get(response.id);
+  const request=pending.get(response.id);
   pending.delete(response.id);
+  const {method,tool,start}=request??{};
+  if(metricsPath&&method==='tools/call'){
+    const content=response.result?.content??[];
+    const frames=content.filter(item=>item.type==='image');
+    appendFileSync(metricsPath,JSON.stringify({tool,seconds:(performance.now()-start)/1000,
+      failed:Boolean(response.error||response.result?.isError),image_count:frames.length,
+      image_base64_chars:frames.reduce((sum,item)=>sum+(item.data?.length??0),0),
+      response_json_bytes:Buffer.byteLength(line)})+'\n');
+  }
   if(method==='initialize'&&response.result)response.result.instructions=instructions;
   if(method==='tools/list'&&Array.isArray(response.result?.tools)){
     response.result.tools=response.result.tools.filter(tool=>tools.has(tool.name));

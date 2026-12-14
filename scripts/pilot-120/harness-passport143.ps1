@@ -50,6 +50,7 @@ $overlay=Join-Path $run 'vision.yml'
 $env:DSH_HOME=Join-Path $run 'home'
 $env:TFLEX_ASSISTANT_DATA=Join-Path $run 'data'
 $env:TFLEX_PILOT_CROPS='1'
+if($Route -eq 'focused'){$env:TFLEX_PILOT_METRICS_143=Join-Path $run 'mcp-times.jsonl'}
 foreach($flag in (Get-ChildItem Env: | Where-Object Name -match '^TFLEX_(STUDY_\d+|OFFLINE_.*)$')){
  [Environment]::SetEnvironmentVariable($flag.Name,$null,'Process')
 }
