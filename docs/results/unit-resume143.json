@@ -1,0 +1,282 @@
+[
+  {
+    "id": 1003,
+    "source_sha256": "927e1105ea99ddf2ce7143a7cb208156865b9fecd43b9dfa4cd77270cc7b356a",
+    "frames": [
+      {
+        "label_id": "L26",
+        "sha256": "e892c81de47ee72de00b523d673168b2789eb97c1ef1e5c7c8f09ee947fad378",
+        "box": [
+          825,
+          715,
+          26,
+          22
+        ]
+      },
+      {
+        "label_id": "L34",
+        "sha256": "7de70fb7d84e915279d491d5e9afa1f40db67abfdf27765521012d5fcee92d87",
+        "box": [
+          1061,
+          756,
+          26,
+          22
+        ]
+      }
+    ],
+    "before": {
+      "accepted": 0,
+      "retry_frames": 1,
+      "items": [
+        {
+          "label_id": "L26",
+          "view_id": "P3",
+          "axis": "X",
+          "kind": "step",
+          "anchors_px": [
+            [
+              749,
+              725
+            ],
+            [
+              926,
+              725
+            ]
+          ],
+          "bases": [
+            "outer",
+            "axis"
+          ],
+          "crop": [
+            825,
+            715,
+            26,
+            22
+          ],
+          "rotation": 0,
+          "frame_id": "4eba758d586e6c71206ad9273525666cf895168edaf2e8c08f671567be0459f3",
+          "source": "page",
+          "status": "UNREADABLE"
+        },
+        {
+          "label_id": "L34",
+          "view_id": "P3",
+          "axis": "X",
+          "kind": "step",
+          "anchors_px": [
+            [
+              749,
+              767
+            ],
+            [
+              1399,
+              767
+            ]
+          ],
+          "bases": [
+            "outer",
+            "axis"
+          ],
+          "crop": [
+            1061,
+            756,
+            26,
+            22
+          ],
+          "rotation": 0,
+          "frame_id": "58dc1981232e6ffb96f369ef2a2d92223f5d4e733e28c4f42853ea64e15bd419",
+          "source": "page",
+          "status": "UNREADABLE"
+        }
+      ]
+    },
+    "after": {
+      "accepted": 0,
+      "retry_frames": 0,
+      "items": [
+        {
+          "label_id": "L26",
+          "view_id": "P3",
+          "axis": "X",
+          "kind": "step",
+          "anchors_px": [
+            [
+              749,
+              725
+            ],
+            [
+              926,
+              725
+            ]
+          ],
+          "bases": [
+            "outer",
+            "axis"
+          ],
+          "crop": [
+            825,
+            715,
+            26,
+            22
+          ],
+          "rotation": 0,
+          "frame_id": "d21e24cc6e3578618f25eb1868d98a98cd82a7e5b6fb3ce53f65284db54fdd0c",
+          "source": "page",
+          "status": "WAITING_SHEET_UNIT",
+          "literal": "15",
+          "value": 15,
+          "reported_kind": "linear"
+        },
+        {
+          "label_id": "L34",
+          "view_id": "P3",
+          "axis": "X",
+          "kind": "step",
+          "anchors_px": [
+            [
+              749,
+              767
+            ],
+            [
+              1399,
+              767
+            ]
+          ],
+          "bases": [
+            "outer",
+            "axis"
+          ],
+          "crop": [
+            1061,
+            756,
+            26,
+            22
+          ],
+          "rotation": 0,
+          "frame_id": "bbdf7c6f4c49816001e419607de4f421a4a6f0508e8a10cf382199a2b2ccc3bd",
+          "source": "page",
+          "status": "WAITING_SHEET_UNIT",
+          "literal": "55",
+          "value": 55,
+          "reported_kind": "linear"
+        }
+      ],
+      "question": {
+        "label_ids": [
+          "L26",
+          "L34"
+        ],
+        "tool": "tflex_read_sheet_unit143",
+        "question": "Уточни единицы для этих надписей по общему примечанию. Если на листе его нет, задай один вопрос пользователю."
+      }
+    },
+    "seconds": {
+      "before": 0.002126299999999901,
+      "after": 0.0023706999999994877
+    },
+    "ready_for_construction": false
+  },
+  {
+    "id": 1022,
+    "source_sha256": "6a61356eb5544fc9d2dbb9b7ca98848fd16368d89276620fcdf68ba7c6dfa917",
+    "frames": [
+      {
+        "label_id": "L25",
+        "sha256": "a1cd97b99e2dc6938e883516d20f287e63fdf0908c4465c5669c4e1362eee52c",
+        "box": [
+          288,
+          600,
+          27,
+          23
+        ]
+      }
+    ],
+    "before": {
+      "accepted": 0,
+      "retry_frames": 1,
+      "items": [
+        {
+          "label_id": "L25",
+          "view_id": "P2",
+          "axis": "Y",
+          "kind": "step",
+          "anchors_px": [
+            [
+              182,
+              611
+            ],
+            [
+              419,
+              611
+            ]
+          ],
+          "bases": [
+            "outer",
+            "axis"
+          ],
+          "crop": [
+            288,
+            600,
+            27,
+            23
+          ],
+          "rotation": 0,
+          "frame_id": "87c676205801831a1e513cf8ff48f333fc746d9a2225eea3702356a3fa868960",
+          "source": "page",
+          "status": "UNREADABLE"
+        }
+      ]
+    },
+    "after": {
+      "accepted": 0,
+      "retry_frames": 0,
+      "items": [
+        {
+          "label_id": "L25",
+          "view_id": "P2",
+          "axis": "Y",
+          "kind": "step",
+          "anchors_px": [
+            [
+              182,
+              611
+            ],
+            [
+              419,
+              611
+            ]
+          ],
+          "bases": [
+            "outer",
+            "axis"
+          ],
+          "crop": [
+            288,
+            600,
+            27,
+            23
+          ],
+          "rotation": 0,
+          "frame_id": "9689bbc732950bfb84ae7ae807253db6079a1f4eadf2285a7be08ba848b4b1d0",
+          "source": "page",
+          "status": "WAITING_SHEET_UNIT",
+          "literal": "40",
+          "value": 40,
+          "reported_kind": "linear"
+        }
+      ],
+      "question": {
+        "label_ids": [
+          "L25"
+        ],
+        "tool": "tflex_read_sheet_unit143",
+        "question": "Уточни единицы для этих надписей по общему примечанию. Если на листе его нет, задай один вопрос пользователю."
+      }
+    },
+    "seconds": {
+      "before": 0.001947400000000016,
+      "after": 0.0021455000000005385
+    },
+    "ready_for_construction": false
+  }
+]

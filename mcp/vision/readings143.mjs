@@ -38,7 +38,7 @@ export function verifiedUnit143(context, ref) {
   return context.units143?.key === key(ref) ? context.units143.confirmed : undefined;
 }
 
-export function verifyLiteral143(answer, sheetUnit) {
+export function verifyLiteral143(answer, sheetUnit, retainPending=false) {
   if (answer.value === null) return {error:'UNREADABLE'};
   if (typeof answer.literal !== 'string' || answer.literal.length > 80) return {error:'READ_LITERAL'};
   const match = /^(\d{1,7}(?:[.,]\d{1,6})?)(?:\s*([\p{L}]+))?$/u.exec(answer.literal.trim());
@@ -50,7 +50,7 @@ export function verifyLiteral143(answer, sheetUnit) {
   const explicit = normalizeUnit(match[2]);
   if (match[2] && !explicit) return {error:'CHECK_LITERAL_UNIT'};
   const unit = explicit ?? sheetUnit?.unit;
-  if (!unit) return {error:'READ_SHEET_UNIT'};
+  if (!unit) return {error:'READ_SHEET_UNIT',...(retainPending?{pending:{value:parsed,literal:answer.literal}}:{})};
   if (normalizeUnit(answer.unit) !== unit) return {error:'CHECK_LITERAL_UNIT'};
   return {literal:answer.literal,unit_source:explicit?'dimension':'sheet_note',unit_frame_id:explicit?null:sheetUnit.frame_id};
 }

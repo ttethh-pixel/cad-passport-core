@@ -82,7 +82,12 @@ try{
     summary.readings=answers;
     summary.answer=(await timed('submit',()=>call('dimension_page',{...pageArgs,page_id,answers}))).structuredContent;
     const issues=summary.answer.reading_questions143??[];
-    if(issues.length){
+    const waiting=summary.answer.observations133?.unit_question143;
+    if(waiting){
+      const rejected=await raw('dimension_page',{...pageArgs,retry_label:waiting.label_ids[0]});
+      assert(rejected.isError&&rejected.content[0]?.text.includes('RETRY_NOT_ALLOWED'));
+      summary.retry={count:0,waiting_labels:waiting.label_ids};
+    }else if(issues.length){
       const retry=await call('dimension_page',{...pageArgs,retry_label:issues[0].label_id});
       summary.retry={count:retry.structuredContent.items.length,label_id:issues[0].label_id};
     }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
-import {dimension133} from '../mcp/vision/observations133.mjs';
+import {dimension133,initial133,resumeUnit143} from '../mcp/vision/observations133.mjs';
 import {unit143, verifiedUnit143, verifyLiteral143} from '../mcp/vision/readings143.mjs';
 
 const require=createRequire(new URL('../mcp/package.json',import.meta.url));
@@ -59,4 +59,39 @@ test('a suspect value is retried alone without dropping other checked page recor
   const result=page({retry_label:'suspect',page_id:retry.page_id,answers:[read(retry.items[0],21,'21')]});
   assert.deepEqual(result.observations133.items[0],partial.observations133.items[0]);
   assert.deepEqual(result.observations133.items.map(row=>row.mm),[10,21]);
+});
+
+test('verified bare readings stay pending and reuse their original frame after a unit note', () => {
+  const state={}, context={}, ref={drawing_id:'drawing',revision:1};
+  const groups=[{page:1,mode:'first',items:[{label_id:'A',view_id:'view',axis:'x',kind:'step',
+    anchors_px:[[12,4],[34,4]],bases:['edge','edge']}]}];
+  const plan={instruction:'Read',groups};
+  const render=label_id=>({label_id,crop:[0,0,4,4],rotation:0,png:'example'});
+  const handling=row=>verifyLiteral143(row,verifiedUnit143(context,ref),true);
+  const page=args=>dimension133(state,ref,plan,{page:1,...args},render,handling);
+  const issued=page({});
+  const row={label_id:'A',frame_id:issued.items[0].frame_id,value:2.5,unit:'mm',kind:'linear',literal:'2,5'};
+  const submitted=page({page_id:issued.page_id,answers:[row]});
+  assert.deepEqual(submitted.accepted,[]);
+  assert.deepEqual(submitted.observations133.unit_question143.label_ids,['A']);
+  assert.equal(submitted.observations133.items[0].status,'WAITING_SHEET_UNIT');
+  assert.equal(submitted.observations133.items[0].literal,'2,5');
+  assert.equal(submitted.observations133.items[0].mm,undefined);
+  assert.throws(()=>page({retry_label:'A'}),/RETRY_NOT_ALLOWED/);
+  const legacy=initial133(state,ref,plan,[{label_id:'A',kind:'linear',value:70,unit:'mm'}]);
+  assert.equal(legacy.items[0].value,2.5);
+  assert.equal(legacy.items[0].status,'WAITING_SHEET_UNIT');
+  const src=new PNG({width:48,height:24});
+  src.data.fill(255);
+  const noteFrame=unit143(context,ref,src,{box:[3,5,42,15]});
+  const unit=unit143(context,ref,src,{frame_id:noteFrame.frame_id,literal:'ALL DIMENSIONS ARE IN INCHES'});
+  assert.equal(unit.status,'SHEET_UNIT_FOR_REVIEW');
+  assert.equal(resumeUnit143(state,{...ref,revision:2},unit.evidence),null);
+  const resumed=resumeUnit143(state,ref,unit.evidence);
+  assert.deepEqual(resumed.resumed_labels,['A']);
+  assert.equal(resumed.observations133.items[0].status,'REVIEW');
+  assert.equal(resumed.observations133.items[0].mm,63.5);
+  assert.equal(resumed.observations133.items[0].frame_id,row.frame_id);
+  assert.equal(resumed.observations133.items[0].literal_evidence.unit_frame_id,noteFrame.frame_id);
+  assert.equal(resumeUnit143(state,ref,unit.evidence),null);
 });

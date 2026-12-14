@@ -4,6 +4,7 @@ import {steppedBores143} from './bores143.mjs';
 import {associateRaisedFeatures143} from './raised-features143.mjs';
 const enabled143=mode=>enabled136('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_143);
 const reading143=()=>enabled143('reading');
+const unitResume143=()=>reading143()&&process.env.TFLEX_UNIT_RESUME_143==='1';
 import {issueChain140,submitChain140} from './chain-frames140.mjs';
 import {checkChainValues140} from './chain-values140.mjs';
 const enabled140=()=>enabled139()&&process.env.TFLEX_STUDY_140==='combined';
@@ -32,7 +33,7 @@ import {correction134,local134} from './correction134.mjs';
 import {arrows134} from './arrows134.mjs';
 const enabled134=mode=>enabled133('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_134);
 import {held133,context133} from './held133.mjs';
-import {dimension133,initial133,local133,summary133} from './observations133.mjs';
+import {dimension133,initial133,local133,summary133,resumeUnit143} from './observations133.mjs';
 const enabled133=mode=>enabled132('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_133);
 import {detail132} from './detail132.mjs';
 import {centers132,centerDatums132} from './centers132.mjs';
@@ -312,7 +313,11 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
-  if(name==='tflex_read_sheet_unit143'&&reading143())return {...base,...unit143(c,base,c.src,a)};
+  if(name==='tflex_read_sheet_unit143'&&reading143()){
+    const result=unit143(c,base,c.src,a);
+    const resumed=unitResume143()&&result.status==='SHEET_UNIT_FOR_REVIEW'?resumeUnit143(c.interpretation,base,result.evidence):null;
+    return {...base,...result,...resumed};
+  }
   if(name==='tflex_chain_readings140'&&enabled140())return {...base,...submitChain140(c,base,a,checkChainValues140)};
   if(name==='tflex_review_pdf_reading'&&enabled136('pdf'))return {...base,...submitPdfReading136(c,base,a)};
   if(name==='tflex_detect_labels'&&a.pdf_box!==undefined){
@@ -516,7 +521,7 @@ export async function runVision(store,name,a,preview){
     }
     if(a.retry_label!==undefined&&!enabled133('readings'))throw Error('RETRY_DISABLED');
     const handle=a.correct_label!==undefined?correction134:enabled133('readings')?dimension133:page132;
-    const checkLiteral=reading143()?row=>verifyLiteral143(row,verifiedUnit143(c,base)):undefined;
+    const checkLiteral=reading143()?row=>verifyLiteral143(row,verifiedUnit143(c,base),unitResume143()&&a.correct_label===undefined):undefined;
     return {...base,...handle(state,base,queue132(ctx),a,id=>{
       const l=found.find(x=>x.id===id);
       if(!l)throw Error('UNKNOWN_LABEL');

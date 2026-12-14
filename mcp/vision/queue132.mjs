@@ -49,10 +49,11 @@ export function page132(state,ref,plan,args,render,checkLiteral){
    if(r.value!==null&&(!['linear',page.items.find(t=>t.label_id===r.label_id).kind].includes(r.kind)||r.value===undefined))
      throw Error('CHECK_KIND');
   }
-  const verified=new Map(),questions=[];
+  const verified=new Map(),questions=[],pendingUnit=[];
   const screened=checkLiteral?rows.map(row=>{
     const evidence=checkLiteral(row);
     if(!evidence.error){verified.set(row.label_id,evidence);return row}
+    if(evidence.pending)pendingUnit.push({label_id:row.label_id,frame_id:row.frame_id,kind:row.kind,...evidence.pending});
     if(evidence.error!=='UNREADABLE')questions.push({label_id:row.label_id,frame_id:row.frame_id,code:evidence.error});
     return {...row,value:null};
   }):rows;
@@ -60,6 +61,7 @@ export function page132(state,ref,plan,args,render,checkLiteral){
   if(checkLiteral){
     bound.accepted=bound.accepted.map(row=>({...row,literal_evidence:verified.get(row.label_id)}));
     bound.reading_questions143=questions;
+    if(pendingUnit.length)bound.pending_unit143=pendingUnit;
   }
   if(bound.rejected.some(r=>r.code!=='UNREADABLE'))throw Error('CHECK_READING');
   issued.closed=true;
