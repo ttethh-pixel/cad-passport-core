@@ -1,6 +1,6 @@
 # 137 · Подтверждение роли вида и перенос локальных размеров
 
-[Цель проекта](../GOAL.md) · [Итоги 136](results/bindings136.md) · [Протокол](iteration-protocol.md)
+[Итоги 137](results/bindings137.md) · [Исследования](research-137.md) · [Цель проекта](../GOAL.md) · [Итоги 136](results/bindings136.md) · [Протокол](iteration-protocol.md)
 
 Цель прогона поставила GPT‑6.3 Astra по итогам сравнения 136. Реализацию и проверку ведёт GPT‑6.2 Sol.
 
