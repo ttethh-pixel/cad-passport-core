@@ -1,6 +1,6 @@
 # 136 · Восстановление опор и проверка противоречивых направлений
 
-[Цель](../GOAL.md) · [Итоги 135](results/bindings135.md) · [Протокол](iteration-protocol.md)
+[Итоги 136](results/bindings136.md) · [Исследования](research-136.md) · [Цель](../GOAL.md) · [Итоги 135](results/bindings135.md) · [Протокол](iteration-protocol.md)
 
 ## По каким причинам теряются данные
 

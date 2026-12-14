@@ -1,5 +1,7 @@
 # T-FLEX MCP для DeepSeek Harness
 
+[Эксперимент 136](docs/results/bindings136.md) · Опоры 148 → 151 из 244, оси 39 → 41 из 52. [Время](docs/results/136-time.md) 5,819 с на лист, повтор 5,088 с. [Цель 137](docs/plan-137.md).
+
 [Эксперимент 135](docs/results/bindings135.md) · Опоры 144 → 148 из 244, доступны для чтения 98 → 103 из 126. [Время](docs/results/135-time.md) 5,790 с на лист, повтор 4,663 с. [План 136](docs/plan-136.md).
 
 [Эксперимент 134](docs/results/bindings134.md) · 98 запросов чтения, 9 спорных. На двух PDF проверены 7 пар выносных. [Время](docs/results/134-time.md) · [План 135](docs/plan-135.md) · [Цель](GOAL.md).
