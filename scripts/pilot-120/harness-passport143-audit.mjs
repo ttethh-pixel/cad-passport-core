@@ -48,6 +48,10 @@ function trace(events) {
     ocr_rows_sent:batches.reduce((count,event)=>count+(event.input?.rows?.length??0),0),
     calls_before_first_interpretation:firstInterpretation<0?null:firstInterpretation,
     interpretations_completed:completed('tflex_interpret_sheet').length,
+    interpretations_inside_prepare:prepares.filter(event=>{
+      const report=output(event)?.engineering_first143;
+      return Array.isArray(report?.roles?.views)&&report.ready_for_construction===false;
+    }).length,
     any_ready_for_construction:calls.some(event=>output(event)?.ready_for_construction===true)
   }};
 }
@@ -90,7 +94,7 @@ const reports=ids.map(id=>{
   const payload=finished?.type==='final'&&typeof finished.text==='string'?parse(finished.text):null;
   const structure=payload&&!Array.isArray(payload)&&['NEEDS_EVIDENCE','PASSPORT_FOR_REVIEW'].includes(payload.status)&&
     [payload.views,payload.features,payload.unresolved].every(Array.isArray);
-  const inspected=counts.interpretations_completed>0;
+  const inspected=counts.interpretations_completed+counts.interpretations_inside_prepare>0;
   const valid=run.exit_code===0&&finished?.reason?.kind==='completed'&&fresh&&inspected&&
     otherAccess.length===0&&!counts.any_ready_for_construction&&Boolean(structure);
   return {
