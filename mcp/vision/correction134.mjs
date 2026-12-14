@@ -47,6 +47,13 @@ export function local134(state,ref,sheet,views){
  const active=(sheet.views132?.chains??[]).filter(c=>c.code==='REVIEW')
   .map(c=>[c.total_id,...c.part_ids]);
  const incoming=local133({},ref,sheet).items;
+ if(views&&(
+   incoming.some(r=>!views.has(r.view_id))||
+   active.flat().some(id=>{
+    const current=incoming.find(r=>r.label_id===id),old=log.entries.get(id);
+    return !current||!views.has(current.view_id)||(old&&!views.has(old.view_id));
+   })
+ ))throw Error('OUTSIDE_REVIEW_SCOPE');
  const blocked=new Set();
  // Partial confirmation cannot introduce a chain or silently reverse its view.
  const directions=log.directions135??=new Map();

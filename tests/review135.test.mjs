@@ -69,3 +69,13 @@ test('partial answers cannot create new chains or swap front and back with ident
  assert(res.items.slice(0,3).every(r=>r.status==='CHECK_CHAIN'));
  assert(res.items.slice(3).every(r=>r.status==='REVIEW'));
 });
+
+test('internal callers cannot pass additional active chains outside the declared views',()=>{
+ const state={review135:true};
+ const partial=()=>local134(state,ref,sample(),new Set(['u']));
+ assert.throws(partial,/OUTSIDE_REVIEW_SCOPE/);
+ assert.deepEqual(summary133(state,ref).items,[]);
+ const before=structuredClone(local134(state,ref,sample()));
+ assert.throws(partial,/OUTSIDE_REVIEW_SCOPE/);
+ assert.deepEqual(summary133(state,ref),before);
+});
