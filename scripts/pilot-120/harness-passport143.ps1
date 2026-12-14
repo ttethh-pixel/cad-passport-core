@@ -2,7 +2,8 @@ param(
  [Parameter(Mandatory)][string]$SourceImage,
  [Parameter(Mandatory)][string]$ProviderPatch,
  [Parameter(Mandatory)][string]$NewWorkPath,
- [ValidateSet('base','combined')][string]$Mode='combined'
+ [ValidateSet('base','combined')][string]$Mode='combined',
+ [ValidateSet('standard','focused')][string]$Route='standard'
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
@@ -22,6 +23,13 @@ $inputFile=Join-Path $run $sourceName
 Copy-Item -LiteralPath $source.FullName -Destination $inputFile
 $node=(Get-Command node.exe -ErrorAction Stop).Source.Replace("'","''")
 $mcp=(Join-Path $root 'mcp').Replace("'","''")
+$serverArgs="['./engineer-server.mjs', '--dsh-vision']"
+$nextTools='Затем tflex_start_analysis и tflex_interpret_sheet для текущего листа.'
+if($Route -eq 'focused'){
+ $focused=(Join-Path $root 'scripts/pilot-120/early-geometry-server143.mjs').Replace("'","''")
+ $serverArgs="['$focused']"
+ $nextTools='Сразу после этого вызови tflex_interpret_sheet для текущего листа.'
+}
 $patch=@"
 - insert:
     - id: tflex-passport143
@@ -30,7 +38,7 @@ $patch=@"
         serverName: tflex
         transport: stdio
         command: '$node'
-        args: ['./engineer-server.mjs', '--dsh-vision']
+        args: $serverArgs
         cwd: '$mcp'
         toolCallTimeoutMs: 120000
         startupTimeoutMs: 30000
@@ -52,7 +60,7 @@ foreach($n in 118..141){
 if($Mode -eq 'combined'){$env:TFLEX_STUDY_143='combined'}
 $prompt=@"
 Составь паспорт детали с нуля по единственному исходному изображению. Работай только через MCP tflex и его кадры. Запрещены shell, поиск/открытие других файлов, библиотека, готовые паспорта, вызовы CAD и построение.
-1. Вызови tflex_prepare_drawing_passport с image_path '$inputFile', passport_mode fresh и user_request 'Составь паспорт с нуля'. Затем tflex_start_analysis и tflex_interpret_sheet для текущего листа.
+1. Вызови tflex_prepare_drawing_passport с image_path '$inputFile', passport_mode fresh и user_request 'Составь паспорт с нуля'. $nextTools
 2. Сверь виды, внешний профиль, отверстия, выступы, вырезы и базы. Используй возвращённые кандидаты и координаты для выбора фрагментов. Читай надписи по выданным кадрам. Пиксельные расстояния не дают номинал. Если доступен tflex_read_sheet_unit143, используй его для реально видимого общего примечания. В новом маршруте отдавай буквальную надпись в literal. Если основания или номинал не подтверждены, укажи точную причину.
 3. Верни только JSON с полями status (PASSPORT_FOR_REVIEW либо NEEDS_EVIDENCE), views, features, unresolved. features содержит конструктивные элементы, их расположение и подтверждённые параметры; для каждого параметра укажи вид, буквальную надпись, метку или область в пикселях, две опоры где применимо. unresolved указывает вид, область и конкретный вопрос. Не разрешай построение и не выводи текст вне JSON.
 "@
@@ -64,5 +72,5 @@ try{
 }finally{Pop-Location}
 if(Select-String -LiteralPath (Join-Path $run 'stderr.log') -Pattern 'tflex-passport143 .*initial connection|server instructions exceed' -Quiet){$status=91}
 $hash=(Get-FileHash -LiteralPath $inputFile).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
+[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; route=$Route; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
 exit $status

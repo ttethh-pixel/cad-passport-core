@@ -18,20 +18,48 @@ const line=value=>typeof value==='string'&&value.trim().length>0;
 const sourceBoundRow=row=>row&&line(row.view_id??row.view??row['вид'])&&
   (Array.isArray(row.source_box_px??row.box_px??row.box??row.roi??row['область'])||
     line(row.label_id??row.frame_id??row.region));
+const normalize=name=>name.replace(/^mcp__tflex__/,'');
+
+function trace(events) {
+  const calls=events.filter(event=>event.type==='tool_call');
+  const actions=calls.filter(event=>event.tool.startsWith('mcp__tflex__')).map(event=>normalize(event.tool));
+  const returned=new Map(events.filter(event=>event.type==='tool_result').map(event=>[event.callId,event]));
+  const completed=tool=>calls.filter(event=>normalize(event.tool)===tool&&returned.get(event.callId)?.status==='completed');
+  const output=event=>{
+    const result=returned.get(event.callId)?.result;
+    return typeof result==='string'?parse(result):result??null;
+  };
+  const batches=completed('tflex_read_and_continue');
+  const fullAnalysis=completed('tflex_start_analysis');
+  const firstInterpretation=actions.indexOf('tflex_interpret_sheet');
+  return {calls,actions,counts:{
+    detected_labels:fullAnalysis.length?output(fullAnalysis[0])?.detected??null:null,
+    ocr_batches_issued:batches.filter(event=>output(event)?.status==='needs_model_ocr'&&output(event)?.batch_id).length,
+    ocr_rows_sent:batches.reduce((count,event)=>count+(event.input?.rows?.length??0),0),
+    calls_before_first_interpretation:firstInterpretation<0?null:firstInterpretation,
+    interpretations_completed:completed('tflex_interpret_sheet').length,
+    any_ready_for_construction:calls.some(event=>output(event)?.ready_for_construction===true)
+  }};
+}
+
 const reports=ids.map(id=>{
   const dir=path.join(root,id);
   const file=path.join(dir,'run.json');
-  if(!fs.existsSync(file))return {id,status:'NOT_FINISHED'};
+  if(!fs.existsSync(file)){
+    const journal=path.join(dir,'events.jsonl');
+    if(!fs.existsSync(journal))return {id,status:'NOT_STARTED'};
+    const events=fs.readFileSync(journal,'utf8').split(/\r?\n/).map(parse).filter(Boolean);
+    const current=trace(events);
+    return {id,status:'NOT_FINISHED',last_tool:current.actions.at(-1)??null,trace:current.counts};
+  }
   const run=read(file),entries=fs.readdirSync(dir).filter(name=>/^input\.(?:png|jpe?g)$/i.test(name));
   assert.equal(entries.length,1);
   const input=path.resolve(dir,entries[0]);
   assert.equal(sha(fs.readFileSync(input)),run.source_sha256);
   const log=fs.readFileSync(path.join(dir,'events.jsonl'));
   const events=log.toString('utf8').replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(JSON.parse);
-  const calls=events.filter(event=>event.type==='tool_call');
+  const {calls,actions,counts}=trace(events);
   const finished=events.at(-1);
-  const normalize=name=>name.replace(/^mcp__tflex__/,'');
-  const actions=calls.filter(event=>event.tool.startsWith('mcp__tflex__')).map(event=>normalize(event.tool));
   const preparation=calls.filter(event=>normalize(event.tool)==='tflex_prepare_drawing_passport');
   const fresh=preparation.length===1&&preparation[0].input?.passport_mode==='fresh'&&
     path.resolve(dir,preparation[0].input.image_path??'.')===input;
@@ -48,13 +76,13 @@ const reports=ids.map(id=>{
   const payload=finished?.type==='final'&&typeof finished.text==='string'?parse(finished.text):null;
   const structure=payload&&!Array.isArray(payload)&&['NEEDS_EVIDENCE','PASSPORT_FOR_REVIEW'].includes(payload.status)&&
     [payload.views,payload.features,payload.unresolved].every(Array.isArray);
-  const inspected=actions.includes('tflex_interpret_sheet');
+  const inspected=counts.interpretations_completed>0;
   const valid=run.exit_code===0&&finished?.reason?.kind==='completed'&&fresh&&inspected&&
-    otherAccess.length===0&&Boolean(structure);
+    otherAccess.length===0&&!counts.any_ready_for_construction&&Boolean(structure);
   return {
-    id,source_sha256:run.source_sha256,events_sha256:sha(log),seconds:run.seconds,
+    id,route:run.route??'standard',source_sha256:run.source_sha256,events_sha256:sha(log),seconds:run.seconds,
     status:valid?payload.status:'UNQUALIFIED',reported_status:structure?payload.status:null,
-    fresh,inspected,other_access:otherAccess,calls:actions,
+    fresh,inspected,other_access:otherAccess,calls:actions,trace:counts,
     features:structure?payload.features.length:0,
     unresolved:structure?payload.unresolved.length:0,
     addressed_questions:structure?payload.unresolved.filter(row=>sourceBoundRow(row)&&line(row.question??row['вопрос'])).length:0,
