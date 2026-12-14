@@ -1,0 +1,92 @@
+[
+  {
+    "drawing": 1020,
+    "variant": "before",
+    "source_sha256": "740d2cf009bd4c5c2f2ee83984146405a7dec5128552fc578b57419357ab247f",
+    "id": "L31",
+    "crop": [
+      1387,
+      740,
+      27,
+      22
+    ],
+    "previous_crop": null,
+    "sha256": "f5718e8fb4f1d09fa6ddb4b66de7b1fc091f1bab361bcd7f6e992bf6a99fa70e",
+    "ready_for_construction": false,
+    "seconds": {
+      "prepare": 0.34891029999999995,
+      "interpret": 8.180748900000001,
+      "target_frame": 0.005528299999999944
+    }
+  },
+  {
+    "drawing": 1052,
+    "variant": "before",
+    "source_sha256": "1b1739f8c7c91b6465474c8803a3eca63f0a54de53a36cf697576d89beac05bb",
+    "id": "L29",
+    "crop": [
+      1465,
+      946,
+      26,
+      22
+    ],
+    "previous_crop": null,
+    "sha256": "050c9792bebe29ff3e01dc2722328b27dbc6ff55381f867cd30e616e8b843335",
+    "ready_for_construction": false,
+    "seconds": {
+      "prepare": 0.353052099999999,
+      "interpret": 5.475833999999999,
+      "target_frame": 0.0058333000000002355
+    }
+  },
+  {
+    "drawing": 1020,
+    "variant": "after",
+    "source_sha256": "740d2cf009bd4c5c2f2ee83984146405a7dec5128552fc578b57419357ab247f",
+    "id": "L31",
+    "crop": [
+      1348,
+      733,
+      66,
+      30
+    ],
+    "previous_crop": [
+      1387,
+      740,
+      27,
+      22
+    ],
+    "sha256": "9fc399bd5215ebf4ec37e9fb846cda47166adc8a7b4cc561365abd90d14ebcb9",
+    "ready_for_construction": false,
+    "seconds": {
+      "prepare": 0.4002425000000003,
+      "interpret": 8.9255847,
+      "target_frame": 0.010804599999999482
+    }
+  },
+  {
+    "drawing": 1052,
+    "variant": "after",
+    "source_sha256": "1b1739f8c7c91b6465474c8803a3eca63f0a54de53a36cf697576d89beac05bb",
+    "id": "L29",
+    "crop": [
+      1425,
+      940,
+      66,
+      29
+    ],
+    "previous_crop": [
+      1465,
+      946,
+      26,
+      22
+    ],
+    "sha256": "1f8d9f1554de5cfdda52d00d14d6f3b89d874f2cb7daf5ca0a6f5777fdd53b23",
+    "ready_for_construction": false,
+    "seconds": {
+      "prepare": 0.4458943999999974,
+      "interpret": 5.623840700000001,
+      "target_frame": 0.006945700000000215
+    }
+  }
+]

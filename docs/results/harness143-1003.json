@@ -1,0 +1,147 @@
+{
+  "id": "1003",
+  "route": "attached",
+  "source_sha256": "927e1105ea99ddf2ce7143a7cb208156865b9fecd43b9dfa4cd77270cc7b356a",
+  "events_sha256": "f4b11b642cdfc842d665444103caaf397cefa4e3b823a797579cb3dafcb7b412",
+  "seconds": 300.1280581,
+  "status": "TIMED_OUT",
+  "reported_status": null,
+  "fresh": true,
+  "inspected": true,
+  "other_access": [],
+  "calls": [
+    "tflex_prepare_drawing_passport",
+    "tflex_detect_labels",
+    "tflex_detect_labels",
+    "tflex_detect_labels",
+    "tflex_interpret_sheet",
+    "tflex_detect_labels",
+    "tflex_read_sheet_unit143",
+    "tflex_detect_labels",
+    "tflex_detect_labels",
+    "tflex_check_readings",
+    "tflex_review_features"
+  ],
+  "trace": {
+    "prepare_attempts": 1,
+    "prepare_successes": 1,
+    "prioritized_frames_issued": 40,
+    "dimension_rows_accepted": 0,
+    "dimension_rows_waiting_for_unit": 0,
+    "sheet_unit_confirmed": false,
+    "detected_labels": null,
+    "ocr_batches_issued": 0,
+    "ocr_rows_sent": 0,
+    "calls_before_first_interpretation": 4,
+    "interpretations_completed": 1,
+    "interpretations_inside_prepare": 0,
+    "any_ready_for_construction": false
+  },
+  "performance": {
+    "mcp_seconds": 6.967107500000011,
+    "other_wall_seconds": 293.1609506,
+    "image_count": 41,
+    "mcp_tools": [
+      {
+        "tool": "tflex_prepare_drawing_passport",
+        "seconds": 0.2824330000000009,
+        "failed": false,
+        "image_count": 1,
+        "image_base64_chars": 140448,
+        "response_json_bytes": 147306
+      },
+      {
+        "tool": "tflex_interpret_sheet",
+        "seconds": 6.532808800000001,
+        "failed": false,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 121831
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.004132299999997486,
+        "failed": false,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 19256
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.02470350000000326,
+        "failed": false,
+        "image_count": 8,
+        "image_base64_chars": 14056,
+        "response_json_bytes": 20528
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.03421249999999418,
+        "failed": false,
+        "image_count": 8,
+        "image_base64_chars": 19172,
+        "response_json_bytes": 25638
+      },
+      {
+        "tool": "tflex_interpret_sheet",
+        "seconds": 0.003642600000006496,
+        "failed": false,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 121800
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.011695100000011735,
+        "failed": false,
+        "image_count": 8,
+        "image_base64_chars": 6144,
+        "response_json_bytes": 12096
+      },
+      {
+        "tool": "tflex_read_sheet_unit143",
+        "seconds": 0.0019302999999781605,
+        "failed": true,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 183
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.03272260000000824,
+        "failed": false,
+        "image_count": 8,
+        "image_base64_chars": 29416,
+        "response_json_bytes": 36014
+      },
+      {
+        "tool": "tflex_detect_labels",
+        "seconds": 0.032606899999984305,
+        "failed": false,
+        "image_count": 8,
+        "image_base64_chars": 28496,
+        "response_json_bytes": 35107
+      },
+      {
+        "tool": "tflex_check_readings",
+        "seconds": 0.0019694000000017695,
+        "failed": false,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 2039
+      },
+      {
+        "tool": "tflex_review_features",
+        "seconds": 0.004250500000023748,
+        "failed": false,
+        "image_count": 0,
+        "image_base64_chars": 0,
+        "response_json_bytes": 2251
+      }
+    ]
+  },
+  "features": 0,
+  "unresolved": 0,
+  "addressed_questions": 0,
+  "native_cad_verified": false
+}

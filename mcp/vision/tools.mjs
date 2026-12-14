@@ -1,3 +1,4 @@
+import {leaderReading143} from './leader-reading143.mjs';
 import {unit143,verifiedUnit143,verifyLiteral143} from './readings143.mjs';
 import {outerSupports143} from './outer-supports143.mjs';
 import {steppedBores143} from './bores143.mjs';
@@ -5,6 +6,13 @@ import {associateRaisedFeatures143} from './raised-features143.mjs';
 const enabled143=mode=>enabled136('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_143);
 const reading143=()=>enabled143('reading');
 const unitResume143=()=>reading143()&&process.env.TFLEX_UNIT_RESUME_143==='1';
+function readingCrop143(src,label,rotation){
+  const context=rotation===undefined&&reading143()&&process.env.TFLEX_LEADER_CONTEXT_143==='1'
+    ?leaderReading143(src,label):null;
+  if(!context)return labelCrop(src,label,rotation);
+  return {...labelCrop(src,{...label,reading_box120:context.box}),
+    previous_crop_px:label.reading_box120,leader_shelf_px:context.shelf,leader_shelf_y_px:context.shelf_y};
+}
 import {issueChain140,submitChain140} from './chain-frames140.mjs';
 import {checkChainValues140} from './chain-values140.mjs';
 const enabled140=()=>enabled139()&&process.env.TFLEX_STUDY_140==='combined';
@@ -526,7 +534,7 @@ export async function runVision(store,name,a,preview){
       const l=found.find(x=>x.id===id);
       if(!l)throw Error('UNKNOWN_LABEL');
       const crop=state.crops124?.get(id);
-      return labelCrop(c.src,crop?{...l,reading_box120:crop}:l);
+      return readingCrop143(c.src,crop?{...l,reading_box120:crop}:l);
     },checkLiteral)};
   }
   if(name==='tflex_interpret_sheet'){
@@ -857,7 +865,7 @@ export async function runVision(store,name,a,preview){
     }
     const images=!!(a.include_images||a.label_ids),result=pageOf(selected,a,images);
     return {...base,...result,items:result.items.map(l=>({...l,tile:tiles(r.source).findIndex(b=>contains(b,center(l.box)))+1,candidates:linked(r,l).map(c=>c.id)})),
-      fragments:images?result.items.map(l=>labelCrop(c.src,l,a.rotation)):[],
+      fragments:images?result.items.map(l=>a.label_ids?readingCrop143(c.src,l,a.rotation):labelCrop(c.src,l,a.rotation)):[],
       instruction:'Запиши text, kind, role, label_id через tflex_vision_sweep record. Не пересчитывай рамки. Если есть next_offset, продолжай с more=true. При сомнении проверь detail с контекстом.'};
   }
   if(name==='tflex_verify_passport'){

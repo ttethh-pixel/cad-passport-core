@@ -4,6 +4,8 @@ import {createRequire} from 'node:module';
 import {dimension133,initial133,resumeUnit143} from '../mcp/vision/observations133.mjs';
 import {unit143, verifiedUnit143, verifyLiteral143} from '../mcp/vision/readings143.mjs';
 
+import {leaderReading143} from '../mcp/vision/leader-reading143.mjs';
+
 const require=createRequire(new URL('../mcp/package.json',import.meta.url));
 const {PNG}=require('pngjs');
 
@@ -103,4 +105,19 @@ test('the experimental parser preserves a symmetric tolerance without replacing 
   assert.equal(verifyLiteral143({...row,value:.05},undefined,true).error,'CHECK_LITERAL_VALUE');
   assert.equal(verifyLiteral143({...row,literal:'8 ±50 mm'},undefined,true).error,'CHECK_LITERAL_TOLERANCE');
   assert.equal(verifyLiteral143({...row,literal:'8 ±0,05 / 12'},undefined,true).error,'CHECK_LITERAL');
+});
+
+test('addressed horizontal crops preserve a prefix supported by a leader shelf', () => {
+  const src=new PNG({width:130,height:80});
+  src.data.fill(255);
+  const mark=(x,y)=>src.data.fill(0,4*(y*src.width+x),4*(y*src.width+x)+3);
+  const label={box:[30,20,80,38],reading_box120:[74,27,26,22],rotation:0};
+  for(let x=34;x<=101;x++)mark(x,49);
+  for(let y=33;y<=45;y++){mark(45,y);mark(46,y);}
+  assert.equal(leaderReading143(src,label),null,'a flat line alone is insufficient');
+  for(let step=1;step<=12;step++)mark(34-step,49+step);
+  assert.deepEqual(leaderReading143(src,label),{box:[32,20,71,31],shelf_y:49,shelf:[34,101]});
+  assert.equal(leaderReading143(src,{...label,turn120:90}),null);
+  for(let y=33;y<=45;y++)src.data.fill(255,4*(y*src.width+45),4*(y*src.width+47));
+  assert.equal(leaderReading143(src,label),null,'an empty prefix field is insufficient');
 });
