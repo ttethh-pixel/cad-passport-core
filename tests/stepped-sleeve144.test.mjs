@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {steppedSleeve144} from '../mcp/vision/stepped-sleeve144.mjs';
+import {namedSteppedSleeve,namedSteppedSleeveChecks} from '../mcp/named-stepped-sleeve.mjs';
+import {steppedSleeve144,sleeveStations144} from '../mcp/vision/stepped-sleeve144.mjs';
 
 const mark=(ref,kind,value,through=false)=>({ref,field:'value',kind,value,through,box:[227,140,25,14]});
 const marks=[mark('wide','diameter',26),mark('narrow','diameter',18),mark('through','diameter',10,true)];
@@ -42,4 +43,22 @@ test('ambiguous step, non-concentric projection or opaque channel leave no proof
  assert.equal(steppedSleeve144(draft,{circles:[{...circles[0],center:[452,123]},...circles.slice(1)]},graph,marks,views,draw()),null);
  const ambiguous={edges:[...graph.edges,{...graph.edges.at(-1),id:'duplicate'}]};
  assert.equal(steppedSleeve144(draft,{circles},ambiguous,marks,views,draw()),null);
+});
+
+test('builds one named revolution for two bands with one continuous bore',()=>{
+ const p=steppedSleeve144({...draft,ops:[['ring',26,10,20]]},{circles},graph,marks,views,draw());
+ assert.deepEqual(sleeveStations144(p,true),[[0,26,10],[6,26,10],[6,18,10],[20,18,10]]);
+ assert.deepEqual(sleeveStations144({...p,step_from_bottom:false})[1][0],['sub','length','step']);
+ const compiled={accepted:true,steps:[{key:'revolved_final'}],material_regions:[
+  {start:0,end:6,outer:[26,26],inner:[10,10]},
+  {start:6,end:20,outer:[18,18],inner:[10,10]}
+ ]};
+ const construction=[{type:'revolved',feature_id:'f1'}];
+ const [profile,revolve]=namedSteppedSleeve(compiled,construction);
+ assert.equal(profile.args.bind_section_coordinates,true);
+ assert.equal(revolve.key,'revolved_final');
+ assert.equal(revolve.id,'revolve_profile');
+ assert.deepEqual(namedSteppedSleeveChecks(compiled,construction)[0].checks.map(c=>c.kind),['bounds','face','face','bore_z']);
+ compiled.material_regions[1].inner=[8,8];
+ assert.throws(()=>namedSteppedSleeve(compiled,construction),/THROUGH_BORE/);
 });

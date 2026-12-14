@@ -138,6 +138,7 @@ import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
 import {autoProjection,contours} from './contours.mjs';
+import {steppedSleeve144,sleeveStations144,committedSleeve144} from './stepped-sleeve144.mjs';
 import {holeDatum144} from './hole-datum144.mjs';
 import {committedRingArray144} from './ring-array-proof144.mjs';
 import {closeBoreQuestions144} from './resolve-holes144.mjs';
@@ -838,7 +839,21 @@ export async function runVision(store,name,a,preview){
     return {...base,...reviewEvidence(r,c.src,g,a.draft,shapeDraft(r,g,a.draft),a.reading,a.offset,a.limit,a.include_datum_views)};
   }
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
-    const audit=reviewFeatures(await interpretation(),a.draft,name==='tflex_commit_shape');
+    let sleeve;
+    if(checkpoint144()&&a.draft?.reviewed_sleeve144===true){
+      const g=await drawing(c);
+      const provisional=shapeDraft(r,g,a.draft);
+      const geometryRecord={...r,body:provisional.body};
+      const graph=dimensionGraph(geometryRecord,c.src,g);
+      sleeve=steppedSleeve144(a.draft,g,graph,catalogue(r),provisional.body.passport.views,c.src);
+      if(!sleeve||sleeve.axial_line.axis!=='y'||a.draft.ops.length!==1||
+        JSON.stringify(a.draft.ops[0][1])!==JSON.stringify(sleeveStations144(sleeve))||
+        JSON.stringify(a.draft.pairs)!==JSON.stringify([sleeve.projection])){
+        throw Error('SLEEVE_SUPPORT_NOT_CONFIRMED');
+      }
+    }
+    const auditDraft=sleeve?{...a.draft,ops:[['turn',sleeveStations144(sleeve,true)]]}:a.draft;
+    const audit=reviewFeatures(await interpretation(),auditDraft,name==='tflex_commit_shape');
     const structural=enabled117('schema')&&checkReplacement117(a.draft);
     if(structural){
       audit.blocked=true;audit.blockers.push(structural.code);audit.advice+=' '+structural.advice;
@@ -848,7 +863,7 @@ export async function runVision(store,name,a,preview){
     if(cal?.blocked){audit.blocked=true;audit.blockers.push(cal.code);audit.advice+=' '+cal.advice;}
     if(audit.blocked)return {...base,status:'failed',feature_review:audit,can_recover:name==='tflex_assess_shape'&&recoverable114(a.draft,audit),error:{code:'FEATURE_CONFLICT'}};
     base.feature_review=audit;
-    const draft=shapeDraft(r,await drawing(c),a.draft);
+    const draft=shapeDraft(r,await drawing(c),a.draft,sleeve?.projection);
     if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems,operation_audit:draft.operation_audit,
       projection_review:checkProportions((await sheet()).report,a.draft.size_mm)};
     if(r.body.features.length)throw Error('Use tflex_resolve_analysis_issue to preserve existing features');
@@ -930,8 +945,10 @@ export async function runVision(store,name,a,preview){
     }
     const note=verifiedUnit143(c,base);
     const analysis=await graph();
-    const ring=committedRingArray144(r,await drawing(c),catalogue(r),analysis);
-    const checked=rows.map(row=>({id:row.candidate_id,evidence:serviceEvidence144(r,c.src,analysis.edges,note,row,ring)}));
+    const g=await drawing(c),marks=catalogue(r);
+    const ring=committedRingArray144(r,g,marks,analysis);
+    const sleeve=committedSleeve144(r,g,analysis,marks,c.src);
+    const checked=rows.map(row=>({id:row.candidate_id,evidence:serviceEvidence144(r,c.src,analysis.edges,note,row,ring,sleeve)}));
     const accepted=checked.filter(row=>row.evidence);
     const unresolved=checked.filter(row=>!row.evidence).map(row=>row.id);
     if(!accepted.length)return {...base,accepted,unresolved,closed_tiles:[]};
@@ -1009,9 +1026,11 @@ export async function runVision(store,name,a,preview){
         result.reread={total:queue.length,items:queue.slice(0,12),tool:'tflex_read_batch',limit:1,context:true};
         if(checkpointDirectory){
           const note=verifiedUnit143(c,base);
-          const ring=committedRingArray144(r,await drawing(c),catalogue(r),analysis);
+          const g=await drawing(c),marks=catalogue(r);
+          const ring=committedRingArray144(r,g,marks,analysis);
+          const sleeve=committedSleeve144(r,g,analysis,marks,c.src);
           result.reread.service_items=queue.flatMap(row=>{
-            const kind=row.candidate&&serviceCategory144(r,c.src,analysis.edges,note,row.candidate,ring);
+            const kind=row.candidate&&serviceCategory144(r,c.src,analysis.edges,note,row.candidate,ring,sleeve);
             return kind?[{...row,service_kind:kind}]:[];
           }).slice(0,24);
         }

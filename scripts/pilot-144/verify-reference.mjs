@@ -7,8 +7,8 @@ import {fileURLToPath} from 'node:url';
 import {McpClient} from '../../tests/mcp-client.mjs';
 
 const [grb,input,referenceFile,output,pidArg,mode]=process.argv.slice(2);
-assert(grb&&input&&referenceFile&&output&&pidArg,'Usage: node verify-reference.mjs model.grb input.png review-only/manifest.json new-output pid [edit-z]');
-assert(mode===undefined||mode==='edit-z');
+assert(grb&&input&&referenceFile&&output&&pidArg,'Usage: node verify-reference.mjs model.grb input.png review-only/manifest.json new-output pid [edit-z|edit-upper]');
+assert(mode===undefined||['edit-z','edit-upper'].includes(mode));
 const process_id=Number(pidArg);
 assert(Number.isSafeInteger(process_id)&&process_id>0);
 const sha=file=>createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -22,6 +22,7 @@ assert.equal(entries.length,1,'Expected exactly one independent reference for th
 const {file,expected,sha256:source_sha256}=entries[0];
 assert.equal(entries[0].units,'mm');
 if(mode==='edit-z')assert(['plate_thickness','flange_thickness'].includes(expected.edit.parameter),'Expected a thickness variable');
+if(mode==='edit-upper')assert.equal(expected.edit.parameter,'upper_outer_diameter');
 const server=fileURLToPath(new URL('../../mcp/engineer-server.mjs',import.meta.url));
 const client=new McpClient(server,{args:['--dsh-vision'],timeout:120000,env:{
   TFLEX_ASSISTANT_DATA:path.join(root,'data'),
@@ -32,7 +33,7 @@ const docArgs=({document_id,revision})=>({document_id,expected_revision:revision
 const tolerance=.02;
 let documentId=null,connected=false;
 
-function readbacks({min_mm,max_mm},size){
+function readbacks({min_mm,max_mm},size,upperDiameter){
   const [x0,y0,z0]=min_mm,[x1,y1]=max_mm;
   const cx=(x0+x1)/2,cy=(y0+y1)/2,top=z0+size[2];
   const bore=(x,y,d)=>({kind:'bore_z',expected:{center_xy_mm:[cx+x,cy+y],diameter_mm:d,
@@ -54,7 +55,7 @@ function readbacks({min_mm,max_mm},size){
       cylinder_axis:'Z',cylinder_diameter_mm:diameter,cylinder_center_uv_mm:[cx,cy],tolerance_mm:tolerance}});
     rows.push({feature_id:'axis_bore',checks:[bore(0,0,f.bore_diameter_mm)]});
     rows.push({feature_id:'outer_step',checks:[outside(f.lower_outer_diameter_mm,z0,shoulder),
-      outside(f.upper_outer_diameter_mm,shoulder,top)]});
+      outside(upperDiameter??f.upper_outer_diameter_mm,shoulder,top)]});
   }
   return rows;
 }
@@ -73,7 +74,7 @@ async function mutate(id,args,document){
   return call('run',{id,operation_id,args,...(document&&docArgs(document))});
 }
 
-async function check(stage,size,volume,minZ){
+async function check(stage,size,volume,minZ,upperDiameter){
   const context=await call('get_context');
   assert.equal(context.document.document_id,documentId);
   const result=await call('measure');
@@ -83,7 +84,7 @@ async function check(stage,size,volume,minZ){
     const expectedMin=[-size[0]/2,-size[1]/2,minZ];
     assert(m.min_mm.every((n,i)=>Math.abs(n-expectedMin[i])<=tolerance),'Independent world datum mismatch');
   }
-  const features=readbacks(m,size);
+  const features=readbacks(m,size,upperDiameter);
   const reviewed=await call('verify_model_features',{...docArgs(context.document),features,
     required_features:features.map(({feature_id})=>({feature_id,source:'Frozen independent reference '+file}))});
   const volumeChecked=Number.isFinite(m.volume_mm3)&&Math.abs(m.volume_mm3-volume)<=Math.max(.1,volume*.00001);
@@ -96,6 +97,11 @@ async function check(stage,size,volume,minZ){
 async function resize(context,before,after,minZ){
   const top=context.operations.filter(row=>row.top_level);
   assert(top.length===1&&top[0].ref,'Expected one fresh result operation');
+  if(mode==='edit-upper'){
+    const parameter='SectionRadius2',from_mm=before/2,to_mm=after/2;
+    const operation=await mutate('resize_axial_section',{target_ref:top[0].ref,parameter,expected_mm:from_mm,value_mm:to_mm},context.document);
+    return {parameter,from_mm,to_mm,status:operation.status};
+  }
   if(expected.edit.parameter==='flange_thickness'){
     const f=expected.feature,span_mm=[minZ,minZ+before];
     const operation=await mutate('resize_axial_section',{target_ref:top[0].ref,parameter:'SectionZ2',
@@ -117,13 +123,16 @@ try{
   const opened=await mutate('open_document',{path:source});
   documentId=opened.context?.document?.document_id;
   assert(documentId,'No document returned by open');
-  const minZ=mode==='edit-z'?-expected.size_mm[2]/2:undefined;
+  const minZ=mode==='edit-upper'?0:mode==='edit-z'?-expected.size_mm[2]/2:undefined;
   const before=await check('opened',expected.size_mm,expected.volume_mm3,minZ);
-  if(mode==='edit-z'){
+  if(mode){
     const {from_mm,to_mm,expected_size_mm}=expected.edit;
     report.changed=await resize(before,from_mm,to_mm,minZ);
-    const changed=await check('changed',expected_size_mm,expected.volume_mm3*to_mm/from_mm,
-      expected.edit.parameter==='flange_thickness'?minZ:-to_mm/2);
+    const upper=mode==='edit-upper';
+    const volume=upper?expected.volume_mm3+Math.PI*(to_mm**2-from_mm**2)/4*
+      (expected.size_mm[2]-expected.feature.shoulder_z_above_bottom_mm):expected.volume_mm3*to_mm/from_mm;
+    const changed=await check('changed',expected_size_mm,volume,
+      upper||expected.edit.parameter==='flange_thickness'?minZ:-to_mm/2,upper?to_mm:undefined);
     report.restored=await resize(changed,to_mm,from_mm,minZ);
     await check('restored',expected.size_mm,expected.volume_mm3,minZ);
     report.parameter_change_verified=true;

@@ -3,19 +3,19 @@ import {ink} from './graphics.mjs';
 import {tiles} from '../vision-sweep.mjs';
 
 const normal=s=>s.trim().replace(/\s+/gu,' ').toUpperCase();
-const caption=/^(?:(?:TOP|FRONT|RIGHT|LEFT|REAR|BOTTOM) VIEW|ВИД (?:СВЕРХУ|СПЕРЕДИ|СПРАВА|СЛЕВА|СЗАДИ|СНИЗУ))$/u;
+const caption=/^(?:(?:TOP|FRONT|RIGHT|LEFT|REAR|BOTTOM|END) VIEW|AXIAL SECTION|ОСЕВОЙ РАЗРЕЗ|ВИД (?:СВЕРХУ|СПЕРЕДИ|СПРАВА|СЛЕВА|СЗАДИ|СНИЗУ))$/u;
 const sameBox=(a,b)=>a.every((value,index)=>value===b[index]);
 
-function arrowAt(src,box,edge,i){
+function arrowAt(src,box,edge,i,confirmed){
  const line=edge.line,[x,y,w,h]=box,mid=center(box);
  const axis=line.axis==='x'?0:1,j=1-axis,[p,q]=[line.anchors[i],line.anchors[1-i]];
  const sign=Math.sign(q[axis]-p[axis]),length=Math.max(w,h);
  const along=(mid[axis]-p[axis])*sign,across=Math.abs(mid[j]-p[j]);
- if(length>24||length>.58*Math.min(edge.box[2],edge.box[3])||length<5||
+ if(length>24||length>(confirmed ? .85 : .58)*Math.min(edge.box[2],edge.box[3])||length<5||
     along< -3||along>length+8||across>box[2+j]/2+3||line.length<3*length)return null;
  const stroke=(t,k)=>{const uv=[...p];uv[axis]+=sign*t;uv[j]+=k;return ink(src,...uv,185);};
  const width=(t)=>{let n=0;for(let k=-6;k<=6;k++)if(stroke(t,k))n++;return n;};
- const max=Math.min(20,Math.ceil(length*1.3)+3);
+ const max=confirmed?20:Math.min(20,Math.ceil(length*1.3)+3);
  for(let base=7;base<=max;base++){
   const peak=width(base);
   if(peak<5||peak>11||width(base-2)<peak-2||width(base-4)<3||
@@ -32,13 +32,14 @@ function arrowAt(src,box,edge,i){
  return null;
 }
 
-function arrowProof(src,box,edges){
+function arrowProof(src,box,edges,sleeve){
  const hits=[];
  for(const e of edges){
-  if(e.kind!=='linear'||!e.view_id||!e.line?.extensions.every(Boolean)||
+  const diameter=sleeve&&[sleeve.lower.ref,sleeve.upper.ref,sleeve.bore_ref].includes(e.id);
+  if((e.kind!=='linear'&&!diameter)||!e.view_id||!e.line?.extensions.every(Boolean)||
      e.flags.some(f=>['CHECK_ALTERNATE_LINE','SCALE_OUTLIER'].includes(f)))continue;
   for(const i of [0,1]){
-   const hit=arrowAt(src,box,e,i);
+   const hit=arrowAt(src,box,e,i,diameter||sleeve?.step_ref===e.id);
    if(hit)hits.push(hit);
   }
  }
@@ -80,16 +81,32 @@ function onPitchCircle(src,box,ring){
  return pixels>=8;
 }
 
-export function serviceEvidence144(record,src,edges,note,row,ring){
+function onAxisExtension(src,box,sleeve){
+ if(!sleeve)return false;
+ const [x,y,w,h]=box,line=sleeve.axial_line,axis=line.axis==='x'?0:1,centre=line.centre_px;
+ const j=1-axis,p=center(box),[start,end]=line.span_px;
+ const outside=p[axis]<start?start-p[axis]:p[axis]-end;
+ if(Math.max(w,h)>16||Math.abs(p[j]-centre)>3||outside<4||outside>Math.min(40,(end-start)*.16))return false;
+ let pixels=0;
+ for(let i=x;i<x+w;i++)for(let k=y;k<y+h;k++){
+  if(!ink(src,i,k,204))continue;
+  if(Math.abs((j? k:i)-centre)>2.5)return false;
+  pixels++;
+ }
+ return pixels>=3;
+}
+
+export function serviceEvidence144(record,src,edges,note,row,ring,sleeve){
  const candidate=record.ocr.candidates.find(c=>c.id===row?.candidate_id);
- if(!candidate||candidate.source!=='model_vision'||candidate.role!=='note'||
+ if(!candidate||candidate.source!=='model_vision'||!['note','reference'].includes(candidate.role)||
     record.body.ignored_ids?.includes(candidate.id)||
     record.body.features.some(f=>Object.values(f.parameters).some(p=>p.candidate_ids?.includes(candidate.id)))||
     record.ocr.candidates.filter(c=>sameBox(c.box,candidate.box)).length!==1)return null;
- if(row.role==='nontext'&&row.text==='?'&&candidate.text==='?'){
-  const arrow=arrowProof(src,candidate.box,edges);
+ if(row.role==='nontext'&&row.text==='?'&&candidate.text==='?'&&candidate.role==='note'){
+  const arrow=arrowProof(src,candidate.box,edges,sleeve);
   if(arrow)return {kind:'dimension_arrow',...arrow};
-  return onPitchCircle(src,candidate.box,ring)?{kind:'pitch_graphics',source_ref:ring.pcd_ref}:null;
+  if(onPitchCircle(src,candidate.box,ring))return {kind:'pitch_graphics',source_ref:ring.pcd_ref};
+  return onAxisExtension(src,candidate.box,sleeve)?{kind:'axial_centreline',source_ref:sleeve.bore_ref}:null;
  }
  if(row.role!=='note'||typeof row.text!=='string'||row.text.length>120)return null;
  const literal=normal(row.text);
@@ -99,13 +116,17 @@ export function serviceEvidence144(record,src,edges,note,row,ring){
   return {kind:'sheet_unit',literal,frame_id:note.frame_id};
  }
  const views=record.body.passport.views;
+ if(candidate.role==='reference'){
+  const cell=/^[\p{Lu}]{3,30}$/u.test(row.text.trim())&&markedTitle(src,candidate.box,views,note);
+  return cell?{kind:'sheet_title',literal,...cell}:null;
+ }
  if(ring&&/^(?:EQUALLY SPACED|РАВНОМЕРНО)$/u.test(literal)){
   const [x,y,,h]=candidate.box,[rx,ry,,rh]=ring.callout_box;
   if(Math.abs(x-rx)<h&&y>=ry+rh&&y-ry-rh<1.25*h)return {kind:'pattern_caption',literal,source_ref:ring.pcd_ref};
  }
  if(caption.test(literal)){
   const [x,y,w,h]=candidate.box;
-  const near=views.filter(v=>v.reviewed&&v.kind==='view'&&normal(v.label??'')===literal&&
+  const near=views.filter(v=>v.reviewed&&['view','section'].includes(v.kind)&&normal(v.label??'')===literal&&
    Math.min(Math.abs(y-(v.box[1]+v.box[3])),Math.abs(y+h-(v.box[1]+v.box[3])))<=h&&Math.abs(x+w/2-v.box[0]-v.box[2]/2)<=v.box[2]*.42);
   if(near.length===1)return {kind:'view_caption',literal,view_id:near[0].id};
  }
@@ -137,15 +158,15 @@ export function closedServiceQuestions144(record,found,reviewed){
  return result;
 }
 
-export function serviceCategory144(record,src,edges,note,id,ring){
+export function serviceCategory144(record,src,edges,note,id,ring,sleeve){
  const entry=record.ocr.candidates.find(row=>row.id===id);
  if(!entry)return null;
- if(entry.text!=='?')return serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'note',text:entry.text},ring)?.kind??null;
- const graphics=serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'nontext',text:'?'},ring);
+ if(entry.text!=='?')return serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'note',text:entry.text},ring,sleeve)?.kind??null;
+ const graphics=serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'nontext',text:'?'},ring,sleeve);
  if(graphics)return graphics.kind;
  const literals=[note?.literal,...record.body.passport.views.map(view=>view.label),'TITLE'].filter(Boolean);
  for(const text of literals){
-  const proof=serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'note',text},ring);
+  const proof=serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'note',text},ring,sleeve);
   if(proof)return proof.kind;
  }
  return null;

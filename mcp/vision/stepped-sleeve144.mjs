@@ -6,7 +6,7 @@ const nominalPart=t=>t.field==='value'&&Number.isFinite(t.value)&&t.value>0;
 const good=e=>e.line?.extensions.every(Boolean)&&!e.flags.some(f=>['SCALE_OUTLIER','CHECK_ALTERNATE_LINE'].includes(f));
 
 export function steppedSleeve144(draft,geometry,graph,marks,views,src){
- if(!Array.isArray(draft.ops)||draft.ops.length>2||draft.ops[0]?.[0]!=='turn')return null;
+ if(!Array.isArray(draft.ops)||draft.ops.length>2||!['turn','ring'].includes(draft.ops[0]?.[0]))return null;
  const bores=marks.filter(t=>nominalPart(t)&&t.kind==='diameter'&&t.through);
  const outside=marks.filter(t=>nominalPart(t)&&t.kind==='diameter'&&!t.through);
  const [width,,length]=draft.size_mm;
@@ -77,6 +77,26 @@ export function steppedSleeve144(draft,geometry,graph,marks,views,src){
  const second={view_id:front.id,origin:[rim.center[0]-rim.radius,rim.center[1]],target:[rim.center[0]+rim.radius,rim.center[1]],direction:'x',px_per_mm:scale};
  return {review_only:true,section_id:section.id,end_id:front.id,axial_ref:axial.id,step_ref:step.id,bore_ref:bore.ref,
   axial_mm:length,step_mm:step.mm,bore_mm:bore.value,step_from_bottom:axis===1?atEnd:!atEnd,
+  axial_line:{axis:axial.line.axis,centre_px:origin,span_px:[start,end]},
   lower:axis===1?high.mark:low.mark,upper:axis===1?low.mark:high.mark,
   projection:{feature_id:'f1',axis:'X',first,second}};
+}
+
+export function sleeveStations144(proof,numeric=false){
+ const shoulder=numeric?(proof.step_from_bottom?proof.step_mm:proof.axial_mm-proof.step_mm):
+  proof.step_from_bottom?proof.step_ref:['sub',proof.axial_ref,proof.step_ref];
+ const lower=numeric?proof.lower.value:proof.lower.ref,upper=numeric?proof.upper.value:proof.upper.ref;
+ const bore=numeric?proof.bore_mm:proof.bore_ref,total=numeric?proof.axial_mm:proof.axial_ref;
+ return [[0,lower,bore],[shoulder,lower,bore],[shoulder,upper,bore],[total,upper,bore]];
+}
+
+export function committedSleeve144(record,geometry,graph,marks,src){
+ const passport=record.body.passport;
+ if(!passport.engineering||passport.steps.length!==1||passport.engineering.construction?.[0]?.type!=='revolved')return null;
+ let ops;
+ try{ops=passport.steps.map(step=>JSON.parse(step.operation));}
+ catch{return null;}
+ const proof=steppedSleeve144({ops,size_mm:passport.engineering.size_mm},geometry,graph,marks,passport.views,src);
+ if(!proof||JSON.stringify(ops[0][1])!==JSON.stringify(sleeveStations144(proof)))return null;
+ return proof;
 }

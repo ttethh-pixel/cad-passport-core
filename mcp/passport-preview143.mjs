@@ -7,6 +7,7 @@ if(process.argv.includes('--dsh-vision')&&existsSync(marker)){
     if(version===142)continue;
     process.env['TFLEX_STUDY_'+version]??=modes[version]??'combined';
   }
+  process.env.TFLEX_CHECKPOINT_144??='1';
   process.env.TFLEX_PILOT_CROPS??='1';
   process.env.TFLEX_UNIT_RESUME_143??='1';
   process.env.TFLEX_READ_FIRST_143??='1';

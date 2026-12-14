@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import './passport-preview143.mjs';
+import {namedSteppedSleeve} from './named-stepped-sleeve.mjs';
 import {namedRingPattern} from './named-ring-pattern.mjs';
 import {namedPassportStock} from './named-passport-stock.mjs';
 import {finishPackage,finishFeatures,finishViews,matchesExpected} from './build-result.mjs';
@@ -236,7 +237,7 @@ const tools=[
   tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Открытая снизу выборка между крайними торцами: scope=underside_relief. Цилиндрическая бобышка на фасонном основании: scope=lobed_top_boss. Открытый паз на бобышке с расточкой: scope=lobed_top_slot. Канал по двум мировым точкам: scope=directed_bore, feature_id обязателен. Прямоугольная заготовка для таких каналов: scope=directed_bore_stock. Сверенное скруглённое основание и готовая группа отверстий: scope=rounded_hex_base и feature_id=base. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
-    use_named_stock:{type:'boolean',description:'Запустить проверенную заготовку с именованными переменными. Поддерживаются прямоугольный блок со сквозными цилиндрами по Z и соосное кольцо с нативным круговым массивом.'},
+    use_named_stock:{type:'boolean',description:'Запустить проверенную заготовку с именованными переменными. Поддерживаются прямоугольный блок со сквозными цилиндрами по Z, кольцо с нативным круговым массивом и двухступенчатая втулка со сквозным каналом.'},
     scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief','lobed_top_boss','lobed_top_slot','directed_bore','directed_bore_stock','rectangular_stock','rounded_hex_base']},feature_id:text,
   },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
@@ -2145,17 +2146,21 @@ async function dispatch(name,a={}){
           const namedRing=a.use_named_stock&&construction?.[0]?.type==='ring';
           if(namedRing&&(!connection?.namedAxialProfile||!connection?.flangeCutterDatums||!connection?.circularPattern))
             throw Error('BRIDGE_UPDATE_REQUIRED: named ring and circular pattern');
-          if(a.use_named_stock&&!namedRing&&!connection?.parametricBlock)throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
-          const steps=namedRing?namedRingPattern(compiled.steps,construction):a.use_named_stock?namedPassportStock(compiled.steps):compiled.steps;
-          if(a.use_named_stock&&!namedRing&&steps.length>1&&!connection?.stockBoreDatums)
+          const namedSleeve=a.use_named_stock&&construction?.[0]?.type==='revolved';
+          if(namedSleeve&&!connection?.namedAxialProfile)throw Error('BRIDGE_UPDATE_REQUIRED: named axial profile coordinates');
+          const reviewedRevolution=namedRing||namedSleeve;
+          if(a.use_named_stock&&!reviewedRevolution&&!connection?.parametricBlock)throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
+          const steps=namedRing?namedRingPattern(compiled.steps,construction):namedSleeve?namedSteppedSleeve(compiled,construction):
+            a.use_named_stock?namedPassportStock(compiled.steps):compiled.steps;
+          if(a.use_named_stock&&!reviewedRevolution&&steps.length>1&&!connection?.stockBoreDatums)
             throw Error('BRIDGE_UPDATE_REQUIRED: dependent cutters for named stock');
           const request={document_id:a.document_id,expected_revision:a.expected_revision,steps,checks:compiled.checks};
-          if(a.completed_operations!==undefined)return continuePassportPlan(request,namedRing);
-          return checkBuildPlan(request,{...dependencies,reviewedRevolution:namedRing,readContext:async()=>{
+          if(a.completed_operations!==undefined)return continuePassportPlan(request,reviewedRevolution);
+          return checkBuildPlan(request,{...dependencies,reviewedRevolution,readContext:async()=>{
             const context=await dependencies.readContext();
             if(!emptyPassportConstruction(context))throw Error('EMPTY_DOCUMENT_REQUIRED');
             return context;
-          },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision},namedRing)});
+          },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision},reviewedRevolution)});
         }
         if(a.use_named_stock)throw Error('ENGINEERING_FULL_PLAN_REQUIRED');
         if(a.scope==='axial_base'){

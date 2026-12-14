@@ -105,7 +105,7 @@ export function namedDimensions(size){
  return ['x','y','z'].map(k=>size[keys.find(name=>name.toLowerCase()===k)]);
 }
 
-export function shapeDraft(record,graphics,draft){
+export function shapeDraft(record,graphics,draft,sleeveProjection){
  if(object(draft?.size_mm))draft={...draft,size_mm:namedDimensions(draft.size_mm)};
  const {ops,size_mm,datum,description}=draft??{};
  expect(Array.isArray(ops)&&ops.length&&ops.length<=32,'ops: 1–32 operations required');
@@ -231,6 +231,7 @@ export function shapeDraft(record,graphics,draft){
     if(typeof length==='string'&&typeof op.depth==='string')constraints.push({kind:'blind_depth',refs:[op.depth,length]});
    }else op.axis=p[3]??'Z';
   }
+  if(sleeveProjection&&index===0&&type==='turn')f.view_ids.push(sleeveProjection.second.view_id);
   f.view_ids=[...new Set(f.view_ids)];
   if(!f.view_ids.length){problem('OPERATION_VIEW',index+1);f.view_ids=views.filter(v=>v.kind==='view').slice(0,1).map(v=>v.id);}
   steps.push({id:'step_'+id,feature_ids:[id],operation:JSON.stringify(raw),check:'Сверить '+id+' с опорами на видах и проверить материал'});

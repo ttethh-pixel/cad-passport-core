@@ -8,10 +8,10 @@ using System.Web.Script.Serialization;
 using System.Linq;
 
 [assembly: AssemblyTitle("T-FLEX Harness Setup")]
-[assembly: AssemblyVersion("1.11.1.0")]
+[assembly: AssemblyVersion("1.11.1.2")]
 namespace TflexSetup {
   static class Setup {
-    public const string Release="1.11.1-rc.1";
+    public const string Release="1.11.1-rc.2";
     static readonly string Programs=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     static readonly string InstallPath=Path.Combine(Programs,"T-FLEX Harness",Release);
     const string Bundle="dsh-plugin-bundle";
@@ -74,10 +74,10 @@ namespace TflexSetup {
       var cad=new TextBox{Left=20,Top=82,Width=555,Text=Path.Combine(Programs,"T-FLEX CAD 17")};
       var pdm=new TextBox{Left=20,Top=145,Width=555,Text=""};
       var install=new Button{Left=377,Top=282,Width=200,Height=32,Text="Установить комплект"};
-      var undo=new Button{Left=20,Top=248,Width=185,Height=32,Text="Откатить мост"};
+      var undo=new Button{Left=20,Top=282,Width=185,Height=32,Text="Откатить мост"};
       var dest=new TextBox{Left=20,Top=205,Width=555,ReadOnly=true,Text=Path.Combine(InstallPath,Bundle)};
       dest.Width=450;
-      var preview=new CheckBox{Left=20,Top=244,Width=553,Text="Включить экспериментальные улучшения разбора чертежей (143)"};
+      var preview=new CheckBox{Left=20,Top=244,Width=553,Text="Включить экспериментальные улучшения разбора чертежей (144)"};
       var copy=new Button{Left=476,Top=202,Width=101,Height=27,Text="Копировать"};
       copy.Click+=(sender,e)=>{try{Clipboard.SetText(dest.Text);}catch(Exception err){MessageBox.Show(err.Message);}};
       form.Controls.AddRange(new Control[]{cad,pdm,dest,copy,preview,install,undo,

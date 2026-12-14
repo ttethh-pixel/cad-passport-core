@@ -10,6 +10,7 @@ import {pilotEnvironment144} from './settings.mjs';
 import {postReview144} from './post-review.mjs';
 import {sweep144} from './sweep.mjs';
 import {compactGeometryPrompt144,expandCompactGeometry144} from './compact-geometry.mjs';
+import {bindSleeve144,sleeveReviewPrompt144,sleeveDatum144} from './bind-sleeve.mjs';
 import {bindRingArray144,ringReviewPrompt144,ringDatum144} from './bind-ring-array.mjs';
 import {bindHole144,holeReviewPrompt144,plateDatum144} from './bind-hole.mjs';
 import {envelopeEvidence144,reviewEnvelope144} from './envelope.mjs';
@@ -312,14 +313,37 @@ async function run(sourcePath,index){
           save();
         }
       }
-      const datumReview=state.hole_datum_review?.adopted?state.hole_datum_review:state.ring_array_review;
+      if(!body.plan?.accepted&&['turn','ring'].includes(draft.ops[0]?.[0])){
+        const {body:evidence,images}=await call('shape_evidence',{...ref,draft,include_datum_views:true});
+        state.stepped_sleeve=evidence.stepped_sleeve144;
+        save();
+        if(state.stepped_sleeve&&images.length===2){
+          const opinion=await ask('sleeve_review',sleeveReviewPrompt144,images,305,{attempts:1});
+          const bound=bindSleeve144(draft,state.stepped_sleeve,opinion);
+          state.sleeve_review={opinion,adopted:false};
+          if(bound){
+            const {body:checked}=await call('assess_shape',{...ref,draft:bound});
+            if(checked.plan&&!checked.feature_review?.blocked&&!checked.problems?.length){
+              state.original_geometry_draft??=draft;
+              draft=bound;
+              body=checked;
+              state.geometry_draft=bound;
+              state.sleeve_review.adopted=true;
+              state.assessment={plan:body.plan,problems:body.problems,feature_review:body.feature_review};
+              state.questions=state.questions.filter(q=>q.kind!=='FEATURE_CONFLICT');
+            }
+          }
+          save();
+        }
+      }
+      const datumReview=[state.hole_datum_review,state.ring_array_review,state.sleeve_review].find(review=>review?.adopted);
       if(datumReview?.adopted){
         const {body:coverage}=await call('vision_sweep',{...ref,action:'review'});
         const unchanged=coverage.observations.find(row=>row.more===false&&!row.question&&!row.rejected?.length&&
           typeof row.observation==='string'&&row.observation.length<=1000);
         if(!coverage.datum&&unchanged){
           const {body:updated}=await call('vision_sweep',{...ref,action:'record',tile:unchanged.tile,
-            observation:unchanged.observation,readings:[],datum:state.ring_array_review?.adopted?ringDatum144:plateDatum144});
+            observation:unchanged.observation,readings:[],datum:state.sleeve_review?.adopted?sleeveDatum144:state.ring_array_review?.adopted?ringDatum144:plateDatum144});
           assert.equal(updated.revision,ref.revision+1);
           state.revision=ref.revision=updated.revision;
           datumReview.datum_revision=updated.revision;

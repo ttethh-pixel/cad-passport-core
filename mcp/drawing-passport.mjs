@@ -849,7 +849,8 @@ export class DrawingPassports {
       const index=candidates.findIndex(c=>c.id===id);
       if(index<0)throw Error('Unknown service label');
       const candidate=candidates[index];
-      candidates[index]={...candidate,text:evidence.literal??'Элемент размерной графики',service144:evidence};
+      candidates[index]={...candidate,...(evidence.kind==='sheet_title'&&candidate.role==='reference'&&{role:'note'}),
+        text:evidence.literal??'Элемент размерной графики',service144:evidence};
     }
     const sweep=ocr.sweep?{...ocr.sweep}:undefined;
     for(const index of inspection?.closedServiceQuestions??[]){
