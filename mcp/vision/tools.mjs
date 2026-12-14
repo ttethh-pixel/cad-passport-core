@@ -193,7 +193,7 @@ const specs={...analysisTools,
   tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли.',{}],
   tflex_shape_evidence:['Для черновика покажи возможные опоры, ссылки и противоречия с независимым чтением листа. Только проверка без записи.',
     {draft:{type:'object'},offset:page.offset,limit:{type:'integer',minimum:1,maximum:16},
-     reading:obj({size_mm:list(num,3,3),through_bore:{type:'boolean'},stepped:{type:'boolean'},nonrectangular_outline:{type:'boolean'}},[])},['draft']],
+     include_datum_views:{type:'boolean'},reading:obj({size_mm:list(num,3,3),through_bore:{type:'boolean'},stepped:{type:'boolean'},nonrectangular_outline:{type:'boolean'}},[])},['draft']],
   tflex_assess_shape:['Проверь форму без записи. draft содержит datum, description, size_mm, ops, views, evidence и unresolved. Пример синтаксиса в skill.',{draft:{type:'object'},profile_anchors:{type:'object'}},['draft']],
   tflex_commit_shape:['Записать новый компактный паспорт с привязками и проверками. При недоказанных значениях допуск блокируется.',{draft:{type:'object'}},['draft']],
   tflex_stage_passport:['Запиши промежуточный паспорт до компиляции. draft содержит description, datum, size_mm, views, rows, operations, gaps, rules. Ошибки строк сохраняются, допуск не выдаётся.',{draft:{type:'object'}},['draft']],
@@ -827,7 +827,7 @@ export async function runVision(store,name,a,preview){
   }
   if(name==='tflex_shape_evidence'){
     const g=await drawing(c);
-    return {...base,...reviewEvidence(r,c.src,g,a.draft,shapeDraft(r,g,a.draft),a.reading,a.offset,a.limit)};
+    return {...base,...reviewEvidence(r,c.src,g,a.draft,shapeDraft(r,g,a.draft),a.reading,a.offset,a.limit,a.include_datum_views)};
   }
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
     const audit=reviewFeatures(await interpretation(),a.draft,name==='tflex_commit_shape');

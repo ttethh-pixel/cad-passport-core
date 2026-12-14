@@ -1,7 +1,7 @@
 import {path125} from './supports125.mjs';
 
 // A regular hidden stroke must continue in the view, not along the annotation.
-function dashed(bits){
+export function regularDashStroke127(bits){
  const runs=[];
  for(const bit of bits){
    if(bit===runs.at(-1)?.bit)runs.at(-1).size++;
@@ -47,7 +47,7 @@ export function hidden127(src,v,p,i,mode,opposite){
    }
    if(crowded)continue;
    let source;
-   if(['dash','combined'].includes(mode)&&Math.abs(t-path.near)<=12&&dashed(bits))source='hidden_dashes';
+   if(['dash','combined'].includes(mode)&&Math.abs(t-path.near)<=12&&regularDashStroke127(bits))source='hidden_dashes';
    if(!source&&mode!=='dash'&&bits.every(Boolean)){
      // Require two turns closing the same straight run. A crossing or a
      // tangential contact alone cannot locate the end of a hidden wall.

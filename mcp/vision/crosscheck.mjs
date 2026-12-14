@@ -1,6 +1,7 @@
 import {dimensionGraph} from './graph.mjs';
 import {catalogue} from './shape.mjs';
 import {holeDatum144} from './hole-datum144.mjs';
+import {labelCrop} from './regions.mjs';
 
 // An independent reading can trigger a question, never a confirmation or a change.
 export function crosscheck(draft,reading={}){
@@ -22,7 +23,7 @@ export function crosscheck(draft,reading={}){
  return issues;
 }
 
-export function reviewEvidence(record,src,g,draft,result,reading={},offset=0,limit=8){
+export function reviewEvidence(record,src,g,draft,result,reading={},offset=0,limit=8,includeDatumViews=false){
  if(!Number.isSafeInteger(offset)||offset<0||!Number.isInteger(limit)||limit<1||limit>16)throw Error('Invalid evidence page');
  const r={...record,body:result.body};
  const graph=dimensionGraph(r,src,g);
@@ -42,7 +43,13 @@ export function reviewEvidence(record,src,g,draft,result,reading={},offset=0,lim
   });
   return {parameter:l.parameter,used:l.ref,value:p?.value,unit:p?.unit,total_candidates:options.length,candidates};
  });
- const datum=process.env.TFLEX_CHECKPOINT_144==='1'&&holeDatum144(draft,graph,g,labels,r.body.passport.views);
- return {issues:crosscheck(draft,reading),items,...(datum&&{hole_datum144:datum}),total:pending.length,next_offset:offset+limit<pending.length?offset+limit:null,
+ const datum=process.env.TFLEX_CHECKPOINT_144==='1'&&holeDatum144(draft,graph,g,labels,r.body.passport.views,src);
+ const pair=datum?.stock_projection?.pair;
+ const fragments=includeDatumViews&&pair&&datum.leader?[pair.first,pair.second].flatMap(({view_id})=>{
+  const view=r.body.passport.views.find(v=>v.id===view_id);
+  if(!view||view.box[2]*view.box[3]>1e6)return [];
+  return [{...labelCrop(src,{id:view_id,box:view.box,reading_box120:view.box,turn120:0}),purpose:'hole_datum_review'}];
+ }):[];
+ return {issues:crosscheck(draft,reading),items,...(datum&&{hole_datum144:datum}),...(fragments.length===2&&{fragments}),total:pending.length,next_offset:offset+limit<pending.length?offset+limit:null,
   scope:'Сверь обе опоры на листе и на связанном виде. Совпадение чисел или мнение второй модели не подтверждает размер. Для производной укажи формулу.'};
 }

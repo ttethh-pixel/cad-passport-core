@@ -1,4 +1,6 @@
 import {contains} from './regions.mjs';
+import {ink} from './graphics.mjs';
+import {regularDashStroke127} from './hidden127.mjs';
 
 const near=(a,b)=>Math.abs(a-b)<=5;
 const phase=(p,min,max)=>p>min+5&&p<max-5;
@@ -55,12 +57,79 @@ function radialLeader(geometry,view,mark,circle){
  return hits.length===1?hits[0]:null;
 }
 
-export function holeDatum144(draft,graph,geometry,labels,views){
+function projectedStock(geometry,views,graph,view,x,width,thickness){
+ const sides=[];
+ for(const other of views){
+  if(other.id===view.id||other.kind!=='view'||!other.reviewed)continue;
+  const dims=graph.edges.filter(e=>e.view_id===other.id&&e.mm===thickness&&e.line?.axis==='y'&&usable(e));
+  if(dims.length!==1)continue;
+  const [dimension]=dims,[top,bottom]=dimension.line.span;
+  const inView=t=>contains(other.box,t.a)&&contains(other.box,t.b);
+  const edges=geometry.segments.filter(inView);
+  const vertical=edges.filter(t=>t.axis==='y'&&near(t.a[0],t.b[0])&&near(t.a[1],top)&&near(t.b[1],bottom))
+   .sort((a,b)=>a.a[0]-b.a[0]);
+  const groups=[];
+  for(const p of vertical){
+   const group=groups.at(-1);
+   if(group&&near(p.a[0],group[0].a[0]))group.push(p);
+   else groups.push([p]);
+  }
+  const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
+  const bounds=groups.map(group=>({x:median(group.map(t=>t.a[0])),
+    height:median(group.map(t=>t.b[1]-t.a[1]))}));
+  for(const a of bounds)for(const b of bounds){
+   const left=a.x,right=b.x;
+   const k=(a.height+b.height)/2/thickness;
+   if(!near(a.height,b.height)||Math.abs(k-x.scale)>.06*x.scale||right<=left||
+      Math.abs(right-left-k*width)>Math.max(5,.03*k*width))continue;
+   const landed=coord=>edges.some(t=>t.axis==='x'&&near(t.a[1],coord)&&near(t.b[1],coord)&&
+     t.a[0]<=left+5&&t.b[0]>=right-5);
+   if(!landed(top)||!landed(bottom))continue;
+   const first={view_id:view.id,origin:x.supports.overall[0],target:x.supports.overall[1],direction:'x',px_per_mm:x.scale};
+   const second={view_id:other.id,origin:[left,top],target:[right,top],direction:'x',px_per_mm:k};
+   sides.push({thickness_ref:dimension.id,pair:{feature_id:'f1',axis:'X',first,second},front_y_px:[top,bottom]});
+  }
+ }
+ return sides.length===1?sides[0]:null;
+}
+
+function projectedBore(src,stock,circle,callout){
+ if(!src||!stock)return null;
+ const {first,second}=stock.pair,[top,bottom]=stock.front_y_px;
+ if(![top,bottom].every(Number.isSafeInteger)||bottom-top<28||bottom-top>1000)return null;
+ const [left]=second.origin,[right]=second.target;
+ const topWidth=first.target[0]-first.origin[0],frontWidth=right-left;
+ const center=left+(circle.center[0]-first.origin[0])*frontWidth/topWidth;
+ const radius=callout.value*second.px_per_mm/2;
+ if(center-radius<=left+5||center+radius>=right-5)return null;
+ const walls=[];
+ for(const expected of [center-radius,center+radius]){
+  const candidates=[];
+  for(let x=Math.round(expected)-4;x<=Math.round(expected)+4;x++){
+   const lower=top+4,upper=bottom-5;
+   const bits=Array.from({length:upper-lower+1},(_,i)=>ink(src,x,lower+i,220));
+   const firstInk=bits.indexOf(true),lastInk=bits.lastIndexOf(true);
+   if(!regularDashStroke127(bits)||firstInk<0||firstInk>10||bits.length-1-lastInk>10)continue;
+   const crowded=[-4,4].some(dx=>{
+    let n=0;
+    for(let y=lower;y<=upper;y++)if(ink(src,x+dx,y,220))n++;
+    return n>.25*bits.length;
+   });
+   if(!crowded)candidates.push(x);
+  }
+  if(!candidates.length||candidates.at(-1)-candidates[0]>4)return null;
+  walls.push(candidates[Math.floor(candidates.length/2)]);
+ }
+ if(Math.abs(walls[1]-walls[0]-2*radius)>Math.max(4,.05*radius*2))return null;
+ return {view_id:second.view_id,wall_x_px:walls,front_y_px:[top,bottom],review_only:true};
+}
+
+export function holeDatum144(draft,graph,geometry,labels,views,src){
  const [stock,hole]=draft.ops;
  if(stock?.[0]!=='block'||hole?.[0]!=='hole'||draft.ops.length!==2||(hole[4]??'Z')!=='Z')return null;
  const through=labels.filter(l=>l.through&&l.field==='value');
  if(through.length!==1)return null;
- const [callout]=through,[width,height]=draft.size_mm;
+ const [callout]=through,[width,height,thickness]=draft.size_mm;
  const candidates=views.filter(v=>v.kind==='view'&&v.reviewed&&contains(v.box,
   [callout.box[0]+callout.box[2]/2,callout.box[1]+callout.box[3]/2]));
  if(candidates.length!==1)return null;
@@ -73,7 +142,9 @@ export function holeDatum144(draft,graph,geometry,labels,views){
  if(!x||!y||Math.abs(x.scale-y.scale)>.06*Math.max(x.scale,y.scale))return null;
  const expected=callout.value*(x.scale+y.scale)/2;
  if(Math.abs(circle.radius*2-expected)>Math.max(5,.06*expected))return null;
- return {review_only:true,view_id:view.id,callout_ref:callout.ref,circle_px:circle,
+ const projection=projectedStock({...geometry,segments:geometry.segments??[]},views,graph,view,x,width,thickness);
+ return {review_only:true,view_id:view.id,callout_ref:callout.ref,diameter_mm:callout.value,circle_px:circle,
   basis:'X вправо, Y вверх, ноль в центре наружного прямоугольника. Сверь направление выноски и ось отверстия.',
-  coordinates:[x,y],leader:radialLeader(geometry,view,callout,circle)};
+  coordinates:[x,y],leader:radialLeader(geometry,view,callout,circle),
+  stock_projection:projection,bore_projection:projectedBore(src,projection,circle,callout)};
 }

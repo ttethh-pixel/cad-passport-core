@@ -48,3 +48,45 @@ test('diameter leader must leave the rim and end beside its own text',()=>{
  assert.equal(assess(edges,{...shape,segments:[unrelated]},marks).leader,null);
  assert.equal(assess(edges,shape,[{...marks[0],box:[469,179,26,15]}]).leader,null);
 });
+
+test('second view agrees on width using an independently dimensioned thickness',()=>{
+ const web=edge('depth','y',12,[220,280],['upper','lower']);
+ const front={kind:'view',reviewed:true,id:'front',box:[560,170,500,180]};
+ const segments=[
+  {axis:'y',a:[620,220],b:[620,280]},
+  {axis:'y',a:[970,220],b:[970,280]},
+  {axis:'x',a:[620,220],b:[980,220]},
+  {axis:'x',a:[620,280],b:[980,280]}
+ ];
+ const ft={...web,view_id:front.id};
+ const get=(s=segments)=>holeDatum144(draft,{edges:[...edges,ft]},{...geometry,segments:s},labels,[...views,front]);
+ const result=get().stock_projection;
+ assert.equal(result.thickness_ref,'depth');
+ assert.equal(result.pair.first.view_id,'view');
+ assert.equal(result.pair.second.px_per_mm,5);
+ assert.deepEqual(result.pair.second.origin,[620,220]);
+ assert.deepEqual(result.pair.second.target,[970,220]);
+ assert.equal(get(segments.slice(0,3)).stock_projection,null);
+ assert.equal(get(segments.map(s=>s.axis==='y'?{...s,b:[s.b[0],s.b[1]-20]}:s)).stock_projection,null);
+});
+
+test('side projection requires regular hidden strokes at both predicted walls',()=>{
+ const front={kind:'view',reviewed:true,id:'front',box:[560,170,500,180]};
+ const thickness={...edge('depth','y',12,[220,280],['upper','lower']),view_id:front.id};
+ const segments=[
+  {axis:'y',a:[620,220],b:[620,280]}, {axis:'y',a:[970,220],b:[970,280]},
+  {axis:'x',a:[620,220],b:[970,220]}, {axis:'x',a:[620,280],b:[970,280]}
+ ];
+ const width=1100,height=420;
+ const evaluate=(paint)=>{
+  const src={width,height,data:Buffer.alloc(width*height*4,255)};
+  const draw=(x,y)=>src.data.fill(0,(y*width+x)*4,(y*width+x)*4+3);
+  paint(draw);
+  return holeDatum144(draft,{edges:[...edges,thickness]},{...geometry,segments},labels,[...views,front],src).bore_projection;
+ };
+ const dash=(draw,x)=>{for(let y=224;y<=275;y++)if((y-224)%12<8)draw(x,y);};
+ assert.deepEqual(evaluate(draw=>{dash(draw,850);dash(draw,890);}).wall_x_px,[850,890]);
+ assert.equal(evaluate(draw=>dash(draw,850)),null);
+ assert.equal(evaluate(draw=>{dash(draw,850);for(let y=224;y<=275;y++)draw(890,y);}),null);
+ assert.equal(evaluate(draw=>{dash(draw,845);dash(draw,890);}),null);
+});

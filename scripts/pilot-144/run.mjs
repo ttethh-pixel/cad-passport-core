@@ -7,6 +7,7 @@ import {McpClient} from '../../tests/mcp-client.mjs';
 import {pilotEnvironment144} from './settings.mjs';
 import {sweep144} from './sweep.mjs';
 import {compactGeometryPrompt144,expandCompactGeometry144} from './compact-geometry.mjs';
+import {bindHole144,holeReviewPrompt144,plateDatum144} from './bind-hole.mjs';
 import {envelopeEvidence144,reviewEnvelope144} from './envelope.mjs';
 
 const [output,provider,model,...inputs]=process.argv.slice(2);
@@ -241,25 +242,56 @@ async function run(sourcePath,index){
     save();
     if(!draft)state.questions.push({kind:'GEOMETRY_DRAFT',question:'Геометрический черновик не получен в допустимом JSON.'});
     if(draft&&unit==='mm'&&!state.envelope_review?.length&&Array.isArray(draft.ops)&&draft.ops.length){
-      const {body}=await call('assess_shape',{...ref,draft});
+      let {body}=await call('assess_shape',{...ref,draft});
       state.assessment={plan:body.plan,problems:body.problems,feature_review:body.feature_review};
       if(body.feature_review?.blocked){
         state.questions.push({kind:'FEATURE_CONFLICT',codes:body.feature_review.blockers,question:body.feature_review.advice});
       }
       save();
       if(body.plan?.accepted===false&&draft.ops.length===2&&draft.ops[0][0]==='block'&&draft.ops[1][0]==='hole'){
-        let evidence;
-        try{({body:evidence}=await call('shape_evidence',{...ref,draft}));}
+        let evidence,detailFrames;
+        try{({body:evidence,images:detailFrames}=await call('shape_evidence',{...ref,draft,include_datum_views:true}));}
         catch(error){state.hole_datum_error=error.message;}
         if(evidence?.hole_datum144){
           state.hole_datum=evidence.hole_datum144;
           const proposed=state.hole_datum.coordinates.map(row=>row.value_mm);
+          save();
+          if(detailFrames.length===2){
+            const opinion=await ask('hole_datum_review',holeReviewPrompt144,detailFrames,260,{attempts:1});
+            const bound=bindHole144(draft,state.hole_datum,opinion);
+            state.hole_datum_review={opinion,adopted:false};
+            if(bound){
+              const {body:checked}=await call('assess_shape',{...ref,draft:bound});
+              const issues=checked.problems??[];
+              if(checked.plan&&!checked.feature_review?.blocked&&issues.length<(body.problems?.length??0)){
+                state.original_geometry_draft??=draft;
+                draft=bound;
+                body=checked;
+                state.geometry_draft=bound;
+                state.hole_datum_review.adopted=true;
+                state.assessment={plan:body.plan,problems:body.problems,feature_review:body.feature_review};
+              }
+            }
+          }
           if(draft.ops[1].slice(2,4).some((value,index)=>typeof value==='number'&&Math.abs(value-proposed[index])>.02)){
             state.questions.push({kind:'CHECK_HOLE_DATUM',view_id:state.hole_datum.view_id,
               question:'Сверить базу и координаты центра по вложенным размерным опорам.',proposed_mm:proposed});
           }
         }
         save();
+      }
+      if(state.hole_datum_review?.adopted){
+        const {body:coverage}=await call('vision_sweep',{...ref,action:'review'});
+        const unchanged=coverage.observations.find(row=>row.more===false&&!row.question&&!row.rejected?.length&&
+          typeof row.observation==='string'&&row.observation.length<=1000);
+        if(!coverage.datum&&unchanged){
+          const {body:updated}=await call('vision_sweep',{...ref,action:'record',tile:unchanged.tile,
+            observation:unchanged.observation,readings:[],datum:plateDatum144});
+          assert.equal(updated.revision,ref.revision+1);
+          state.revision=ref.revision=updated.revision;
+          state.hole_datum_review.datum_revision=updated.revision;
+          save();
+        }
       }
       if(body.plan&&!body.feature_review?.blocked){
         const {body:saved}=await call('commit_shape',{...ref,draft});
