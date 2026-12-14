@@ -563,8 +563,9 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     const compiledChecks=new Set();
     const possibleSleeve=process.env.TFLEX_CHECKPOINT_144==='1'&&record.ocr?.geometry_review&&
       shape?.length===1&&shape[0].type==='revolved'&&shape[0].stations?.length===4;
+    const plan=primitivePlate||ringPattern||possibleSleeve?compile(record,ir):null;
+    const sleeve=possibleSleeve&&steppedSleeveBands(plan,shape);
     if(primitivePlate||ringPattern||sleeve){
-      const plan=compile(record,ir);
       if(!plan.accepted)throw Error('MODEL_CHECK_COMPACT_PLAN_NOT_COMPILED');
       const expected=sleeve?namedSteppedSleeveChecks(plan,shape):
         (ringPattern?namedRingPatternChecks:namedPassportStockChecks)(plan.steps,shape);
