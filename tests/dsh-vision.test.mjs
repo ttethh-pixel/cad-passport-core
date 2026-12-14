@@ -32,6 +32,7 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
     {env:{TFLEX_ASSISTANT_DATA:dir},args:['--dsh-vision']});
   t.after(async()=>{client.close();await rm(dir,{recursive:true,force:true});});
   const init=await client.initialize();
+  assert.equal(init.serverInfo.version,require('../mcp/package.json').version);
   assert.match(init.instructions,/tflex_vision_sweep/);
   const names=(await client.request('tools/list')).tools.map(t=>t.name);
   assert.ok(names.includes('tflex_recheck_view'));

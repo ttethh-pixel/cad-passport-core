@@ -2594,6 +2594,7 @@ if(dsh){
   tool('tflex_tesseract_check','Только дополнительное мнение для одной спорной строки. Паспорт не меняет.',{
     ...passportRef,box:original.box,rotation:{type:'integer',enum:[0,90,180,270]}},['drawing_id','revision','box']));
 }
+const serverVersion=dsh?JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8')).version:'0.2.0';
 const building=(await readFile(new URL('./building-instructions.txt',import.meta.url),'utf8')).trim();
 const instructions=dsh?(await readFile(new URL('./dsh-instructions.txt',import.meta.url),'utf8')).trim()+'\n'+
   building.split('\n').filter(line=>!/ocr|tesseract|read_drawing_|tflex_drawing_fragment|tflex_analyze_drawing/iu.test(line)).join('\n'):building;
@@ -2601,7 +2602,7 @@ async function message(m){
   if(!('id'in m))return;
   const reply={jsonrpc:'2.0',id:m.id};
   try{
-    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:dsh?'1.11.0-rc.1':'0.2.0'},instructions};
+    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:serverVersion},instructions};
     else if(m.method==='ping')reply.result={};
     else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)):tools};
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
