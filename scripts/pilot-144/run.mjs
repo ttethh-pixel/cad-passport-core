@@ -4,6 +4,7 @@ import {copyFileSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {McpClient} from '../../tests/mcp-client.mjs';
+import {pilotEnvironment144} from './settings.mjs';
 
 const [output,provider,model,...inputs]=process.argv.slice(2);
 assert(output&&provider&&model&&inputs.length,'Usage: node run.mjs new-output loopback-api model image ...');
@@ -12,10 +13,7 @@ assert(['http:','https:'].includes(endpoint.protocol)&&['127.0.0.1','[::1]','loc
   !endpoint.username&&!endpoint.password&&!endpoint.search&&!endpoint.hash,'Expected a loopback model API');
 const root=path.resolve(output);
 mkdirSync(root);
-const env={TFLEX_ASSISTANT_DATA:path.join(root,'data'),TFLEX_PILOT_CROPS:'1',TFLEX_UNIT_RESUME_143:'1',
-  TFLEX_READ_FIRST_143:'1',TFLEX_LEADER_CONTEXT_143:'1',TFLEX_RECOVER_REQUESTS_143:'1',TFLEX_CHECKPOINT_144:'1'};
-const modes={120:'conflict',121:'joint',124:'guarded',128:'guarded'};
-for(let version=118;version<=143;version++)if(version!==142)env['TFLEX_STUDY_'+version]=modes[version]??'combined';
+const env=pilotEnvironment144(path.join(root,'data'));
 const server=fileURLToPath(new URL('../../mcp/engineer-server.mjs',import.meta.url));
 const geometryPrompt=readFileSync(new URL('../pilot-1.10.6/prompt.txt',import.meta.url),'utf8').trim();
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -59,7 +57,7 @@ async function run(sourcePath,index){
     log({kind:'mcp',tool,seconds:elapsed()-started,status:body?.status??null,
       images:r.content.filter(i=>i.type==='image').length,failed:!!r.isError});
     if(r.isError)throw Error(r.content[0]?.text??tool);
-    assert(body&&!body.ready_for_construction,tool);
+    assert(body&&(!body.ready_for_construction||tool==='verify_passport'),tool);
     return {body,images:(body.fragments??[]).map(frame=>{
       const image=r.content[frame.image_number];
       assert.equal(image?.type,'image');
@@ -172,9 +170,16 @@ async function run(sourcePath,index){
         state.passport_record=saved.error??{drawing_id:saved.drawing_id,revision:saved.revision,
           problems:saved.problems,plan_accepted:!!saved.plan?.accepted};
         state.revision=saved.revision;
+        if(!saved.error&&Number.isSafeInteger(saved.revision)){
+          state.stage='passport_verification';
+          save();
+          const {body:verification}=await call('verify_passport',{drawing_id:ref.drawing_id,revision:saved.revision});
+          state.passport_verification={passed:verification.ready_for_construction===true&&
+            verification.compilation?.accepted===true,issues:verification.issues??[]};
+        }
       }
     }
-    state.stage=draft?'review_draft':'reading_checkpoint';
+    state.stage=state.passport_verification?.passed?'passport_verified':draft?'review_draft':'reading_checkpoint';
   }catch(error){
     state.failure={stage:state.stage,message:error.message};
   }finally{
@@ -190,7 +195,7 @@ for(const [index,input] of inputs.entries()){
   const r=await run(path.resolve(input),index);
   results.push({index:index+1,source_sha256:r.source_sha256,stage:r.stage,failed:r.failure??null,
     saved_pages:r.pages.filter(p=>p.checkpoint).length,first_reading_record_s:r.first_reading_record_s,total_s:r.total_s,
-    has_geometry_draft:!!r.geometry_draft,passport_record:r.passport_record??null,ready_for_construction:false});
+    has_geometry_draft:!!r.geometry_draft,passport_record:r.passport_record??null,passport_review_passed:r.passport_verification?.passed??false,ready_for_construction:false});
 }
 writeFileSync(path.join(root,'summary.json'),JSON.stringify(results,null,2)+'\n');
 console.log(JSON.stringify(results,null,2));
