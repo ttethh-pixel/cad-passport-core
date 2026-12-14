@@ -6,6 +6,7 @@ import {associateRaisedFeatures143} from './raised-features143.mjs';
 const enabled143=mode=>enabled136('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_143);
 const reading143=()=>enabled143('reading');
 const unitResume143=()=>reading143()&&process.env.TFLEX_UNIT_RESUME_143==='1';
+const recoverRequests143=()=>reading143()&&process.env.TFLEX_RECOVER_REQUESTS_143==='1';
 const readFirst143=()=>unitResume143()&&process.env.TFLEX_READ_FIRST_143==='1';
 function readingCrop143(src,label,rotation){
   const context=rotation===undefined&&reading143()&&process.env.TFLEX_LEADER_CONTEXT_143==='1'
@@ -142,7 +143,7 @@ import {createHash} from 'node:crypto';
 import {decode} from '../dsh-raster.mjs';
 import {detectLabels} from './labels.mjs';
 import {graphics,dimensions} from './graphics.mjs';
-import {labelCrop,contains,center} from './regions.mjs';
+import {labelCrop,contains,center,valid} from './regions.mjs';
 import {section} from './section.mjs';
 import {projection,geometry,verify} from './checks.mjs';
 import {tiles} from '../vision-sweep.mjs';
@@ -331,6 +332,13 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_review_pdf_reading'&&enabled136('pdf'))return {...base,...submitPdfReading136(c,base,a)};
   if(name==='tflex_detect_labels'&&a.pdf_box!==undefined){
     if(a.label_ids||a.tile!==undefined||a.rotation!==undefined)throw Error('Use pdf_box alone');
+    if(recoverRequests143()&&!hasPdf129(r)){
+      const box=valid(a.pdf_box,c.src);
+      if(box[2]*box[3]>240000)throw Error('Select a smaller source detail');
+      const {label_id,...fragment}=labelCrop(c.src,{box,reading_box120:box,turn120:0});
+      return {...base,status:'SOURCE_RASTER_DETAIL',review_only:true,fragments:[{...fragment,purpose:'source_detail'}],
+        instruction:'Кадр взят из исходного изображения с увеличением пикселей. Если символ остаётся нечитаемым, запроси более чёткий исходник или оригинальный PDF.'};
+    }
     const match=c.interpretation?.revision===r.revision&&Array.isArray(a.pdf_box)?
       c.interpretation.value.dimensions.detail128?.requests?.find(q=>q.source_box_px?.length===4&&
         q.source_box_px.every((v,k)=>v===a.pdf_box[k])):undefined;
@@ -532,6 +540,11 @@ export async function runVision(store,name,a,preview){
     const handle=a.correct_label!==undefined?correction134:enabled133('readings')?dimension133:page132;
     const checkLiteral=reading143()?row=>verifyLiteral143(row,verifiedUnit143(c,base),unitResume143()&&a.correct_label===undefined):undefined;
     const queue=queue132(ctx);
+    if(recoverRequests143()&&a.answers===undefined&&a.page_id===undefined&&a.retry_label===undefined&&
+      a.correct_label===undefined&&a.context_label===undefined&&!queue.pages.some(page=>page.page===a.page)){
+      const {groups,...available}=queue;
+      return {...base,...available,status:'SELECT_DIMENSION_PAGE',requested_page:a.page,fragments:[]};
+    }
     if(readFirst143()&&a.correct_label===undefined)queue.literal_instruction143=
       'Запиши каждую прочитанную надпись сейчас с её literal и frame_id. Если суффикса нет и общие единицы ещё не подтверждены, передай unit=unknown. MCP сохранит буквальное чтение без пересчёта. Одно уточнение об единицах после чтения заменяет повтор кадров.';
     return {...base,...handle(state,base,queue,a,id=>{
@@ -867,7 +880,10 @@ export async function runVision(store,name,a,preview){
       selected=a.label_ids.map(id=>selected.find(l=>l.id===id));
       if(selected.some(v=>!v))throw Error('Unknown label in selected tile');
     }
-    const images=!!(a.include_images||a.label_ids),result=pageOf(selected,a,images);
+    const images=!!(a.include_images||a.label_ids);
+    const capImages=recoverRequests143()&&images&&Number.isInteger(a.limit)&&a.limit>8&&a.limit<=100;
+    const result=pageOf(selected,capImages?{...a,limit:8}:a,images);
+    if(capImages)result.image_limit={requested:a.limit,applied:8};
     return {...base,...result,items:result.items.map(l=>({...l,tile:tiles(r.source).findIndex(b=>contains(b,center(l.box)))+1,candidates:linked(r,l).map(c=>c.id)})),
       fragments:images?result.items.map(l=>a.label_ids?readingCrop143(c.src,l,a.rotation):labelCrop(c.src,l,a.rotation)):[],
       instruction:'Запиши text, kind, role, label_id через tflex_vision_sweep record. Не пересчитывай рамки. Если есть next_offset, продолжай с more=true. При сомнении проверь detail с контекстом.'};

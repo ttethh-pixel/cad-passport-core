@@ -8,10 +8,10 @@ using System.Web.Script.Serialization;
 using System.Linq;
 
 [assembly: AssemblyTitle("T-FLEX Harness Setup")]
-[assembly: AssemblyVersion("1.11.0.0")]
+[assembly: AssemblyVersion("1.11.1.0")]
 namespace TflexSetup {
   static class Setup {
-    public const string Release="1.11.0";
+    public const string Release="1.11.1-rc.1";
     static readonly string Programs=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     static readonly string InstallPath=Path.Combine(Programs,"T-FLEX Harness",Release);
     const string Bundle="dsh-plugin-bundle";
@@ -23,7 +23,7 @@ namespace TflexSetup {
       for(var p=new DirectoryInfo(path);p!=null;p=p.Parent)
         if(p.Exists&&(p.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("Ссылка в пути: "+p.FullName);
     }
-    internal static void Install(string cad,string pdm,string target){
+    internal static void Install(string cad,string pdm,string target,bool passportPreview){
       CheckPath(cad);CheckPath(target);
       if(pdm.Length>0){
         CheckPath(pdm);
@@ -58,6 +58,7 @@ namespace TflexSetup {
       File.WriteAllLines(config,lines,Utf8);
       if(pdm.Length>0)File.WriteAllText(Path.Combine(stage,"pdm.config.json"),
         new JavaScriptSerializer().Serialize(new{source="pdm",root=pdm,experimental=false}),Utf8);
+      if(passportPreview)File.WriteAllText(Path.Combine(stage,@"mcp\passport-preview-143.enabled"),"143",Utf8);
       Directory.Move(stage,target);
       try{Bridge.Install(cad,Path.Combine(target,"bridge"),Path.Combine(target,"backup"));}
       catch(Exception e){
@@ -68,24 +69,25 @@ namespace TflexSetup {
     }
     [STAThread] static void Main(){
       Application.EnableVisualStyles();
-      var form=new Form{Text="T-FLEX Harness  "+Release,Width=620,Height=347,
+      var form=new Form{Text="T-FLEX Harness  "+Release,Width=620,Height=385,
         StartPosition=FormStartPosition.CenterScreen,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog};
       var cad=new TextBox{Left=20,Top=82,Width=555,Text=Path.Combine(Programs,"T-FLEX CAD 17")};
       var pdm=new TextBox{Left=20,Top=145,Width=555,Text=""};
-      var install=new Button{Left=377,Top=248,Width=200,Height=32,Text="Установить комплект"};
+      var install=new Button{Left=377,Top=282,Width=200,Height=32,Text="Установить комплект"};
       var undo=new Button{Left=20,Top=248,Width=185,Height=32,Text="Откатить мост"};
       var dest=new TextBox{Left=20,Top=205,Width=555,ReadOnly=true,Text=Path.Combine(InstallPath,Bundle)};
       dest.Width=450;
+      var preview=new CheckBox{Left=20,Top=244,Width=553,Text="Включить экспериментальные улучшения разбора чертежей (143)"};
       var copy=new Button{Left=476,Top=202,Width=101,Height=27,Text="Копировать"};
       copy.Click+=(sender,e)=>{try{Clipboard.SetText(dest.Text);}catch(Exception err){MessageBox.Show(err.Message);}};
-      form.Controls.AddRange(new Control[]{cad,pdm,dest,copy,install,undo,
+      form.Controls.AddRange(new Control[]{cad,pdm,dest,copy,preview,install,undo,
         new Label{Left=20,Top=15,Width=565,Height=40,Text="Паспорта чертежей, поиск сборок и правка отверстий. Сохраните документы и закройте T-FLEX. Установка обновит общий мост T-FLEX Assistant."},
         new Label{Left=20,Top=61,Width=550,Text="Каталог T-FLEX CAD 17 x64, содержащий папку Program"},
         new Label{Left=20,Top=124,Width=555,Text="Корень базы PDM. Пустое поле оставляет поиск по CAD-Packages."},
         new Label{Left=20,Top=184,Width=550,Text="После установки добавьте в Harness локальный плагин из папки"}});
       install.Click+=(sender,e)=>{
         try{install.Enabled=false;form.UseWaitCursor=true;
-          Install(cad.Text.Trim(),pdm.Text.Trim(),InstallPath);
+          Install(cad.Text.Trim(),pdm.Text.Trim(),InstallPath,preview.Checked);
           MessageBox.Show("Мост установлен. Запустите T-FLEX и подключите локальный плагин в Harness из папки ниже. Плагины → Добавить плагин → Установите сторонний плагин → Установить → Включить сейчас. Профиль модели не изменён.\n"+dest.Text);
         }catch(Exception err){MessageBox.Show(err.Message,"Не удалось установить");}
         finally{form.UseWaitCursor=false;install.Enabled=true;}

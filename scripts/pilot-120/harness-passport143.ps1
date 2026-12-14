@@ -7,6 +7,7 @@ param(
  [switch]$PreserveReadings,
  [switch]$ReadFirst,
  [switch]$CompactPassport,
+ [ValidateRange(0,65536)][int]$OutputTokenBudget=0,
  [ValidateRange(0,3600)][int]$TimeLimitSeconds=0
 )
 $ErrorActionPreference='Stop'
@@ -27,6 +28,14 @@ $run=(New-Item -ItemType Directory -Path $NewWorkPath).FullName
 $sourceName='input'+$source.Extension.ToLowerInvariant()
 $inputFile=Join-Path $run $sourceName
 Copy-Item -LiteralPath $source.FullName -Destination $inputFile
+if($OutputTokenBudget){
+ $yaml=Get-Content -LiteralPath $provider -Raw
+ $field=[regex]'(?m)^([ \t]*maxTokens:[ \t]*)[0-9]+([ \t]*\r?)$'
+ if($field.Matches($yaml).Count -ne 1){throw 'Expected one model maxTokens field in the provider patch'}
+ $provider=Join-Path $run 'provider-budget.yml'
+ $replacement='${1}'+$OutputTokenBudget+'${2}'
+ [IO.File]::WriteAllText($provider,$field.Replace($yaml,$replacement))
+}
 $node=(Get-Command node.exe -ErrorAction Stop).Source.Replace("'","''")
 $mcp=(Join-Path $root 'mcp').Replace("'","''")
 $serverArgs="['./engineer-server.mjs', '--dsh-vision']"
@@ -127,5 +136,5 @@ try{
 }finally{Pop-Location}
 if(Select-String -LiteralPath (Join-Path $run 'stderr.log') -Pattern 'tflex-passport143 .*initial connection|server instructions exceed' -Quiet){$status=91}
 $hash=(Get-FileHash -LiteralPath $inputFile).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; route=$Route; preserve_readings=[bool]$PreserveReadings; read_first=[bool]$ReadFirst; compact_passport=[bool]$CompactPassport; timed_out=$timedOut; limit_s=$TimeLimitSeconds; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
+[IO.File]::WriteAllText((Join-Path $run 'run.json'),(@{mode=$Mode; route=$Route; preserve_readings=[bool]$PreserveReadings; read_first=[bool]$ReadFirst; compact_passport=[bool]$CompactPassport; output_token_budget=if($OutputTokenBudget){$OutputTokenBudget}else{$null}; timed_out=$timedOut; limit_s=$TimeLimitSeconds; source_sha256=$hash; seconds=$start.Elapsed.TotalSeconds; exit_code=$status}|ConvertTo-Json -Compress))
 exit $status

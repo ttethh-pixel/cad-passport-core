@@ -14,7 +14,9 @@ class TestInstall {
   if(!File.Exists(Path.Combine(cad,"fixture-only.txt"))||Directory.Exists(target))throw new Exception("Test directory required");
   var before=Directory.GetFiles(cad,"*",SearchOption.AllDirectories).ToDictionary(f=>f,Digest);
   var install=setup.GetType("TflexSetup.Setup").GetMethod("Install",BindingFlags.Static|BindingFlags.NonPublic);
-  install.Invoke(null,new object[]{cad,args[3],target});
+  bool preview=args.Length>4&&args[4]=="preview";
+  install.Invoke(null,new object[]{cad,args[3],target,preview});
+  if(File.Exists(Path.Combine(target,@"mcp\passport-preview-143.enabled"))!=preview)throw new Exception("Preview flag");
   if(Digest(Path.Combine(cad,@"Program\TflexAssistantBridge.dll"))!=Digest(Path.Combine(target,@"bridge\TflexAssistantBridge.dll")))throw new Exception("Wrong DLL");
   string config=File.ReadAllText(Path.Combine(target,@"dsh-plugin-bundle\cordis.patch.yml"));
   if(config.Contains("__RUN_CONFIGURE")||!config.Contains(target)||!config.Contains("node.exe"))throw new Exception("Config");

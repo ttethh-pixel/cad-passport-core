@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import './passport-preview143.mjs';
 import {finishPackage,finishFeatures,finishViews,matchesExpected} from './build-result.mjs';
 import {router,registerPdm,isPdmTool} from './pdm/router.mjs';
 import {prepareInput} from './vision/pdf.mjs';
