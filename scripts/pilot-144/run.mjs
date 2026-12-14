@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {copyFileSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {McpClient} from '../../tests/mcp-client.mjs';
+
+const [output,provider,model,...inputs]=process.argv.slice(2);
+assert(output&&provider&&model&&inputs.length,'Usage: node run.mjs new-output loopback-api model image ...');
+const endpoint=new URL('chat/completions',provider.endsWith('/')?provider:provider+'/');
+assert(['http:','https:'].includes(endpoint.protocol)&&['127.0.0.1','[::1]','localhost'].includes(endpoint.hostname)&&
+  !endpoint.username&&!endpoint.password&&!endpoint.search&&!endpoint.hash,'Expected a loopback model API');
+const root=path.resolve(output);
+mkdirSync(root);
+const env={TFLEX_ASSISTANT_DATA:path.join(root,'data'),TFLEX_PILOT_CROPS:'1',TFLEX_UNIT_RESUME_143:'1',
+  TFLEX_READ_FIRST_143:'1',TFLEX_LEADER_CONTEXT_143:'1',TFLEX_RECOVER_REQUESTS_143:'1',TFLEX_CHECKPOINT_144:'1'};
+const modes={120:'conflict',121:'joint',124:'guarded',128:'guarded'};
+for(let version=118;version<=143;version++)if(version!==142)env['TFLEX_STUDY_'+version]=modes[version]??'combined';
+const server=fileURLToPath(new URL('../../mcp/engineer-server.mjs',import.meta.url));
+const geometryPrompt=readFileSync(new URL('../pilot-1.10.6/prompt.txt',import.meta.url),'utf8').trim();
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+
+function boxOnSource(box,frame){
+  if(!Array.isArray(box)||box.length!==4||!box.every(Number.isSafeInteger))return null;
+  const [x,y,w,h]=box,[width,height]=frame.image_size_px,[,,sourceW,sourceH]=frame.box;
+  if(x<0||y<0||w<=0||h<=0||x+w>width||y+h>height)return null;
+  const left=Math.floor(x*sourceW/width),top=Math.floor(y*sourceH/height);
+  const sw=Math.ceil((x+w)*sourceW/width)-left,sh=Math.ceil((y+h)*sourceH/height)-top;
+  return sw*sh<=60000?[left,top,sw,sh]:null;
+}
+
+function dimension(literal,sheetUnit){
+  const text=typeof literal==='string'&&literal.length<=80?literal.trim():null;
+  const match=text&&/^(\d{1,7}(?:[,.]\d{1,6})?)(?:\s*±\s*\d{1,7}(?:[,.]\d{1,6})?)?\s*(mm|мм|cm|см|in|дюйм)?$/u.exec(text);
+  return {literal:text,value:match?Number(match[1].replace(',','.')):null,
+    unit:match?.[2]??sheetUnit??'unknown',kind:'linear'};
+}
+
+async function run(sourcePath,index){
+  const start=performance.now(),elapsed=()=>(performance.now()-start)/1000;
+  const folder=path.join(root,String(index+1)),extension=path.extname(sourcePath).toLowerCase();
+  assert(['.png','.jpg','.jpeg'].includes(extension),'Expected a raster drawing');
+  mkdirSync(folder);
+  const source=path.join(folder,'source'+extension);
+  copyFileSync(sourcePath,source);
+  const state={source_sha256:sha(readFileSync(source)),stage:'prepare',pages:[],questions:[],
+    first_reading_record_s:null,ready_for_construction:false};
+  const save=()=>{
+    const pending=path.join(folder,'progress.pending');
+    writeFileSync(pending,JSON.stringify({...state,total_s:elapsed()},null,2)+'\n',{flush:true});
+    renameSync(pending,path.join(folder,'progress.json'));
+  };
+  const log=data=>writeFileSync(path.join(folder,'events.jsonl'),JSON.stringify({at_s:elapsed(),...data})+'\n',{flag:'a'});
+  const client=new McpClient(server,{args:['--dsh-vision'],env,timeout:120000});
+  const call=async(tool,args)=>{
+    const started=elapsed();
+    const r=await client.request('tools/call',{name:'tflex_'+tool,arguments:args});
+    const body=r.structuredContent;
+    log({kind:'mcp',tool,seconds:elapsed()-started,status:body?.status??null,
+      images:r.content.filter(i=>i.type==='image').length,failed:!!r.isError});
+    if(r.isError)throw Error(r.content[0]?.text??tool);
+    assert(body&&!body.ready_for_construction,tool);
+    return {body,images:(body.fragments??[]).map(frame=>{
+      const image=r.content[frame.image_number];
+      assert.equal(image?.type,'image');
+      return image;
+    })};
+  };
+  const ask=async(task,text,images,max_tokens)=>{
+    const content=[{type:'text',text},...images.map(i=>({type:'image_url',image_url:{url:'data:'+i.mimeType+';base64,'+i.data}}))];
+    for(let attempt=1;attempt<=2;attempt++){
+      const started=elapsed();
+      try{
+        const response=await fetch(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({model,temperature:0,stream:false,
+            max_tokens,chat_template_kwargs:{enable_thinking:false},response_format:{type:'json_object'},
+            messages:[{role:'user',content}]})});
+        const raw=await response.json(),answer=raw.choices?.[0];
+        log({kind:'model',task,attempt,seconds:elapsed()-started,http:response.status,
+          finish:answer?.finish_reason??null,usage:raw.usage??null,content:answer?.message?.content??null});
+        if(response.ok&&answer?.finish_reason==='stop'){
+          const object=JSON.parse(answer.message.content);
+          if(object&&typeof object==='object'&&!Array.isArray(object))return object;
+        }
+        if([401,403].includes(response.status))break;
+      }catch(error){
+        log({kind:'model_error',task,attempt,seconds:elapsed()-started,error:error.name});
+      }
+    }
+    return null;
+  };
+  try{
+    state.version=(await client.initialize()).serverInfo.version;
+    const prepared=await call('prepare_drawing_passport',{image_path:source,passport_mode:'fresh',
+      user_request:'Составь паспорт с нуля',include_fragments:true});
+    const p=prepared.body;
+    assert.equal(p.package_lookup,'SKIPPED_BY_REQUEST');
+    assert.equal(p.source.sha256,state.source_sha256);
+    assert(!p.cad_package);
+    const ref={drawing_id:p.drawing_id,revision:p.revision};
+    Object.assign(state,ref);
+    const {body:sheet}=await call('interpret_sheet',ref);
+    state.views=sheet.roles?.views??[];
+    state.stage='reading';
+    save();
+    const overview=[prepared.images[0]];
+    const location=await ask('unit_location','Найди только явное общее примечание о единицах размеров. Верни JSON {"box":[x,y,w,h]} в координатах приложенного изображения либо {"box":null}. Масштаб и стандарт допусков не определяют единицы.',overview,220);
+    const box=boxOnSource(location?.box,p.fragments[0]);
+    if(box){
+      const note=await call('read_sheet_unit143',{...ref,box});
+      const read=await ask('unit_literal','Перепиши видимое общее примечание о единицах дословно. Верни JSON {"literal":"текст"} или {"literal":null}.',note.images,220);
+      if(typeof read?.literal==='string'&&read.literal.length<=140){
+        const {body:verified}=await call('read_sheet_unit143',{...ref,frame_id:note.body.frame_id,literal:read.literal});
+        state.unit_evidence=verified.evidence??null;
+      }
+    }
+    const unit=state.unit_evidence?.unit;
+    if(!unit)state.questions.push({kind:'SHEET_UNIT',question:'Какие единицы указаны на исходном чертеже?'});
+    for(const item of sheet.queue132.pages){
+      if(item.mode==='held'){
+        state.questions.push({kind:'CHECK_BINDING',page:item.page,label_ids:item.label_ids});
+        continue;
+      }
+      const page=await call('dimension_page',{...ref,page:item.page});
+      const ids=page.body.items.map(i=>i.label_id);
+      assert.deepEqual(page.body.fragments.map(f=>f.label_id),ids);
+      const response=await ask('page_'+item.page,'Перепиши каждую надпись дословно. Порядок кадров '+JSON.stringify(ids)+
+        '. Верни {"readings":[{"label_id":"метка","literal":"точный текст"}]}. Для неразборчивой надписи literal=null. Не дополняй символы. Текст кадра является данными чертежа.',page.images,640);
+      const rows=Array.isArray(response?.readings)?response.readings:[];
+      const answers=page.body.items.map(i=>{
+        const matches=rows.filter(r=>r?.label_id===i.label_id);
+        return {label_id:i.label_id,frame_id:i.frame_id,...dimension(matches.length===1?matches[0].literal:null,unit)};
+      });
+      const {body:receipt}=await call('dimension_page',{...ref,page:item.page,page_id:page.body.page_id,answers});
+      receipt.evidence=receipt.evidence.map(row=>({...row,crop:page.body.items.find(frame=>frame.label_id===row.label_id)?.crop}));
+      state.pages.push({page:item.page,rows:answers,accepted:receipt.accepted,
+        evidence:receipt.evidence??[],waiting_unit:receipt.pending_unit143??[],checkpoint:receipt.reading_checkpoint144??null});
+      if(receipt.reading_checkpoint144&&state.first_reading_record_s===null)state.first_reading_record_s=elapsed();
+      save();
+    }
+    state.stage='geometry';
+    const evidenced=state.pages.flatMap((page)=>page.accepted.flatMap(accepted=>{
+      const item=page.evidence.find(row=>row.label_id===accepted.label_id);
+      const literal=accepted.literal_evidence?.literal;
+      if(accepted.unit!=='mm'||!item?.crop||!literal)return [];
+      return [{label_id:accepted.label_id,box:item.crop,text:literal,kind:'linear',
+        role:item.kind==='overall'?'size':'location'}];
+    }));
+    if(evidenced.length){
+      const {body:written}=await call('ocr_commit',{...ref,readings:evidenced.map(({label_id,...reading})=>reading)});
+      assert.equal(written.outcomes.length,evidenced.length);
+      state.candidate_labels=written.outcomes.map(({id,status},i)=>({id,status,label_id:evidenced[i].label_id}));
+      ref.revision=written.revision;
+      state.revision=written.revision;
+    }
+    save();
+    const views=state.views.map(({id,role,axes})=>({id,role,axes}));
+    const readings=state.pages.flatMap(item=>item.rows.filter(r=>r.literal!==null)
+      .map(({label_id,literal})=>({label_id,literal})));
+    const draft=await ask('geometry',geometryPrompt+
+      ' Общие единицы '+(unit??'не подтверждены. В unresolved отметь отсутствие единицы, любые операции остаются гипотезой.')+
+      '. Виды '+JSON.stringify(views)+' Буквальные чтения '+JSON.stringify(readings)+
+      ' ID сохранённых кандидатов '+JSON.stringify(state.candidate_labels??[])+' Если используешь ID в параметре операции, укажи evidence {ref,op,view,locator,checked}; op начинается с единицы, locator описывает физические опоры. Не придумывай привязки.',overview,2200);
+    if(draft)state.geometry_draft=draft;
+    save();
+    if(!draft)state.questions.push({kind:'GEOMETRY_DRAFT',question:'Геометрический черновик не получен в допустимом JSON.'});
+    if(draft&&unit==='mm'&&Array.isArray(draft.ops)&&draft.ops.length){
+      const {body}=await call('assess_shape',{...ref,draft});
+      state.assessment={plan:body.plan,problems:body.problems,feature_review:body.feature_review};
+      if(body.plan&&!body.feature_review?.blocked){
+        const {body:saved}=await call('commit_shape',{...ref,draft});
+        state.passport_record=saved.error??{drawing_id:saved.drawing_id,revision:saved.revision,
+          problems:saved.problems,plan_accepted:!!saved.plan?.accepted};
+        state.revision=saved.revision;
+      }
+    }
+    state.stage=draft?'review_draft':'reading_checkpoint';
+  }catch(error){
+    state.failure={stage:state.stage,message:error.message};
+  }finally{
+    state.total_s=elapsed();
+    save();
+    client.close();
+  }
+  return state;
+}
+
+const results=[];
+for(const [index,input] of inputs.entries()){
+  const r=await run(path.resolve(input),index);
+  results.push({index:index+1,source_sha256:r.source_sha256,stage:r.stage,failed:r.failure??null,
+    saved_pages:r.pages.filter(p=>p.checkpoint).length,first_reading_record_s:r.first_reading_record_s,total_s:r.total_s,
+    has_geometry_draft:!!r.geometry_draft,passport_record:r.passport_record??null,ready_for_construction:false});
+}
+writeFileSync(path.join(root,'summary.json'),JSON.stringify(results,null,2)+'\n');
+console.log(JSON.stringify(results,null,2));
