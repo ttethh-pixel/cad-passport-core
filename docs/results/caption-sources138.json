@@ -1,0 +1,149 @@
+[
+  {
+    "id": "2007",
+    "name": "Flanged sleeve",
+    "external_id": "ORL-A2EFC0244",
+    "asset_id": "drawing_bcb355010a2aab44ea77c590",
+    "source_url": "https://huggingface.co/datasets/OrlaLabs/OrlaMechCAD-Nano/tree/4789f55213ec3ffb52f7cbcc813fa2278d0634b4",
+    "license": "CC-BY-NC-4.0",
+    "source_path": "CAD-Packages/2007/source/input.png",
+    "source_sha256": "57405c8305d243671834d8c6765804f52b7a0234d938af5d200a5fa328994c6e",
+    "source_size_px": [
+      2000,
+      1415
+    ],
+    "source_caption_box_px": [
+      459,
+      1269,
+      56,
+      13
+    ],
+    "source_front_view_box_px": [
+      336,
+      771,
+      359,
+      359
+    ],
+    "resampled_source": "sample2007-75-138.png",
+    "resampled_sha256": "7916bd28bd8f095825badfcae275b423b882ea24a9f5bc923b10739b415eaf52",
+    "resampled_size_px": [
+      1500,
+      1061
+    ],
+    "resize": "area box, dimensions round(0.75 * source dimensions)",
+    "caption_literal": "FRONT",
+    "caption_entity": "9F (VIEW_LABELS)",
+    "caption_box_px": [
+      344,
+      951,
+      43,
+      11
+    ],
+    "front_view_box_px": [
+      252,
+      578,
+      270,
+      270
+    ],
+    "box_convention": "[x,y,width,height], half-open, origin at top left",
+    "annotation_method": "Visual assignment, source text entity, colour segmentation of cyan contour and red text."
+  },
+  {
+    "id": 2010,
+    "name": "Bored bracket",
+    "external_id": "ORL-b42af6f03",
+    "asset_id": "drawing_f3ed0648cc05ec8045a0f608",
+    "source_url": "https://huggingface.co/datasets/OrlaLabs/OrlaMechCAD-Nano/tree/4789f55213ec3ffb52f7cbcc813fa2278d0634b4",
+    "license": "CC-BY-NC-4.0",
+    "source_path": "CAD-Packages/2010/source/input.png",
+    "source_sha256": "46997c43079009458b257e10d4d37606b897a6589296898ade6bef9a0399298f",
+    "source_size_px": [
+      2000,
+      1415
+    ],
+    "source_caption_box_px": [
+      626,
+      1183,
+      57,
+      13
+    ],
+    "source_front_view_box_px": [
+      411,
+      784,
+      486,
+      287
+    ],
+    "resampled_source": "sample2010-75-138.png",
+    "resampled_sha256": "120de0e711946f15464a3d57cb9545a7767be8688e66a7c2537ce4821931f44e",
+    "resampled_size_px": [
+      1500,
+      1061
+    ],
+    "resize": "area box, dimensions round(0.75 * source dimensions)",
+    "caption_literal": "FRONT",
+    "caption_entity": "B2 (VIEW_LABELS)",
+    "caption_box_px": [
+      469,
+      887,
+      43,
+      10
+    ],
+    "front_view_box_px": [
+      308,
+      588,
+      365,
+      216
+    ],
+    "box_convention": "[x,y,width,height], half-open, origin at top left",
+    "annotation_method": "Visual assignment and source text entity B2. Colour segmentation for ink boxes. Tesseract used only as an external cross-check of fixture readability."
+  },
+  {
+    "id": "2014",
+    "name": "Notched mounting plate",
+    "external_id": "ORL-e71d009a2",
+    "asset_id": "drawing_b5a6b2f3f684441a67336059",
+    "source_url": "https://huggingface.co/datasets/OrlaLabs/OrlaMechCAD-Nano/tree/4789f55213ec3ffb52f7cbcc813fa2278d0634b4",
+    "license": "CC-BY-NC-4.0",
+    "source_path": "CAD-Packages/2014/source/input.png",
+    "source_sha256": "4a14e51837721022b7d0d140303c381654ddaeeeac3da99fad1ba54846957300",
+    "source_size_px": [
+      2000,
+      1415
+    ],
+    "source_caption_box_px": [
+      565,
+      1212,
+      57,
+      13
+    ],
+    "source_front_view_box_px": [
+      361,
+      848,
+      465,
+      303
+    ],
+    "resampled_source": "sample2014-75-138.png",
+    "resampled_sha256": "d1df01020cdc01b8626bb120c3c1229387139b1e10dbdee62cf84decca30bce8",
+    "resampled_size_px": [
+      1500,
+      1061
+    ],
+    "resize": "area box, dimensions round(0.75 * source dimensions)",
+    "caption_literal": "FRONT",
+    "caption_entity": "BD (VIEW_LABELS)",
+    "caption_box_px": [
+      424,
+      909,
+      42,
+      10
+    ],
+    "front_view_box_px": [
+      270,
+      635,
+      350,
+      229
+    ],
+    "box_convention": "[x,y,width,height], half-open, origin at top left",
+    "annotation_method": "Visual contour box isolated from dimension graphics and scaled outward. Text ink box measured by dark pixels and matched to source text entity."
+  }
+]

@@ -1,6 +1,6 @@
 # 138 · Связанный кадр читаемой подписи на уменьшенном чертеже
 
-[Цель проекта](../GOAL.md) · [Итоги 137](results/bindings137.md) · [Протокол](iteration-protocol.md)
+[Результаты 138](results/bindings138.md) · [Исследования](research-138.md) · [Цель проекта](../GOAL.md) · [Итоги 137](results/bindings137.md) · [Протокол](iteration-protocol.md)
 
 Цель поставила GPT‑6.3 Astra по итогам 137. Реализацию и проверку ведёт GPT‑6.2 Sol.
 

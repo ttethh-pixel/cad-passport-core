@@ -1,5 +1,7 @@
 # T-FLEX MCP для DeepSeek Harness
 
+[Эксперимент 138](docs/results/bindings138.md) · Кадр FRONT восстановлен на двух основных листах при 75%. [Время](docs/results/138-time.md) 5,734 с на лист. [Цель 139](docs/plan-139.md).
+
 [Эксперимент 137](docs/results/bindings137.md) · 107/126 автоматически, 109/126 в контрольной серии с ручной сверкой подписи на 2011. [Время](docs/results/137-time.md) 5,750 с на лист. [Цель 138](docs/plan-138.md).
 
 [Эксперимент 136](docs/results/bindings136.md) · Опоры 148 → 151 из 244, оси 39 → 41 из 52. [Время](docs/results/136-time.md) 5,819 с на лист, повтор 5,088 с. [Цель 137](docs/plan-137.md).
