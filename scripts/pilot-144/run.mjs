@@ -187,7 +187,7 @@ async function run(sourcePath,index){
     save();
     const {body:catalogue}=await call('shape_catalogue',ref);
     const views=catalogue.views.map(({id,box,...view})=>({id,box,hint:view.kind??view.role??null}));
-    const marks=catalogue.items.map(({ref,field,text,box,kind})=>({ref,field,text,box,kind}));
+    const marks=catalogue.items.map(({ref,field,text,box,kind,through})=>({ref,field,text,box,kind,through}));
     state.geometry_catalogue={views,marks};
     save();
     const readings=state.pages.flatMap(item=>item.rows.filter(r=>r.literal!==null)

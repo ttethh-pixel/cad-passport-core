@@ -56,7 +56,8 @@ function hasLocator(locator,source){
   !/^(?:[MLSV]\d+|(?:BOX|BBOX)?\[[\d.]+\])$/u.test(s)&&/\p{L}/u.test(s);
 }
 
-function anchorReason(source,owners,entries,unit,name,reused){
+function anchorReason(source,owners,entries,unit,name,reused,type){
+ if(source.through&&type==='blind'&&/^diameter(_|$)/.test(name))return 'THROUGH_CALL_OUT_CONFLICT';
  if(entries.length!==1)return entries.length?'AMBIGUOUS_EVIDENCE':'MISSING_EVIDENCE';
  const [e]=entries;
  if(reused&&!e.parameter)return 'AMBIGUOUS_PARAMETER';
@@ -80,7 +81,8 @@ export function catalogue(record){
   for(const [key,name] of Object.entries(fields)){
    if(!Number.isFinite(mark[name])||key==='count'&&mark.quantity===1&&!/^\s*1\s*[xх×]/iu.test(t.text))continue;
    result.push({ref:t.id+(key==='value'?'':'.'+key),value:mark[name],unit:key==='count'?'pcs':'mm',field:key,
-    text:t.text,box:t.box,kind:mark.kind,candidate_id:t.id,hint:t.hint});
+    text:t.text,box:t.box,kind:mark.kind,candidate_id:t.id,hint:t.hint,
+    ...(key==='value'&&mark.through?{through:true}:{})});
   }
  }
  return result;
@@ -157,7 +159,7 @@ export function shapeDraft(record,graphics,draft){
    const owners=source?views.filter(v=>contains(v.box,center(source.box))):[];
    const entries=evidence.filter(e=>e.ref===value&&e.op===index+1&&
     (e.parameter===undefined||e.parameter===name||e.parameter===key(name)));
-   const reason=source&&anchorReason(source,owners,entries,unit,name,refs.get(value)>1);
+   const reason=source&&anchorReason(source,owners,entries,unit,name,refs.get(value)>1,type);
    const confirmed=!!source&&!reason;
    const locator=confirmed?entries[0].locator:type+' '+name;
    if(!confirmed)problem(source?'CHECK_ANCHOR':'CHECK_LITERAL',index+1,{parameter:key(name),value,reason,

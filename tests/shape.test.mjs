@@ -4,13 +4,14 @@ import {catalogue,shapeDraft} from '../mcp/vision/shape.mjs';
 import {compareNative} from '../mcp/vision/compare.mjs';
 import {createRequire} from 'node:module';
 const {PNG}=createRequire(new URL('../mcp/package.json',import.meta.url))('pngjs');
-const record={audit:{},source:{width:300,height:300},body:{passport:{views:[]}},ocr:{candidates:['Ø72','15','6×Ø4 PCD Ø54','Ø12↧7'].map((text,i)=>({text,id:'m'+(i+1),role:'size',box:[20*i,30,10,10]}))}};
+const record={audit:{},source:{width:300,height:300},body:{passport:{views:[]}},ocr:{candidates:['Ø72','15','6×Ø4 THRU PCD Ø54','Ø12↧7'].map((text,i)=>({text,id:'m'+(i+1),role:'size',box:[20*i,30,10,10]}))}};
 const g={views:[{id:'A',box:[0,0,300,300]}]};
 const base={description:'фланец',datum:'торец',views:[{id:'A',kind:'view',reviewed:true}],size_mm:[72,72,15],
  ops:[['cylinder','m1','m2'],['pattern','m3',0,0,'m3.count','m3.pcd'],['blind','m4',0,0,'m4.depth','max']]};
 test('catalogue separates hole count, depth, PCD and generates unique references',()=>{
  const items=catalogue(record);
  assert.deepEqual(items.map(x=>x.value),[72,15,4,6,54,12,7]);
+ assert.deepEqual(items.filter(x=>x.through).map(x=>x.ref),['m3']);
  const q=shapeDraft(record,g,base);
  assert.deepEqual(q.body.features.map(f=>f.id),['f1','f2','f3']);
  assert.equal(q.plan.hole_count,7);assert.equal(q.plan.accepted,false);
@@ -37,4 +38,13 @@ test('missing orientation preserves available views but a document change aborts
  assert.equal(result.complete,false);assert.equal(result.matches.length,2);
  assert.equal(result.unavailable[0].view,'right');
  await assert.rejects(()=>compareNative(p,[],[],{document_id:'doc',expected_revision:1},async()=>{throw Error('DOCUMENT_CLOSED')}),/DOCUMENT_CLOSED/);
+});
+
+test('explicit through diameter cannot confirm the diameter of a blind operation',()=>{
+ const draft={...base,ops:[['cylinder','m1','m2'],['blind','m3',0,0,'m4.depth','max']]};
+ draft.evidence=[{op:1,ref:'m1'},{op:1,ref:'m2'},{op:2,ref:'m3'},{op:2,ref:'m4.depth'}]
+  .map(e=>({...e,checked:true,view:'A',locator:'located along the corresponding wall'}));
+ const result=shapeDraft(record,g,draft);
+ assert.ok(result.problems.some(p=>p.detail?.reason==='THROUGH_CALL_OUT_CONFLICT'));
+ assert.equal(result.plan.accepted,false);
 });

@@ -3,15 +3,19 @@ import {labelCrop,clip,center,contains} from './regions.mjs';
 import {tiles,sweep} from '../vision-sweep.mjs';
 
 export function parseMark(raw){
-  const s=raw.toUpperCase().replace(/\s+/gu,'').replaceAll(',','.').replace(/[⌀ФΦ]/gu,'Ø').replace(/[XХ×]/gu,'x');
+  const normalized=raw.toUpperCase().replace(/\s+/gu,'').replaceAll(',','.').replace(/[⌀ФΦ]/gu,'Ø').replace(/[XХ×]/gu,'x');
+  // A through modifier belongs to the diameter before any pitch-circle clause.
+  const opening=/^((?:\d+x)?Ø\d+(?:\.\d+)?(?:±\d+(?:\.\d+)?)?)THR(?:OUGH|U)(?=$|ON|EQUALLYSPACEDON|PCD)/u.exec(normalized);
+  const s=opening?opening[1]+normalized.slice(opening[0].length):normalized;
+  const through=opening?{through:true}:{};
   // Keep the pattern circle independent of the hole count and diameter.
   const pattern=/^(\d+)xØ(\d+(?:\.\d+)?)(?:±(\d+(?:\.\d+)?))?(?:EQUALLYSPACEDON|ON|ПО|РАВНОМЕРНОПО)?(?:Ø(\d+(?:\.\d+)?)(?:PCD|БЦД)|(?:PCD|БЦД)Ø?(\d+(?:\.\d+)?))$/u.exec(s);
   if(pattern&&Number.isSafeInteger(+pattern[1])&&+pattern[1]>0)return {kind:'diameter',quantity:+pattern[1],
-    value_mm:+pattern[2],...(pattern[3]&&{tolerance_mm:+pattern[3]}),pitch_diameter_mm:Number(pattern[4]??pattern[5])};
+    value_mm:+pattern[2],...(pattern[3]&&{tolerance_mm:+pattern[3]}),pitch_diameter_mm:Number(pattern[4]??pattern[5]),...through};
   const m=/^(?:(\d+)x(?=[ØRCС]))?([ØRCС]?)(\d+(?:\.\d+)?)(?:±(\d+(?:\.\d+)?))?(?:[↧↓](\d+(?:\.\d+)?))?$/u.exec(s);
   if(!m||(m[1]!==undefined&&(!Number.isSafeInteger(+m[1])||+m[1]<1)))return null;
   return {kind:({'Ø':'diameter',R:'radius',C:'chamfer','С':'chamfer'})[m[2]]??'linear',
-    value_mm:Number(m[3]),quantity:Number(m[1]??1),...(m[4]&&{tolerance_mm:Number(m[4])}),...(m[5]&&{depth_mm:Number(m[5])})};
+    value_mm:Number(m[3]),quantity:Number(m[1]??1),...(m[4]&&{tolerance_mm:Number(m[4])}),...(m[5]&&{depth_mm:Number(m[5])}),...through};
 }
 
 export function pages(src,found){

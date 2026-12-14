@@ -170,3 +170,11 @@ test('a tolerance on repeated holes preserves the pitch circle and does not beco
  assert.equal(parseMark('7xØ3.2 ± ON Ø58 PCD'),null);
  assert.equal(parseMark('7xØ3.2 ON Ø58 ±0.08 PCD'),null);
 });
+
+test('explicit through callouts retain the nominal, quantity and pitch circle',()=>{
+ assert.deepEqual(parseMark('Ø13 THRU'),{kind:'diameter',quantity:1,value_mm:13,through:true});
+ assert.deepEqual(parseMark('4× ⌀8 THROUGH ON Ø52 PCD'),{
+  kind:'diameter',quantity:4,value_mm:8,pitch_diameter_mm:52,through:true
+ });
+ for(const text of ['R13 THRU','13 THRU','Ø13 THRUST','Ø13 THRU ↧ 8'])assert.equal(parseMark(text),null);
+});
