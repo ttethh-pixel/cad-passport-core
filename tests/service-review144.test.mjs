@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {serviceEvidence144,closedServiceQuestions144} from '../mcp/vision/service-review144.mjs';
+import {serviceEvidence144,closedServiceQuestions144,serviceCategory144} from '../mcp/vision/service-review144.mjs';
 
 const question='Перечитать неразборчивые надписи этого участка. Число фрагментов в пакете 1.';
 const note={literal:'ALL DIMENSIONS ARE IN MILLIMETERS',crop:[10,105,160,16],frame_id:'frame'};
@@ -27,4 +27,15 @@ test('generic tile questions close only when the remaining crop set also clears'
  assert.deepEqual(closedServiceQuestions144(extra,[known,unknown],accepted),[]);
  const specific={...record,ocr:{...record.ocr,sweep:{1:{more:false,question:'Check the depth of the hole.'}}}};
  assert.deepEqual(closedServiceQuestions144(specific,[known],accepted),[]);
+});
+
+test('a previously unread unit or caption can be proposed from independently saved context',()=>{
+ const unknown={...stamp,text:'?'};
+ const units={...record,ocr:{...record.ocr,candidates:[unknown]}};
+ assert.equal(serviceCategory144(units,src,[],note,'m1'),'sheet_unit');
+ const front={id:'front',kind:'view',reviewed:true,label:'FRONT VIEW',box:[35,22,160,70]};
+ const label={...unknown,box:[82,94,70,15]};
+ const withView={...record,ocr:{...record.ocr,candidates:[label]},body:{...record.body,passport:{views:[front]}}};
+ assert.equal(serviceCategory144(withView,src,[],null,'m1'),'view_caption');
+ assert.equal(serviceCategory144(units,src,[],null,'m1'),null);
 });

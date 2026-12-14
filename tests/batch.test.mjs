@@ -212,3 +212,14 @@ test('contextual reread recovers an unread candidate while preserving history an
  assert.equal(conflict.items[0].recovered_unread,undefined);
  assert.deepEqual(record.ocr.candidates.map(c=>c.text),['Ø18 THRU','?','Ø16 THRU']);
 });
+
+test('explicit through-array callouts stay readable after a mistaken reference label',()=>{
+ const [pattern,reference]=mapRows(found,[
+  {text:'5 × Ø6 THRU ON Ø64 PCD',role:'reference'},
+  {text:'5 × Ø6 THRU ON Ø64 PCD REF',role:'reference'}
+ ]);
+ assert.equal(pattern.role,'size');
+ assert.deepEqual(pattern.mark,{kind:'diameter',quantity:5,value_mm:6,pitch_diameter_mm:64,through:true});
+ assert.equal(reference.role,'reference');
+ assert.equal(reference.mark,undefined);
+});

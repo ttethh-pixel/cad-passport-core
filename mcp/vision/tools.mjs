@@ -140,7 +140,7 @@ import {batch,pages,renderBatch} from './batch.mjs';
 import {autoProjection,contours} from './contours.mjs';
 import {holeDatum144} from './hole-datum144.mjs';
 import {closeBoreQuestions144} from './resolve-holes144.mjs';
-import {serviceEvidence144,closedServiceQuestions144} from './service-review144.mjs';
+import {serviceEvidence144,closedServiceQuestions144,serviceCategory144} from './service-review144.mjs';
 import {nearbyDimensionTip,dimensionGraph,orthos} from './graph.mjs';
 import {solve} from './solver.mjs';
 import path from 'node:path';
@@ -337,7 +337,7 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_find_sheet_unit_regions144'&&checkpoint144())
     return {...base,review_only:true,regions:unitRegions144(c.src),
       instruction:'Проверь целый кадр видимого примечания. Выделение строки само по себе не определяет единицы.'};
-  const activeCheckpoint=checkpoint144()&&['tflex_passport_checkpoint144','tflex_read_sheet_unit143','tflex_dimension_page','tflex_resolve_service_labels144'].includes(name);
+  const activeCheckpoint=checkpoint144()&&['tflex_passport_checkpoint144','tflex_read_sheet_unit143','tflex_dimension_page','tflex_resolve_service_labels144','tflex_verify_passport'].includes(name);
   const checkpointDirectory=activeCheckpoint?store.directory(r.drawing_id):null;
   if(checkpointDirectory&&!verifiedUnit143(c,base)){
     restoreUnit143(c,base,c.src,await readUnitCheckpoint144(checkpointDirectory,r));
@@ -1005,6 +1005,13 @@ export async function runVision(store,name,a,preview){
         const rank={geometry:0,reading:1,dimension_tip:2};
         queue.sort((a,b)=>rank[a.priority]-rank[b.priority]);
         result.reread={total:queue.length,items:queue.slice(0,12),tool:'tflex_read_batch',limit:1,context:true};
+        if(checkpointDirectory){
+          const note=verifiedUnit143(c,base);
+          result.reread.service_items=queue.flatMap(row=>{
+            const kind=row.candidate&&serviceCategory144(r,c.src,analysis.edges,note,row.candidate);
+            return kind?[{...row,service_kind:kind}]:[];
+          }).slice(0,24);
+        }
         const focus=found.find(l=>l.id===queue[0].label);
         // Preview only. Never change a saved reading or reuse a stale batch ID.
         try{result.fragments=renderBatch(c.src,[focus],true);}

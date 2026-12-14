@@ -118,3 +118,16 @@ export function closedServiceQuestions144(record,found,reviewed){
  }
  return result;
 }
+
+export function serviceCategory144(record,src,edges,note,id){
+ const entry=record.ocr.candidates.find(row=>row.id===id);
+ if(!entry)return null;
+ if(entry.text!=='?')return serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'note',text:entry.text})?.kind??null;
+ if(serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'nontext',text:'?'}))return 'dimension_arrow';
+ const literals=[note?.literal,...record.body.passport.views.map(view=>view.label),'TITLE'].filter(Boolean);
+ for(const text of literals){
+  const proof=serviceEvidence144(record,src,edges,note,{candidate_id:id,role:'note',text});
+  if(proof)return proof.kind;
+ }
+ return null;
+}

@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {copyFileSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {McpClient} from '../../tests/mcp-client.mjs';
 import {pilotEnvironment144} from './settings.mjs';
+import {postReview144} from './post-review.mjs';
 import {sweep144} from './sweep.mjs';
 import {compactGeometryPrompt144,expandCompactGeometry144} from './compact-geometry.mjs';
 import {bindHole144,holeReviewPrompt144,plateDatum144} from './bind-hole.mjs';
@@ -15,6 +18,11 @@ assert(output&&provider&&model&&inputs.length,'Usage: node run.mjs new-output lo
 const endpoint=new URL('chat/completions',provider.endsWith('/')?provider:provider+'/');
 assert(['http:','https:'].includes(endpoint.protocol)&&['127.0.0.1','[::1]','localhost'].includes(endpoint.hostname)&&
   !endpoint.username&&!endpoint.password&&!endpoint.search&&!endpoint.hash,'Expected a loopback model API');
+const nativePids=[process.env.TFLEX_PILOT_BUILD_PID,process.env.TFLEX_PILOT_REOPEN_PID];
+const runNative=nativePids.some(Boolean);
+assert(!runNative||nativePids.every(pid=>/^[1-9]\d*$/.test(pid??''))&&nativePids[0]!==nativePids[1],
+  'Specify two distinct T-FLEX PIDs for native testing');
+assert(!runNative||inputs.length===1,'Use one drawing for each pair of isolated T-FLEX instances');
 const root=path.resolve(output);
 mkdirSync(root);
 const env=pilotEnvironment144(path.join(root,'data'));
@@ -205,7 +213,8 @@ async function run(sourcePath,index){
       '. Заполни views [{id,kind,label,reviewed}] с ID из списка видов для компилятора. kind: view, section, detail, isometry, title или notes. '+
       'Рамки в исходных пикселях '+p.source.width+'×'+p.source.height+'. Для каждой ссылки в ops дай evidence {ref,op,parameter,view,locator,checked}; '+
       'op начинается с 1. locator описывает физические опоры и направление по этому виду. checked и reviewed ставь true только после явной сверки кадра и опор. '+
-      'При нехватке сведений сохрани вопрос и объясни, что осталось неизвестным.',overview,2200,{attempts:1});
+      'Записывай в unresolved только конкретную неясную линию, пропущенную опору или конфликт. Если на листе видна дополнительная обработка, укажи её вид и положение. Не перечисляй возможные фаски, ступени и полости без признака на листе. '+
+      'Когда размеры даны от краёв, запиши выражение от центра и сохрани ссылки на обе опоры. При нехватке сведений сохрани точный вопрос.',overview,2200,{attempts:1});
     if(!draft){
       const short=await ask('geometry_compact',compactGeometryPrompt144+' Наружные размеры '+JSON.stringify(outer)+
         ' Единицы '+(unit??'не подтверждены')+'. Буквальные чтения '+JSON.stringify(readings),overview,850,{attempts:1,forceJson:false});
@@ -301,9 +310,8 @@ async function run(sourcePath,index){
           state.revision=saved.revision;
           state.stage='passport_verification';
           save();
-          const {body:verification}=await call('verify_passport',{drawing_id:ref.drawing_id,revision:saved.revision});
-          state.passport_verification={passed:verification.ready_for_construction===true&&
-            verification.compilation?.accepted===true,issues:verification.issues??[],reread:verification.reread??null};
+          ref.revision=saved.revision;
+          await postReview144({call,ask,ref,state,save,draft});
         }
       }
     }
@@ -321,9 +329,21 @@ async function run(sourcePath,index){
 const results=[];
 for(const [index,input] of inputs.entries()){
   const r=await run(path.resolve(input),index);
+  let native;
+  if(runNative&&r.passport_verification?.passed){
+    const folder=path.join(root,String(index+1));
+    const out=path.join(folder,'native');
+    const runner=fileURLToPath(new URL('./handoff.mjs',import.meta.url));
+    const child=spawn(process.execPath,[runner,path.join(folder,'progress.json'),out,...nativePids,'named-stock'],
+      {stdio:'inherit',windowsHide:true});
+    const [exit]=await once(child,'exit');
+    native=JSON.parse(readFileSync(path.join(out,'summary.json'),'utf8'));
+    native.exit_code=exit;
+  }
   results.push({index:index+1,source_sha256:r.source_sha256,stage:r.stage,failed:r.failure??null,
     saved_pages:r.pages.filter(p=>p.checkpoint).length,first_reading_record_s:r.first_reading_record_s,first_reading_source:r.first_reading_source??null,total_s:r.total_s,sweep_batches:r.sweep_batches?.length??0,
-    has_geometry_draft:!!r.geometry_draft,passport_record:r.passport_record??null,passport_review_passed:r.passport_verification?.passed??false,ready_for_construction:false});
+    has_geometry_draft:!!r.geometry_draft,passport_record:r.passport_record??null,passport_review_passed:r.passport_verification?.passed??false,
+    ...(native&&{native})});
 }
 writeFileSync(path.join(root,'summary.json'),JSON.stringify(results,null,2)+'\n');
 console.log(JSON.stringify(results,null,2));
