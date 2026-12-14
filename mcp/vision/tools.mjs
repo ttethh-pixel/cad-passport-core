@@ -138,6 +138,9 @@ import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
 import {autoProjection,contours} from './contours.mjs';
+import {holeDatum144} from './hole-datum144.mjs';
+import {closeBoreQuestions144} from './resolve-holes144.mjs';
+import {serviceEvidence144,closedServiceQuestions144} from './service-review144.mjs';
 import {nearbyDimensionTip,dimensionGraph,orthos} from './graph.mjs';
 import {solve} from './solver.mjs';
 import path from 'node:path';
@@ -170,7 +173,11 @@ const specs={...analysisTools,
     {page:int,page_id:str,...(enabled134('correction')?{correct_label:str,verify_bases:list(str,2,2),verify_view:str,verify_axis:str,verify_anchors:list(list({type:'number'},2,2),2,2)}:{}),...(enabled133('held')?{context_label:str}:{}),...(enabled133('readings')?{retry_label:str}:{}),answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str,...(reading143()?{literal:{type:'string',maxLength:80}}:{})},
       ['label_id','frame_id','value','unit','kind']),4,1)},['page']]}:{}),
   ...(enabled136('pdf')?{tflex_review_pdf_reading:['Запиши ответ по выданному кадру PDF для инженерной сверки.',{label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,checked_context:{type:'boolean'}},['label_id','frame_id','value','unit']]}:{}),
-  ...(checkpoint144()?{tflex_find_sheet_unit_regions144:['Выбрать целые текстовые строки внизу исходного листа для проверки общего примечания о единицах.',{},[]],tflex_passport_checkpoint144:['Прочитать сохранённые размерные страницы текущей ревизии после перезапуска. Без допуска к CAD.',{},[]]}:{}),
+  ...(checkpoint144()?{tflex_find_sheet_unit_regions144:['Выбрать целые текстовые строки внизу исходного листа для проверки общего примечания о единицах.',{},[]],tflex_passport_checkpoint144:['Прочитать сохранённые размерные страницы текущей ревизии после перезапуска. Без допуска к CAD.',{},[]],
+    tflex_resolve_hole_questions144:['После сверки обоих видов закрой только доказанные вопросы о начале отсчёта и совпадении штриховых стенок.',
+      {answers:list(obj({gap:int,kind:choice('centre','walls'),confirmed:{type:'boolean'}}),8,1)},['answers']],
+    tflex_resolve_service_labels144:['Передай результаты контекстной сверки графики и служебных надписей. Исключение только после независимой проверки листа.',
+      {rows:list(obj({candidate_id:str,role:choice('note','nontext'),text:str}),24,1)},['rows']]}:{}),
   ...(reading143()?{tflex_read_sheet_unit143:[readFirst143()?'Проверь статус единиц без аргументов, укажи box видимого примечания о единицах или передай frame_id и literal. Размеры можно записать до уточнения.':'Получи фрагмент общего примечания о единицах либо подтверди его буквальное чтение.',
     {box,frame_id:str,literal:{type:'string',maxLength:140},unit_confirmed:choice('mm','in')},[]]}:{}),
   ...(enabled140()?{tflex_chain_readings140:['Сверь буквальные чтения одной локальной цепи и единицы по выданным кадрам.',{chain_id:str,unit_frame_id:str,unit_literal:{type:'string',maxLength:140},unit_confirmed:choice('mm','in'),answers:list(obj({label_id:str,frame_id:str,literal:{type:'string',maxLength:80}}),12)},['chain_id','unit_frame_id','unit_literal','answers']]}:{}),
@@ -232,7 +239,7 @@ const specs={...analysisTools,
 specs.tflex_read_and_continue=['Сохрани rows предыдущей пачки и сразу верни следующую. Поля как у tflex_read_batch. Начни без полей пачки.',specs.tflex_read_batch[1]];
 export function registerVision(tool,ref){
   return Object.entries(specs).map(([name,[description,props,required=[]]])=>
-    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_commit_shape','tflex_read_and_continue','tflex_stage_passport','tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_dimension_page','tflex_read_batch'].includes(name)));
+    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_commit_shape','tflex_read_and_continue','tflex_stage_passport','tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_dimension_page','tflex_read_batch','tflex_resolve_service_labels144','tflex_resolve_hole_questions144'].includes(name)));
 }
 export const isVision=name=>Object.hasOwn(specs,name);
 let cached;
@@ -330,7 +337,7 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_find_sheet_unit_regions144'&&checkpoint144())
     return {...base,review_only:true,regions:unitRegions144(c.src),
       instruction:'Проверь целый кадр видимого примечания. Выделение строки само по себе не определяет единицы.'};
-  const activeCheckpoint=checkpoint144()&&['tflex_passport_checkpoint144','tflex_read_sheet_unit143','tflex_dimension_page'].includes(name);
+  const activeCheckpoint=checkpoint144()&&['tflex_passport_checkpoint144','tflex_read_sheet_unit143','tflex_dimension_page','tflex_resolve_service_labels144'].includes(name);
   const checkpointDirectory=activeCheckpoint?store.directory(r.drawing_id):null;
   if(checkpointDirectory&&!verifiedUnit143(c,base)){
     restoreUnit143(c,base,c.src,await readUnitCheckpoint144(checkpointDirectory,r));
@@ -897,6 +904,41 @@ export async function runVision(store,name,a,preview){
   }
   if(name==='tflex_analyze_section')return {...base,...section(c.src,a)};
   const found=await labels(c);
+  if(name==='tflex_resolve_hole_questions144'&&checkpoint144()){
+    if(!Array.isArray(a.answers)||!a.answers.length||a.answers.length>8||
+       a.answers.some(row=>!row||!Number.isSafeInteger(row.gap)||row.gap<1||
+        !['centre','walls'].includes(row.kind)||typeof row.confirmed!=='boolean')||
+       new Set(a.answers.map(row=>row.gap)).size!==a.answers.length)throw Error('Invalid hole review');
+    const original=r.body.passport;
+    if(!original.engineering)return {...base,resolved:[]};
+    let ops;
+    try{ops=original.steps.map(step=>JSON.parse(step.operation));}
+    catch{return {...base,resolved:[]};}
+    if(ops.length!==2||ops[0]?.[0]!=='block'||ops[1]?.[0]!=='hole')return {...base,resolved:[]};
+    const marks=catalogue(r);
+    const proof=holeDatum144({ops,size_mm:original.engineering.size_mm},await graph(),await drawing(c),marks,original.views,c.src);
+    const passport=closeBoreQuestions144(r,compiledPlan(r),proof,marks,a.answers);
+    if(!passport)return {...base,resolved:[]};
+    const saved=await store.save({...r.body,passport,drawing_id:r.drawing_id,expected_revision:r.revision});
+    return {...base,revision:saved.revision,resolved:passport.engineering.resolved_hole_questions};
+  }
+  if(name==='tflex_resolve_service_labels144'&&checkpointDirectory){
+    const rows=a.rows;
+    if(!Array.isArray(rows)||!rows.length||rows.length>24||new Set(rows.map(row=>row?.candidate_id)).size!==rows.length){
+      throw Error('Specify 1 to 24 distinct candidate IDs');
+    }
+    const note=verifiedUnit143(c,base);
+    const {edges}=await graph();
+    const checked=rows.map(row=>({id:row.candidate_id,evidence:serviceEvidence144(r,c.src,edges,note,row)}));
+    const accepted=checked.filter(row=>row.evidence);
+    const unresolved=checked.filter(row=>!row.evidence).map(row=>row.id);
+    if(!accepted.length)return {...base,accepted,unresolved,closed_tiles:[]};
+    const closed=closedServiceQuestions144(r,found,accepted);
+    const saved=await store.addModelReadings(r.drawing_id,r.revision,[],{
+      serviceReviews:accepted,closedServiceQuestions:closed
+    });
+    return {...base,revision:saved.revision,accepted,unresolved,closed_tiles:closed};
+  }
   if(name==='tflex_read_batch')return batch(store,r,c.src,found,a);
   if(name==='tflex_detect_labels'){
     const crops=c.interpretation?.revision===r.revision&&c.interpretation.crops124;
@@ -935,7 +977,8 @@ export async function runVision(store,name,a,preview){
       result.compilation=plan;
       result.issues.push(...plan.issues);
       for(const t of semantics(r)){
-        if(r.body.ignored_ids?.includes(t.id)&&(t.role!=='note'||!t.confirmed_service&&!['grid','view','scale'].includes(t.kind)))
+        if(r.body.ignored_ids?.includes(t.id)&&(t.role!=='note'||!t.confirmed_service&&!['grid','view','scale'].includes(t.kind)&&
+           !r.ocr.candidates.find(c=>c.id===t.id)?.service144))
           result.issues.push({code:'CHECK_EXCLUDED_LABEL',id:t.id,kind:t.kind});
         if(!r.body.ignored_ids?.includes(t.id)&&t.severity==='unknown'&&t.role!=='size')
           result.issues.push({code:'UNKNOWN_LABEL',id:t.id});

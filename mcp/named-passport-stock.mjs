@@ -26,3 +26,26 @@ export function namedPassportStock(steps){
   }
   return prepared;
 }
+
+export function namedPassportStockChecks(steps,construction){
+  const lowered=namedPassportStock(steps);
+  if(construction[0]?.type!=='block'||construction.length!==(lowered.length+1)/2||
+     construction.slice(1).some(op=>op.type!=='hole'||op.axis!=='Z'||op.through!==true)||
+     new Set(construction.map(op=>op.feature_id)).size!==construction.length){
+    throw Error('NAMED_STOCK_REQUIRES_INDIVIDUAL_THROUGH_CHECKS');
+  }
+  const stock=lowered[0].args;
+  const half=[stock.x_mm,stock.y_mm,stock.z_mm].map(n=>n/2),center=stock.center_mm;
+  const min=center.map((n,i)=>n-half[i]),max=center.map((n,i)=>n+half[i]);
+  const features=[{feature_id:construction[0].feature_id,checks:[
+    {kind:'bounds',expected:{min_mm:min,max_mm:max,tolerance_mm:.02}}
+  ]}];
+  for(let i=1;i<construction.length;i++){
+    const {center_mm,diameter_mm}=lowered[i*2-1].args;
+    features.push({feature_id:construction[i].feature_id,checks:[{kind:'bore_z',expected:{
+      center_xy_mm:center_mm.slice(0,2),diameter_mm,z_span_mm:[min[2],max[2]],
+      void_below:true,void_above:true,tolerance_mm:.02
+    }}]});
+  }
+  return features;
+}

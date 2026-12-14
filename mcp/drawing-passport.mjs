@@ -844,12 +844,24 @@ export class DrawingPassports {
       }
       candidates.push(candidate); added.push(candidate.id);outcomes.push({id:candidate.id,status:"read"});
     }
-    const mergedOcr={...ocr,engine:'model',candidates};
+    const reviews=inspection?.serviceReviews??[];
+    for(const {id,evidence} of reviews){
+      const index=candidates.findIndex(c=>c.id===id);
+      if(index<0)throw Error('Unknown service label');
+      const candidate=candidates[index];
+      candidates[index]={...candidate,text:evidence.literal??'Элемент размерной графики',service144:evidence};
+    }
+    const sweep=ocr.sweep?{...ocr.sweep}:undefined;
+    for(const index of inspection?.closedServiceQuestions??[]){
+      sweep[index]={...sweep[index],question:undefined};
+    }
+    const mergedOcr={...ocr,engine:'model',candidates,...(sweep&&{sweep})};
     if(inspection?.datum)mergedOcr.datum=inspection.datum;
-    if(inspection)mergedOcr.sweep={...ocr.sweep,[inspection.index]:inspection.row};
+    if(inspection?.index!==undefined)mergedOcr.sweep={...ocr.sweep,[inspection.index]:inspection.row};
     const body={...previous.body,
       candidate_ids:[...new Set([...(previous.body.candidate_ids??[]),...added,
         ...(previous.body.candidate_ids??[])])]};
+    if(reviews.length)body.ignored_ids=[...new Set([...(body.ignored_ids??[]),...reviews.map(row=>row.id)])];
     const audit=auditPassport(sheet,body,mergedOcr);
     const revision=previous.revision+1;
     const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),

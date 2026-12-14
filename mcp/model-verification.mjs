@@ -15,6 +15,8 @@ import {lobedTopBossMaterial,lobedTopFaceChecks,lobedTopSlotMaterial} from './lo
 import {undersideReliefShape,undersideReliefPassport,undersideReliefFits,undersideReliefMaterial} from './underside-relief.mjs';
 import {mountingBoreShape,mountingBorePassport,mountingBoreChecks} from './mounting-bore-passport.mjs';
 import {exactKeys,measuredParameter,mm,observed,rectangularStockGeometry} from './passport-geometry.mjs';
+import {compile} from './vision/compiler.mjs';
+import {namedPassportStockChecks} from './named-passport-stock.mjs';
 import {CIRCULAR_HOLE_ARRAY_FIELDS,inspectC2cadPassport} from './c2cad-passport-rules.mjs';
 
 const number={type:'number'};
@@ -549,6 +551,24 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
         record.body.features.some(feature=>!byFeature.has(feature.id)))
       throw Error('MODEL_CHECK_PASSPORT_REQUIREMENTS_INCOMPLETE');
     const models=record.body.features;
+    const ir=record.body.passport.engineering;
+    const shape=ir?.construction;
+    const primitivePlate=process.env.TFLEX_CHECKPOINT_144==='1'&&record.ocr?.geometry_review&&
+      shape?.[0]?.type==='block'&&shape.length>1&&
+      shape.slice(1).every(op=>op.type==='hole'&&op.axis==='Z'&&op.through===true);
+    const compiledChecks=new Set();
+    if(primitivePlate){
+      const plan=compile(record,ir);
+      if(!plan.accepted)throw Error('MODEL_CHECK_COMPACT_PLAN_NOT_COMPILED');
+      for(const {feature_id,checks} of namedPassportStockChecks(plan.steps,shape)){
+        if(checksById.has(feature_id)&&!isDeepStrictEqual(checksById.get(feature_id),checks)){
+          throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature_id);
+        }
+        checksById.set(feature_id,checks);
+        compiledChecks.add(feature_id);
+      }
+      requireSingleBody=true;
+    }
     const allowAssumptions=record.body.allow_assumptions===true;
     const axial=axialPassportSection(models,allowAssumptions);
     wholeAxial=models.length===1?axial:null;
@@ -626,7 +646,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
             throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
           checksById.set(feature.id,[{kind:'bounds',expected:{min_mm,max_mm}},
             ...checks.filter(check=>check.kind!=='bounds')]);
-        }else checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
+        }else if(!compiledChecks.has(feature.id))checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
       }
     }
     opposed=doubleCounterbores(models,allowAssumptions);

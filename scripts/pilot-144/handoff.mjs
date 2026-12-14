@@ -124,10 +124,10 @@ async function handoff(){
       const {result:opened}=await runOperation(read,{id:'open_document',args:{path:file}});
       const doc=opened.context?.document;
       assert(doc?.document_id,'No document returned after opening GRB');
-      const report=await read('verify_model_features',{...bodyRef(doc),drawing_id:ref.drawing_id,
-        passport_revision:ref.revision});
-      assert.equal(sha(file),state.grb_sha256,'GRB changed during verification');
       state.opened_in_independent_instance=true;
+      const report=await read('verify_model_features',{...bodyRef(doc),drawing_id:ref.drawing_id,
+        passport_revision:ref.revision,features:[]});
+      assert.equal(sha(file),state.grb_sha256,'GRB changed during verification');
       state.model_verification={geometry_valid:report.geometry_valid,body_count:report.body_count,
         checked_features:report.features?.length??0,all_checks_passed:report.all_checks_passed};
       state.status=report.all_checks_passed&&report.features?.length?'GRB_GEOMETRY_VERIFIED':'GRB_REQUIRES_REVIEW';
