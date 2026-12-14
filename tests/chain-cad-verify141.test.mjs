@@ -17,7 +17,10 @@ function fixture() {
     document_id: expected.document_id,
     reopened: true,
     stations: stations.map((station, index) => ({...station, point_mm: [[0, 595, 640, 920][index], 0, 0]})),
-    dimensions: dimensions.map(({value_mm, ...bindings}) => bindings)
+    dimensions: dimensions.map(dimension => {
+      const [from_ref,to_ref] = [dimension.from_id,dimension.to_id].map(id => stations.find(row => row.id === id).ref);
+      return {...dimension, from_ref, to_ref, support_refs: [from_ref,to_ref]};
+    })
   };
   return {expected, reopened};
 }
@@ -57,6 +60,8 @@ test('a wrong CAD association is rejected even with expected station coordinates
 test('a shifted shared station changes two parts despite equal total length', () => {
   const {expected, reopened} = fixture();
   reopened.stations[1].point_mm[0] += 5;
+  reopened.dimensions[1].value_mm = 600;
+  reopened.dimensions[2].value_mm = 40;
   const result = verifyChainCad141(expected, reopened);
   blocked(result);
   assert.deepEqual(result.measurements.map(m => [m.label_id, m.measured_mm, m.matches]), [
@@ -103,4 +108,15 @@ test('checks 3D distance, including transverse offsets, with unrounded tolerance
   const result = verifyChainCad141(expected, reopened);
   blocked(result);
   assert.equal(result.measurements.find(x => x.label_id === 'part2').measured_mm, Math.hypot(45, 1));
+});
+
+test('requires the raw native dimension value and both native support IDs', () => {
+  const {expected, reopened} = fixture();
+  reopened.dimensions[1].value_mm = 600;
+  delete reopened.dimensions[2].from_ref;
+  const result = verifyChainCad141(expected, reopened);
+  blocked(result);
+  assert.deepEqual(result.issues.map(x => [x.code,x.label_id]), [
+    ['CAD_NATIVE_VALUE_MISMATCH','part1'], ['WRONG_CAD_DIMENSION_BASIS','part2']
+  ]);
 });

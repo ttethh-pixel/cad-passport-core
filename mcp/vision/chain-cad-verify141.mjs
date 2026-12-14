@@ -14,7 +14,7 @@ function validPlan(plan) {
       !Array.isArray(plan.dimensions) || !plan.dimensions.length ||
       !uniqueIds(plan.stations, 'id') || !uniqueIds(plan.stations, 'ref') ||
       !uniqueIds(plan.dimensions, 'label_id') ||
-      !uniqueIds(plan.dimensions.filter(dimension => dimension.ref !== undefined), 'ref')) return false;
+      !uniqueIds(plan.dimensions, 'ref')) return false;
   const stationIds = new Set(plan.stations.map(station => station.id));
   return plan.dimensions.every(dimension =>
     stationIds.has(dimension.from_id) && stationIds.has(dimension.to_id) &&
@@ -111,15 +111,16 @@ export function verifyChainCad141(expected, reopened) {
       continue;
     }
     const [dimension] = records;
-    if (!isId(dimension.ref) || (ref !== undefined && ref !== dimension.ref) ||
+    if (!isId(dimension.ref) || ref !== dimension.ref ||
         dimensionRefCounts.get(dimension.ref) !== 1) {
       issues.push({code: 'WRONG_CAD_DIMENSION_REFERENCE', label_id});
       continue;
     }
     const expectedRefs = [expectedById.get(from_id).ref, expectedById.get(to_id).ref];
     if (dimension.from_id !== from_id || dimension.to_id !== to_id ||
-        (dimension.from_ref !== undefined && dimension.from_ref !== expectedRefs[0]) ||
-        (dimension.to_ref !== undefined && dimension.to_ref !== expectedRefs[1])) {
+        dimension.from_ref !== expectedRefs[0] || dimension.to_ref !== expectedRefs[1] ||
+        !Array.isArray(dimension.support_refs) || dimension.support_refs.length !== 2 ||
+        dimension.support_refs.some((support, index) => support !== expectedRefs[index])) {
       issues.push({code: 'WRONG_CAD_DIMENSION_BASIS', label_id, station_ids: [from_id, to_id],
         observed_station_ids: [dimension.from_id ?? null, dimension.to_id ?? null]});
       continue;
@@ -133,10 +134,18 @@ export function verifyChainCad141(expected, reopened) {
       continue;
     }
     const error = measured - value_mm;
-    const matches = Math.abs(error) <= toleranceMm;
+    const nativeValue = Number.isFinite(dimension.value_mm) ? dimension.value_mm : null;
+    const nativeMatches = nativeValue !== null && Math.abs(nativeValue - value_mm) <= toleranceMm;
+    const nativeAgreesWithGeometry = nativeValue !== null && Math.abs(nativeValue - measured) <= toleranceMm;
+    const geometryMatches = Math.abs(error) <= toleranceMm;
     measurements.push({label_id, station_ids: [from_id, to_id], expected_mm: value_mm,
-      measured_mm: measured, error_mm: error, matches});
-    if (!matches) issues.push({code: 'CAD_DISTANCE_MISMATCH', label_id, station_ids: [from_id, to_id],
+      measured_mm: measured, native_mm: nativeValue, error_mm: error,
+      matches: geometryMatches && nativeMatches && nativeAgreesWithGeometry});
+    if (!nativeAgreesWithGeometry || (geometryMatches && !nativeMatches)) {
+      issues.push({code: 'CAD_NATIVE_VALUE_MISMATCH', label_id, expected_mm: value_mm,
+        measured_mm: measured, native_mm: nativeValue});
+    }
+    if (!geometryMatches) issues.push({code: 'CAD_DISTANCE_MISMATCH', label_id, station_ids: [from_id, to_id],
       expected_mm: value_mm, measured_mm: measured, error_mm: error});
   }
   return result();

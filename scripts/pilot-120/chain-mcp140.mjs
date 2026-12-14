@@ -31,8 +31,11 @@ try{
  const focused=await call('interpret_sheet',{caption_view137:view,caption_id137:caption_id});
  const focus=result(focused);
  const literal=captions==='CONTROL'?null:read(captions);
- const texts=literal?literal.observations.map(obs=>{
-  const purpose=obs.role==='crop'?'caption_literal137':'caption_context137';
+ const texts=literal?['crop','context'].map(role=>{
+  const matches=literal.observations.filter(obs=>obs.role===role);
+  assert.equal(matches.length,1,'Each registered caption image needs one observation');
+  const [obs]=matches;
+  const purpose=role==='crop'?'caption_literal137':'caption_context137';
   const f=focus.fragments.find(x=>x.purpose===purpose);
   assert.equal(hash(Buffer.from(focused.content[f.image_number].data,'base64')),obs.image_sha256);
   return obs.literal;
@@ -65,21 +68,24 @@ try{
    const clock=performance.now();
    summary.checked=await submit(args);
    summary.seconds.submit=(performance.now()-clock)/1000;
-   const missing=await submit({...args,answers:args.answers.slice(0,-1)});
-   const swapped=await submit({...args,answers:args.answers.map((a,k)=>k? a:{...a,frame_id:args.answers[1].frame_id})});
-   const misplaced=await submit({...args,answers:args.answers.map((a,k)=>k===2?{...a,literal:'40'}:a)});
-   const compensated=await submit({...args,answers:args.answers.map((a,k)=>
-    k===1?{...a,literal:String(Number(a.literal)+5)}:k===2?{...a,literal:String(Number(a.literal)-5)}:a)});
-   const total=summary.checked.readings.find(r=>r.kind==='total');
-   const span=total?Math.abs(total.stations_px[1]-total.stations_px[0]):0;
-   const delta=Math.max(5,span?Math.ceil(total.value*4/span):5);
-   const compensatedStrong=await submit({...args,answers:args.answers.map((a,k)=>
-    k===1?{...a,literal:String(Number(a.literal)+delta)}:k===2?{...a,literal:String(Number(a.literal)-delta)}:a)});
-   const wrongUnit=await submit({...args,unit_frame_id:args.answers[0].frame_id});
-   for(const r of [missing,swapped,misplaced,compensatedStrong,wrongUnit])assert.notEqual(r.status,'CHAIN_VALUES_FOR_REVIEW');
-   summary.controls={missing,swapped,misplaced,compensatedStrong,wrongUnit};
-   if(span&&5*span/total.value>3)summary.controls.compensated=compensated;
-   else summary.diagnostics={compensationWithinRasterTolerance:compensated};
+   if(summary.checked.status!=='CHAIN_VALUES_FOR_REVIEW')process.exitCode=1;
+   else {
+    const missing=await submit({...args,answers:args.answers.slice(0,-1)});
+    const swapped=await submit({...args,answers:args.answers.map((a,k)=>k? a:{...a,frame_id:args.answers[1].frame_id})});
+    const misplaced=await submit({...args,answers:args.answers.map((a,k)=>k===2?{...a,literal:'40'}:a)});
+    const compensated=await submit({...args,answers:args.answers.map((a,k)=>
+     k===1?{...a,literal:String(Number(a.literal)+5)}:k===2?{...a,literal:String(Number(a.literal)-5)}:a)});
+    const total=summary.checked.readings.find(r=>r.kind==='total');
+    const span=total?Math.abs(total.stations_px[1]-total.stations_px[0]):0;
+    const delta=Math.max(5,span?Math.ceil(total.value*4/span):5);
+    const compensatedStrong=await submit({...args,answers:args.answers.map((a,k)=>
+     k===1?{...a,literal:String(Number(a.literal)+delta)}:k===2?{...a,literal:String(Number(a.literal)-delta)}:a)});
+    const wrongUnit=await submit({...args,unit_frame_id:args.answers[0].frame_id});
+    for(const r of [missing,swapped,misplaced,compensatedStrong,wrongUnit])assert.notEqual(r.status,'CHAIN_VALUES_FOR_REVIEW');
+    summary.controls={missing,swapped,misplaced,compensatedStrong,wrongUnit};
+    if(span&&5*span/total.value>3)summary.controls.compensated=compensated;
+    else summary.diagnostics={compensationWithinRasterTolerance:compensated};
+   }
   }
  }
  if(captions==='CONTROL'){

@@ -86,12 +86,16 @@ try {
   };
   await write('expected.json', expected);
   const reopened = await stage('reopened', 'chain141_read', {path,build});
+  if (reopened.sha256 !== result.original_sha256) throw Error('Opened CAD file hash changed');
   result.original = verification(expected, reopened, 'verification');
   for (const variant of ['missing','foreign','shift']) {
     const output = recordPath('chain141-' + variant + '.grb');
     try {
-      await stage(variant + '-mutation','chain141_mutate',{path,output,build,variant});
+      const mutation = await stage(variant + '-mutation','chain141_mutate',{path,output,build,variant});
       const changed = await stage(variant + '-reopened','chain141_read',{path:output,build});
+      if (mutation.closed !== true || mutation.sha256 !== changed.sha256 || changed.sha256 !== await fileHash(output)) {
+        throw Error('Mutation was not saved, closed and opened from its own GRB');
+      }
       result.controls[variant] = verification(expected, changed, variant + '-verification');
     } catch (error) {
       result.controls[variant] = {error:error.message};

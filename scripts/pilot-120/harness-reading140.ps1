@@ -2,7 +2,7 @@ param(
  [Parameter(Mandatory)][string]$ImagePath,
  [Parameter(Mandatory)][string]$ProviderPatch,
  [Parameter(Mandatory)][string]$NewWorkPath,
- [ValidateSet('nominal','unit')][string]$ReadingKind='nominal'
+ [ValidateSet('nominal','unit','caption')][string]$ReadingKind='nominal'
 )
 $ErrorActionPreference='Stop'
 $cli=Join-Path $HOME 'AppData/Local/Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd'
@@ -21,6 +21,8 @@ $env:DSH_HOME=Join-Path $work 'home'
 Copy-Item -LiteralPath $source -Destination (Join-Path $work 'input.png')
 $prompt=if($ReadingKind -eq 'unit'){
  'Вызови read_image для файла input.png. Перед тобой один кадр с пометкой о единицах размеров чертежа. Перепиши пометку дословно. Если пометка отсутствует, видна частично или нечитаема, верни UNREADABLE. Не предполагай единицу по стандарту. Верни только JSON с полем literal. Не открывай другие файлы и не вызывай shell.'
+}elseif($ReadingKind -eq 'caption'){
+ 'Вызови read_image для файла input.png. Это фрагмент машиностроительного чертежа. Перепиши дословно только печатную подпись вида рядом с контуром. Если подпись отсутствует, видна частично или неоднозначна, верни UNREADABLE. Верни только JSON с полем literal. Не открывай другие файлы и не вызывай shell.'
 }else{
  'Вызови read_image для файла input.png. Это один кадр размерной надписи с машиностроительного чертежа. Перепиши дословно всю читаемую размерную надпись, включая знаки и единицу только если они есть на кадре. Не вычисляй число, не добавляй единицу по умолчанию. Если надпись отсутствует, неясна или видны разные надписи, верни UNREADABLE. Верни только JSON с полем literal. Не открывай другие файлы и не вызывай shell.'
 }

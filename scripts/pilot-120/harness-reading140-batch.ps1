@@ -2,7 +2,8 @@ param(
  [Parameter(Mandatory)][string]$FramesPath,
  [Parameter(Mandatory)][string]$ProviderPatch,
  [Parameter(Mandatory)][string]$NewWorkPath,
- [Parameter(Mandatory)][string]$Model
+ [Parameter(Mandatory)][string]$Model,
+ [switch]$Caption
 )
 $ErrorActionPreference='Stop'
 $frames=(Resolve-Path -LiteralPath $FramesPath).Path
@@ -17,7 +18,7 @@ $audit=Join-Path $PSScriptRoot 'harness-reading140-audit.mjs'
 $dirs=@()
 foreach($image in $images){
  $sessionDir=Join-Path $work $image.BaseName
- $kind=if($image.BaseName -match '^unit(?:-|$)'){'unit'}else{'nominal'}
+ $kind=if($Caption){'caption'}elseif($image.BaseName -match '^unit(?:-|$)'){'unit'}else{'nominal'}
  $run=@('-NoProfile','-File',$worker,'-ImagePath',$image.FullName,'-ProviderPatch',$provider,'-NewWorkPath',$sessionDir,'-ReadingKind',$kind)
  pwsh @run
  if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
