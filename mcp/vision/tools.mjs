@@ -1,3 +1,6 @@
+import {held133,context133} from './held133.mjs';
+import {dimension133,initial133,local133} from './observations133.mjs';
+const enabled133=mode=>enabled132('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_133);
 import {detail132} from './detail132.mjs';
 import {centers132,centerDatums132} from './centers132.mjs';
 import {views132} from './views132.mjs';
@@ -117,7 +120,7 @@ const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'inte
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
   ...(enabled132('queue')?{tflex_dimension_page:['Запроси группу размерных надписей по page из queue132. Для чтений верни page_id и answers. Привязки held доступны только для просмотра.',
-    {page:int,page_id:str,answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str}),4,1)},['page']]}:{}),
+    {page:int,page_id:str,...(enabled133('held')?{context_label:str}:{}),...(enabled133('readings')?{retry_label:str}:{}),answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str}),4,1)},['page']]}:{}),
   tflex_bind_readings:['Прими отдельные ответы по меткам текущей ревизии, исключи дубликаты и нечисловые значения.',
     {answers:list({type:'object'},64)},['answers']],
   tflex_recover_response:['Восстанови только безопасное оформление JSON либо запроси один повтор. Результат требует проверки.',
@@ -273,7 +276,10 @@ export async function runVision(store,name,a,preview){
   const c=await source(store,r);
   if(name==='tflex_detect_labels'&&a.pdf_box!==undefined){
     if(a.label_ids||a.tile!==undefined||a.rotation!==undefined)throw Error('Use pdf_box alone');
-    return {...base,...await detailPdf129(r,a.pdf_box)};
+    const match=c.interpretation?.revision===r.revision&&Array.isArray(a.pdf_box)?
+      c.interpretation.value.dimensions.detail128?.requests?.find(q=>q.source_box_px?.length===4&&
+        q.source_box_px.every((v,k)=>v===a.pdf_box[k])):undefined;
+    return {...base,...await detailPdf129(r,a.pdf_box,match?.focus_px,c.src)};
   }
   async function projections(){
     const g=await drawing(c);
@@ -371,6 +377,7 @@ export async function runVision(store,name,a,preview){
       radialCrops131(value.dimensions,crops124??=new Map());
     }
     if(enabled132('centers'))centerDatums132(value.dimensions);
+    if(enabled133('held'))held133(c.src,value,await labels(c));
     c.interpretation={revision:r.revision,value,crops124};
     return value;
   }
@@ -385,7 +392,10 @@ export async function runVision(store,name,a,preview){
     let t=performance.now();
     const brief=firstBrief(value);
     timings_ms.brief=performance.now()-t;t=performance.now();
-    const anchors=anchorBrief(value);
+    // Promotion affects the follow-up queue only. Keep the original first reading set.
+    const released=dimensions.held133?.released.map(x=>x.label_id)??[];
+    const initial=raw=>released.length?{...raw,dimensions:{...dimensions,ambiguous:[...dimensions.ambiguous,...released]}}:raw;
+    const anchors=anchorBrief(initial(value));
     timings_ms.anchors=performance.now()-t;t=performance.now();
     let axial=axialEvidence({src:c.chroma?.src??c.src,g:c.layers,report:value.report,reading:value});
     if(!axial.hypotheses.length&&!roles.layout){
@@ -410,7 +420,7 @@ export async function runVision(store,name,a,preview){
     if(c.chroma)data.chroma117=c.chroma.evidence;
     if(enabled117('nominals'))data.nominal_prompt117=nominalPrompt117(data,c.src);
     if(enabled117('pad'))data.pad_brief117='После единственной заготовки допускается цилиндрическая бобышка ["pad",D,x,y,высота,"max"] от верхней плоскости основания либо "min" от нижней. Высота без толщины основания. Не применяй turn как вторую заготовку. Для отверстий по углам прямоугольника запиши отдельные hole, pattern только по окружности. Неподдерживаемые рёбра оставь в unresolved.';
-    data.reading_tasks=readingTasks(data);
+    data.reading_tasks=readingTasks(initial(data));
     data.turn_brief=turnBrief(data);
     if(enabled114('scale')){
       const hint=scaleBrief114(data);
@@ -435,7 +445,14 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_dimension_page'&&enabled132('queue')){
     const ctx=await interpretation(),found=await labels(c);
     const state=c.interpretation;
-    return {...base,...page132(state,base,queue132(ctx),a,id=>{
+    if(a.context_label!==undefined){
+      if(!enabled133('held')||a.answers!==undefined||a.page_id!==undefined||a.retry_label!==undefined||
+       !queue132(ctx).pages.some(p=>p.page===a.page&&p.mode==='held'&&p.label_ids.includes(a.context_label)))throw Error('INVALID_CONTEXT');
+      return {...base,review_only:true,fragments:[context133(c.src,ctx,a.context_label)]};
+    }
+    if(a.retry_label!==undefined&&!enabled133('readings'))throw Error('RETRY_DISABLED');
+    const handle=enabled133('readings')?dimension133:page132;
+    return {...base,...handle(state,base,queue132(ctx),a,id=>{
       const l=found.find(x=>x.id===id);
       if(!l)throw Error('UNKNOWN_LABEL');
       const crop=state.crops124?.get(id);
@@ -459,16 +476,29 @@ export async function runVision(store,name,a,preview){
         result.dimensions.alignment129,extra.local_review126);
     if(enabled132('queue')){
       const {groups,...summary}=queue132(result);
+      if(enabled133('held'))summary.instruction+=' Для спорной надписи укажи page и context_label с её label_id, чтобы получить общий вид с отметками.';
       extra.queue132=summary;
     }
     if(enabled131('local')){
       const sheet=local131(c.src,{...base,...result,...extra},await labels(c));
-      return enabled132('views')?views132(c.src,sheet,await labels(c)):sheet;
+      const checked=enabled132('views')?views132(c.src,sheet,await labels(c)):sheet;
+      if(enabled133('readings'))checked.observations133=local133(c.interpretation,base,checked);
+      return checked;
     }
     return {...base,...result,...extra};
   }
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){
     const ctx=await interpretation(),bound=bindReadings(ctx.reading_tasks,a.answers??[]);
+    if(enabled133('readings')){
+      const draft=initial133(c.interpretation,base,queue132(ctx),bound.accepted);
+      const blocked=new Set(draft.items.filter(l=>l.status!=='REVIEW').map(l=>l.label_id));
+      if(bound.accepted.some(r=>blocked.has(r.label_id))){
+        bound.rejected.push(...bound.accepted.filter(r=>blocked.has(r.label_id)).map(r=>({label_id:r.label_id,code:'CHECK_OBSERVATIONS'})));
+        bound.accepted=bound.accepted.filter(r=>!blocked.has(r.label_id));
+        bound.advice='Сверь с предыдущими наблюдениями до переноса в паспорт.';
+      }
+      bound.observations133=draft;
+    }
     const linked=enabled113('links')&&bound.accepted.length?link113(ctx,bound.accepted,c.src):null;
     if(name==='tflex_bind_readings')return {...base,...bound,...linked};
     const patch=enabled113('pattern')?pattern113(ctx,a.draft,linked?.links??[]):null;

@@ -4,6 +4,8 @@ import {mkdtemp,readFile,writeFile,rm,stat} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
+import {vectorWindow133,pageContent133} from './window133.mjs';
+import {strokes133} from './strokes133.mjs';
 let library;
 export async function renderPdf(bytes,pageNumber,limit=3072,inspect=false){
   if(bytes.length>32*1024*1024)throw Error('PDF over 32 MiB');
@@ -60,13 +62,15 @@ export function hasPdf129(record){
   return pdfEnabled129()&&!!activePDF&&activePDF.id===record.drawing_id&&
     activePDF.sha===record.source?.sha256&&activePDF.width===record.source.width&&activePDF.height===record.source.height;
 }
-export async function detailPdf129(record,box){
+export async function detailPdf129(record,box,focus,source){
   if(!hasPdf129(record))throw Error('Explicit PDF for this drawing is unavailable. Supply the original PDF or a detailed image.');
   const doc=activePDF;
   if(!Array.isArray(box)||box.length!==4||!box.every(Number.isSafeInteger))throw Error('Expected integer pdf_box [x,y,width,height]');
   const [x,y,w,h]=box;
   if(x<0||y<0||w<=0||h<=0||x+w>doc.width||y+h>doc.height||w*h>240000)
     throw Error('Select a smaller in-page pdf_box');
+  if(process.env.TFLEX_STUDY_132==='combined'&&['pdf','combined'].includes(process.env.TFLEX_STUDY_133))
+    return detailWindow133(doc,box,focus,source);
   // Render the same selected page in its original orientation and crop box.
   // PDFium handles page rotation identically in both passes.
   const ratio=Math.min(2,Math.sqrt(23500000/(doc.width*doc.height)));
@@ -83,4 +87,28 @@ export async function detailPdf129(record,box){
       source_from_image:[[1/sx,0,left/sx],[0,1/sy,top/sy]],
       png:PNG.sync.write(tile).toString('base64')}],
     instruction:'Сверь с исходным листом. Состав страницы не доказывает качество конкретного фрагмента. Если линии сливаются, запроси отдельный снимок. Не измеряй миллиметры по пикселям.'};
+}
+
+async function detailWindow133(doc,box,focus,source){
+ const base={review_only:true,pdf:doc.pdf,page_content:'unknown'};
+ const hold=reason=>({...base,window133:{method:'source_detail',reason},fragments:[],
+  instruction:'Не удалось подтвердить векторный фрагмент. Запроси чёткий исходник или отдельный снимок, не назначай размер по пикселям.'});
+ if(source?.width!==doc.width||source?.height!==doc.height)return hold('PDF_WINDOW_REGISTRATION');
+ try{
+  const pdf=await (await library).loadDocument(doc.bytes);
+  try{
+   const page=pdf.getPage(doc.pdf.page-1);
+   base.page_content=pageContent133(page);
+   if(base.page_content!=='vector')return hold('PDF_NOT_VECTOR');
+   const {tile,scale,source_from_image}=vectorWindow133(page,source,box);
+   const {width,height}=tile;
+   const result={...base,window133:{method:'vector_window',scale},
+    fragments:[{purpose:'pdf_detail',box,width,height,rotation:0,scale,source_from_image,
+     png:PNG.sync.write(tile).toString('base64')}],
+    instruction:'Проверь обе выносные и надпись на исходнике. Расстояние в пикселях не задаёт номинал.'};
+   try{result.strokes133=strokes133(tile,source_from_image,focus)}
+   catch{result.strokes133={review_only:true,status:'UNRESOLVED'}}
+   return result;
+  }finally{pdf.destroy()}
+ }catch(e){return hold(/^PDF_WINDOW_[A-Z]+$/.test(e.message)?e.message:'PDF_WINDOW_UNAVAILABLE')}
 }

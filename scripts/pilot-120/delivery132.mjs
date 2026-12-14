@@ -39,5 +39,19 @@ export async function delivery132(client,ref,s,all){
   const label_ids=ids.slice(i,i+8);
   bulk+=(await request('tflex_detect_labels',{label_ids,include_images:true},label_ids)).dt;
  }
- return {counts,rows,paged_s:paged/1000,bulk_s:bulk/1000};
+ const context=[];
+ for(const item of s.dimensions.held133?.items??[]){
+  const {page}=pages.find(p=>p.mode==='held'&&p.label_ids.includes(item.label_id));
+  const before=performance.now();
+  const result=await client.request('tools/call',{name:'tflex_dimension_page',arguments:{...ref,page,context_label:item.label_id}});
+  const seconds=(performance.now()-before)/1000;
+  if(result.isError)throw Error(result.content[0].text);
+  const r=result.structuredContent;
+  assert(!r.ready_for_construction&&r.review_only&&r.drawing_id===ref.drawing_id&&r.revision===ref.revision);
+  const f=r.fragments[0],png=Buffer.from(result.content.find(c=>c.type==='image').data,'base64');
+  assert(f.label_id===item.label_id&&f.question&&f.legend&&f.width===png.readUInt32BE(16)&&f.height===png.readUInt32BE(20));
+  assert.deepEqual(f.candidates,item.candidates);
+  context.push({label_id:item.label_id,code:item.code,seconds,crop:f.crop,sha256:createHash('sha256').update(png).digest('hex')});
+ }
+ return {counts,rows,paged_s:paged/1000,bulk_s:bulk/1000,...(context.length&&{context})};
 }
