@@ -96,3 +96,21 @@ export function dimensionGraph(r,src,g){
   const conflicts=relations.filter(t=>t.remaining_mm<=0||Math.abs(t.residual_mm)>1e-6);
   return {scales,edges,relations,conflicts,scope:'Опоры и связи предположительные. Выброс требует перечитать надпись и проверить выносные. Не заменять номинал измерением растра.'};
 }
+
+export function nearbyDimensionTip(box,edges){
+ const [cx,cy]=center(box),[, ,w,h]=box;
+ let match;
+ for(const edge of edges){
+  const line=edge.line;
+  if(edge.kind!=='linear'||!edge.view_id||!line?.extensions.every(Boolean)||
+     edge.flags.some(f=>['SCALE_OUTLIER','CHECK_ALTERNATE_LINE'].includes(f)))continue;
+  const labelHeight=Math.min(edge.box[2],edge.box[3]);
+  if(Math.max(w,h)>.55*labelHeight||line.length<=2*Math.hypot(w,h))continue;
+  for(const [i,point] of line.anchors.entries()){
+   if(Math.abs(point[0]-cx)>w/2+4||Math.abs(point[1]-cy)>h/2+4)continue;
+   if(match)return null;
+   match={candidate_id:edge.id,point_px:point,arrow_tip_detected:line.arrow_evidence[i]};
+  }
+ }
+ return match??null;
+}

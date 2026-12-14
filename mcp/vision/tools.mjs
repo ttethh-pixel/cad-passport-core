@@ -138,7 +138,7 @@ import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
 import {autoProjection,contours} from './contours.mjs';
-import {dimensionGraph,orthos} from './graph.mjs';
+import {nearbyDimensionTip,dimensionGraph,orthos} from './graph.mjs';
 import {solve} from './solver.mjs';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
@@ -952,11 +952,15 @@ export async function runVision(store,name,a,preview){
       const queue=[];
       for(const [i,list] of pages(c.src,found).entries())for(const [offset,l] of list.entries()){
         const t=byBox.get(l.box.join(','));
-        if(missing.has(l.id)||t&&(t.text==='?'||doubtful.has(t.id)||conflicts.has(t.id)))
-          queue.push({tile:i+1,offset,label:l.id,candidate:t?.id,priority:conflicts.has(t?.id)?'geometry':'reading'});
+        if(missing.has(l.id)||t&&(t.text==='?'||doubtful.has(t.id)||conflicts.has(t.id))){
+          const tip=checkpoint144()&&t?.text==='?'&&nearbyDimensionTip(l.box,analysis.edges);
+          queue.push({tile:i+1,offset,label:l.id,candidate:t?.id,priority:conflicts.has(t?.id)?'geometry':tip?'dimension_tip':'reading',
+            ...(tip&&{tip,review_only:true})});
+        }
       }
       if(queue.length){
-        queue.sort((a,b)=>Number(b.priority==='geometry')-Number(a.priority==='geometry'));
+        const rank={geometry:0,reading:1,dimension_tip:2};
+        queue.sort((a,b)=>rank[a.priority]-rank[b.priority]);
         result.reread={total:queue.length,items:queue.slice(0,12),tool:'tflex_read_batch',limit:1,context:true};
         const focus=found.find(l=>l.id===queue[0].label);
         // Preview only. Never change a saved reading or reuse a stale batch ID.

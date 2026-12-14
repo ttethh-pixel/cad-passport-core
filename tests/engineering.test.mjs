@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {nominal} from '../mcp/dimension-text.mjs';
-import {calibration,orthos,dimensionGraph} from '../mcp/vision/graph.mjs';
+import {calibration,orthos,dimensionGraph,nearbyDimensionTip} from '../mcp/vision/graph.mjs';
 import {solve} from '../mcp/vision/solver.mjs';
 test('group annotations keep count separate from nominal',()=>{
   assert.deepEqual(nominal('4 отв. Ø6,5'),{kind:'diameter',count:4,mm:6.5});
@@ -58,4 +58,15 @@ test('a through leader stays in the graph and cannot calibrate a linear view',()
  const votes=[0,1,2].map(segment=>({mm:13,kind:'diameter',through:true,
   line:{segment,length:52,extensions:['a','b']}}));
  assert.equal(calibration(votes),null);
+});
+
+test('only a small ambiguous crop at a single supported dimension tip is queued as a geometry hint',()=>{
+ const edge={id:'m1',kind:'linear',box:[45,5,36,30],view_id:'view',flags:[],
+  line:{length:100,extensions:['a','b'],anchors:[[10,46],[110,46]],arrow_evidence:[true,false]}};
+ const crop=[9,41,8,11];
+ assert.deepEqual(nearbyDimensionTip(crop,[edge]),{candidate_id:'m1',point_px:[10,46],arrow_tip_detected:true});
+ assert.equal(nearbyDimensionTip(crop,[edge,{...edge,id:'m2'}]),null);
+ assert.equal(nearbyDimensionTip([8,34,20,24],[edge]),null);
+ assert.equal(nearbyDimensionTip([43,40,10,9],[edge]),null);
+ assert.equal(nearbyDimensionTip(crop,[{...edge,flags:['SCALE_OUTLIER']}]),null);
 });
