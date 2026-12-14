@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {McpClient} from '../../tests/mcp-client.mjs';
 import {pilotEnvironment144} from './settings.mjs';
 import {sweep144} from './sweep.mjs';
+import {compactGeometryPrompt144,expandCompactGeometry144} from './compact-geometry.mjs';
 import {envelopeEvidence144,reviewEnvelope144} from './envelope.mjs';
 
 const [output,provider,model,...inputs]=process.argv.slice(2);
@@ -69,20 +70,23 @@ async function run(sourcePath,index){
       return image;
     })};
   };
-  const ask=async(task,text,images,max_tokens)=>{
+  const ask=async(task,text,images,max_tokens,{attempts=2,forceJson=true}={})=>{
     const content=[{type:'text',text},...images.map(i=>({type:'image_url',image_url:{url:'data:'+i.mimeType+';base64,'+i.data}}))];
-    for(let attempt=1;attempt<=2;attempt++){
+    for(let attempt=1;attempt<=attempts;attempt++){
       const started=elapsed();
       try{
         const response=await fetch(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
           headers:{'Content-Type':'application/json'},body:JSON.stringify({model,temperature:0,stream:false,
-            max_tokens,chat_template_kwargs:{enable_thinking:false},response_format:{type:'json_object'},
+            max_tokens,chat_template_kwargs:{enable_thinking:false},...(forceJson&&{response_format:{type:'json_object'}}),
             messages:[{role:'user',content}]})});
         const raw=await response.json(),answer=raw.choices?.[0];
         log({kind:'model',task,attempt,seconds:elapsed()-started,http:response.status,
-          finish:answer?.finish_reason??null,usage:raw.usage??null,content:answer?.message?.content??null});
+          finish:answer?.finish_reason??null,usage:raw.usage??null,content:answer?.message?.content??null,
+          provider_error:response.ok?null:{type:raw.error?.type??null,message:String(raw.error?.message??'').slice(0,350)}});
         if(response.ok&&answer?.finish_reason==='stop'){
-          const object=JSON.parse(answer.message.content);
+          const rawText=answer.message.content?.trim();
+          const json=rawText?.replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi,'');
+          const object=JSON.parse(json);
           if(object&&typeof object==='object'&&!Array.isArray(object))return object;
         }
         if([401,403].includes(response.status))break;
@@ -126,30 +130,43 @@ async function run(sourcePath,index){
       receipt.evidence=receipt.evidence.map(row=>({...row,crop:page.body.items.find(frame=>frame.label_id===row.label_id)?.crop}));
       state.pages.push({page:item.page,rows:answers,accepted:receipt.accepted,
         evidence:receipt.evidence??[],waiting_unit:receipt.pending_unit143??[],checkpoint:receipt.reading_checkpoint144??null});
-      if(receipt.reading_checkpoint144&&state.first_reading_record_s===null)state.first_reading_record_s=elapsed();
+      if(receipt.reading_checkpoint144&&state.first_reading_record_s===null){
+        state.first_reading_record_s=elapsed();
+        state.first_reading_source='priority_page';
+      }
       save();
     }
-    const location=await ask('unit_location','Найди только явное общее примечание о единицах размеров. Верни JSON {"box":[x,y,w,h]} в координатах приложенного изображения либо {"box":null}. Масштаб и стандарт допусков не определяют единицы.',overview,220);
-    const box=boxOnSource(location?.box,p.fragments[0]);
-    if(box){
+    const readUnitNote=async(box,task)=>{
       const note=await call('read_sheet_unit143',{...ref,box});
-      const read=await ask('unit_literal','Перепиши видимое общее примечание о единицах дословно. Верни JSON {"literal":"текст"} или {"literal":null}.',note.images,220);
-      if(typeof read?.literal==='string'&&read.literal.length<=140){
-        const {body:verified}=await call('read_sheet_unit143',{...ref,frame_id:note.body.frame_id,literal:read.literal});
-        state.unit_evidence=verified.evidence??null;
-        const resumed=new Set(verified.resumed_labels??[]);
-        for(const page of state.pages){
-          const labels=new Set(page.rows.map(row=>row.label_id));
-          page.resolved_after_sheet_unit=(verified.observations133?.items??[]).filter(row=>
-            resumed.has(row.label_id)&&labels.has(row.label_id)&&row.status==='REVIEW'&&row.literal_evidence);
-          page.accepted.push(...page.resolved_after_sheet_unit);
-        }
+      const read=await ask(task,'Перепиши явно напечатанное общее примечание о единицах дословно. Верни JSON {"literal":"текст"} или {"literal":null}. Указание масштаба и общих допусков не является единицей.',note.images,220);
+      if(typeof read?.literal!=='string'||read.literal.length>140)return;
+      const {body:verified}=await call('read_sheet_unit143',{...ref,frame_id:note.body.frame_id,literal:read.literal});
+      if(!verified.evidence)return;
+      state.unit_evidence=verified.evidence;
+      const resumed=new Set(verified.resumed_labels??[]);
+      for(const page of state.pages){
+        const labels=new Set(page.rows.map(row=>row.label_id));
+        page.resolved_after_sheet_unit=(verified.observations133?.items??[]).filter(row=>
+          resumed.has(row.label_id)&&labels.has(row.label_id)&&row.status==='REVIEW'&&row.literal_evidence);
+        page.accepted.push(...page.resolved_after_sheet_unit);
       }
+      save();
+    };
+    const {body:proposal}=await call('find_sheet_unit_regions144',ref);
+    state.unit_regions=proposal.regions;
+    for(const [index,candidate] of proposal.regions.entries()){
+      await readUnitNote(candidate.box,'unit_candidate_'+(index+1));
+      if(state.unit_evidence)break;
+    }
+    if(!state.unit_evidence){
+      const location=await ask('unit_location','Найди только явное общее примечание о единицах размеров. Верни JSON {"box":[x,y,w,h]} в координатах приложенного изображения либо {"box":null}. Масштаб и стандарт допусков не определяют единицы.',overview,220);
+      const box=boxOnSource(location?.box,p.fragments[0]);
+      if(box)await readUnitNote(box,'unit_literal');
     }
     const unit=state.unit_evidence?.unit;
     if(!unit)state.questions.push({kind:'SHEET_UNIT',question:'Какие единицы указаны на исходном чертеже?'});
     save();
-    if(runSweep)await sweep144({call,ask,ref,state,save});
+    if(runSweep)await sweep144({call,ask,ref,state,save,elapsed});
     state.stage='geometry';
     const evidenced=state.pages.flatMap((page)=>page.accepted.flatMap(accepted=>{
       const item=page.evidence.find(row=>row.label_id===accepted.label_id);
@@ -185,7 +202,14 @@ async function run(sourcePath,index){
       '. Заполни views [{id,kind,label,reviewed}] с ID из списка видов для компилятора. kind: view, section, detail, isometry, title или notes. '+
       'Рамки в исходных пикселях '+p.source.width+'×'+p.source.height+'. Для каждой ссылки в ops дай evidence {ref,op,parameter,view,locator,checked}; '+
       'op начинается с 1. locator описывает физические опоры и направление по этому виду. checked и reviewed ставь true только после явной сверки кадра и опор. '+
-      'При нехватке сведений сохрани вопрос и объясни, что осталось неизвестным.',overview,2200);
+      'При нехватке сведений сохрани вопрос и объясни, что осталось неизвестным.',overview,2200,{attempts:1});
+    if(!draft){
+      const short=await ask('geometry_compact',compactGeometryPrompt144+' Наружные размеры '+JSON.stringify(outer)+
+        ' Единицы '+(unit??'не подтверждены')+'. Буквальные чтения '+JSON.stringify(readings),overview,850,{attempts:1,forceJson:false});
+      state.compact_geometry={response_received:!!short};
+      draft=expandCompactGeometry144(short);
+      state.compact_geometry.expanded=!!draft;
+    }
     if(draft){
       state.geometry_draft=draft;
       state.envelope_review=reviewEnvelope144(outer,draft);
@@ -246,7 +270,7 @@ const results=[];
 for(const [index,input] of inputs.entries()){
   const r=await run(path.resolve(input),index);
   results.push({index:index+1,source_sha256:r.source_sha256,stage:r.stage,failed:r.failure??null,
-    saved_pages:r.pages.filter(p=>p.checkpoint).length,first_reading_record_s:r.first_reading_record_s,total_s:r.total_s,sweep_batches:r.sweep_batches?.length??0,
+    saved_pages:r.pages.filter(p=>p.checkpoint).length,first_reading_record_s:r.first_reading_record_s,first_reading_source:r.first_reading_source??null,total_s:r.total_s,sweep_batches:r.sweep_batches?.length??0,
     has_geometry_draft:!!r.geometry_draft,passport_record:r.passport_record??null,passport_review_passed:r.passport_verification?.passed??false,ready_for_construction:false});
 }
 writeFileSync(path.join(root,'summary.json'),JSON.stringify(results,null,2)+'\n');

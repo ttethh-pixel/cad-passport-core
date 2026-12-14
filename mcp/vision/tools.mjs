@@ -1,3 +1,4 @@
+import {unitRegions144} from './unit-regions144.mjs';
 import {saveReadingCheckpoint144,readReadingCheckpoints144} from './reading-checkpoint144.mjs';
 import {leaderReading143} from './leader-reading143.mjs';
 import {unit143,verifiedUnit143,verifyLiteral143} from './readings143.mjs';
@@ -169,7 +170,7 @@ const specs={...analysisTools,
     {page:int,page_id:str,...(enabled134('correction')?{correct_label:str,verify_bases:list(str,2,2),verify_view:str,verify_axis:str,verify_anchors:list(list({type:'number'},2,2),2,2)}:{}),...(enabled133('held')?{context_label:str}:{}),...(enabled133('readings')?{retry_label:str}:{}),answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str,...(reading143()?{literal:{type:'string',maxLength:80}}:{})},
       ['label_id','frame_id','value','unit','kind']),4,1)},['page']]}:{}),
   ...(enabled136('pdf')?{tflex_review_pdf_reading:['Запиши ответ по выданному кадру PDF для инженерной сверки.',{label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,checked_context:{type:'boolean'}},['label_id','frame_id','value','unit']]}:{}),
-  ...(checkpoint144()?{tflex_passport_checkpoint144:['Прочитать сохранённые размерные страницы текущей ревизии после перезапуска. Без допуска к CAD.',{},[]]}:{}),
+  ...(checkpoint144()?{tflex_find_sheet_unit_regions144:['Выбрать целые текстовые строки внизу исходного листа для проверки общего примечания о единицах.',{},[]],tflex_passport_checkpoint144:['Прочитать сохранённые размерные страницы текущей ревизии после перезапуска. Без допуска к CAD.',{},[]]}:{}),
   ...(reading143()?{tflex_read_sheet_unit143:[readFirst143()?'Проверь статус единиц без аргументов, укажи box видимого примечания о единицах или передай frame_id и literal. Размеры можно записать до уточнения.':'Получи фрагмент общего примечания о единицах либо подтверди его буквальное чтение.',
     {box,frame_id:str,literal:{type:'string',maxLength:140},unit_confirmed:choice('mm','in')},[]]}:{}),
   ...(enabled140()?{tflex_chain_readings140:['Сверь буквальные чтения одной локальной цепи и единицы по выданным кадрам.',{chain_id:str,unit_frame_id:str,unit_literal:{type:'string',maxLength:140},unit_confirmed:choice('mm','in'),answers:list(obj({label_id:str,frame_id:str,literal:{type:'string',maxLength:80}}),12)},['chain_id','unit_frame_id','unit_literal','answers']]}:{}),
@@ -326,6 +327,9 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
+  if(name==='tflex_find_sheet_unit_regions144'&&checkpoint144())
+    return {...base,review_only:true,regions:unitRegions144(c.src),
+      instruction:'Проверь целый кадр видимого примечания. Выделение строки само по себе не определяет единицы.'};
   if(name==='tflex_passport_checkpoint144'&&checkpoint144())
     return {...base,...await readReadingCheckpoints144(store.directory(r.drawing_id),r)};
   if(name==='tflex_read_sheet_unit143'&&reading143()){

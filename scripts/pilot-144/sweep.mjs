@@ -8,7 +8,7 @@ const normalize=row=>{
   catch{return unknown();}
 };
 
-export async function sweep144({call,ask,ref,state,save}){
+export async function sweep144({call,ask,ref,state,save,elapsed}){
   const seen=new Set();
   state.stage='sheet_coverage';
   state.sweep_batches=[];
@@ -49,6 +49,10 @@ export async function sweep144({call,ask,ref,state,save}){
     assert.equal(written.revision,ref.revision+1);
     ref.revision=written.revision;
     state.revision=written.revision;
+    if(state.first_reading_record_s===null&&written.items.some(row=>row.status==='read'&&['size','location'].includes(row.role))){
+      state.first_reading_record_s=elapsed();
+      state.first_reading_source='sweep';
+    }
     state.sweep_batches.push({tile,offset,revision:written.revision,items:written.items,more:written.more,
       ...(question&&{question})});
     save();
