@@ -1,3 +1,7 @@
+import {edge135} from './edge135.mjs';
+import {arrows135} from './arrows135.mjs';
+import {caption135} from './review135.mjs';
+const enabled135=mode=>enabled134('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_135);
 import {correction134,local134} from './correction134.mjs';
 import {arrows134} from './arrows134.mjs';
 const enabled134=mode=>enabled133('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_134);
@@ -134,7 +138,7 @@ const specs={...analysisTools,
     {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
   tflex_profile_bands:['Получи перекрывающиеся участки вала или проверь отдельные ответы по ним. Только гипотеза.',
     {answers:list({type:'object'},8)}],
-  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска. Для проверки подписей верни caption_answers по выданным идентификаторам.',{caption_answers:list(obj({caption_id:str,view_id:str,text:{type:'string',maxLength:100}}),8),local_answers:list(obj({caption_id:str,view_id:str,label_id:str,text:str,kind:choice('linear','diameter'),unit:str,role:str,axis:choice('X','Y','Z'),from:str,to:str}),64)}],
+  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска. Для проверки подписей верни caption_answers по выданным идентификаторам.',{...(enabled135('review')?{review_scope:choice('full','partial')}:{}),caption_answers:list(obj({caption_id:str,view_id:str,text:{type:'string',maxLength:100}}),8),local_answers:list(obj({caption_id:str,view_id:str,label_id:str,text:str,kind:choice('linear','diameter'),unit:str,role:str,axis:choice('X','Y','Z'),from:str,to:str}),64)}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
     {draft:{type:'object'},nominal_answer:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
@@ -282,7 +286,7 @@ export async function runVision(store,name,a,preview){
     const match=c.interpretation?.revision===r.revision&&Array.isArray(a.pdf_box)?
       c.interpretation.value.dimensions.detail128?.requests?.find(q=>q.source_box_px?.length===4&&
         q.source_box_px.every((v,k)=>v===a.pdf_box[k])):undefined;
-    return {...base,...await detailPdf129(r,a.pdf_box,match?.focus_px,c.src)};
+    return {...base,...await detailPdf129(r,a.pdf_box,match?.focus_px,c.src,match,match&&enabled135('pdf')?await labels(c):undefined)};
   }
   async function projections(){
     const g=await drawing(c);
@@ -382,7 +386,9 @@ export async function runVision(store,name,a,preview){
     if(enabled132('centers'))centerDatums132(value.dimensions);
     if(enabled133('held'))held133(c.src,value,await labels(c));
     if(enabled134('arrows'))arrows134(c.src,value,await labels(c));
-    c.interpretation={revision:r.revision,value,crops124};
+    if(enabled135('arrows'))arrows135(c.src,value,await labels(c));
+    if(enabled135('edge'))edge135(c.src,value,await labels(c));
+    c.interpretation={revision:r.revision,value,crops124,review135:enabled135('review')};
     return value;
   }
   if(name==='tflex_check_readings'){
@@ -470,6 +476,7 @@ export async function runVision(store,name,a,preview){
     if(['questions','combined'].includes(process.env.TFLEX_STUDY_125))conflict125(c.src,result,extra);
     if(a.caption_answers!==undefined)
       extra.caption_evidence124=captionAnswers124(extra.caption_review123?.requests??[],a.caption_answers);
+    const reviewed=enabled135('review')?caption135(extra,a.review_scope??'full',a.caption_answers,a.local_answers):undefined;
     if(extra.caption_evidence124&&['local','combined'].includes(process.env.TFLEX_STUDY_125))
       extra.local_tasks125=localTasks125(result,extra.caption_evidence124);
     if(a.local_answers!==undefined)
@@ -488,7 +495,7 @@ export async function runVision(store,name,a,preview){
     if(enabled131('local')){
       const sheet=local131(c.src,{...base,...result,...extra},await labels(c));
       const checked=enabled132('views')?views132(c.src,sheet,await labels(c)):sheet;
-      if(enabled133('readings'))checked.observations133=(enabled134('correction')?local134:local133)(c.interpretation,base,checked);
+      if(enabled133('readings'))checked.observations133=(enabled134('correction')?local134:local133)(c.interpretation,base,checked,reviewed);
       return checked;
     }
     return {...base,...result,...extra};

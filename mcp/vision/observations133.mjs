@@ -1,3 +1,4 @@
+import {reject135} from './review135.mjs';
 import {page132} from './queue132.mjs';
 
 const factors=new Map([['mm',1],['мм',1],['cm',10],['см',10],['in',25.4],['дюйм',25.4]]);
@@ -30,6 +31,7 @@ export function record133(state,ref,items,readings,source){
   if(old&&old.status!=='UNREADABLE'){
    if(!valid||!same(old,row)){
      old.status='CONFLICT';
+     if(state.review135&&old.conflict)reject135(old,row);
      old.conflict??=row;
    }else if(!old.sources.includes(source)){
      old.sources.push(source);

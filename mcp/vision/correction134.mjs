@@ -1,3 +1,4 @@
+import {reject135} from './review135.mjs';
 import {page132} from './queue132.mjs';
 import {record133,summary133,local133} from './observations133.mjs';
 
@@ -27,8 +28,10 @@ export function correction134(state,ref,plan,args,render){
  if(res.items){session.items=res.items;return res}
  sessions.delete(id);
  const fresh=record133({},ref,session.items,res.accepted,'correction').items[0];
- if(fresh.status!=='REVIEW'||![old.mm,old.conflict.mm].some(v=>Math.abs(v-fresh.mm)<1e-8))
+ if(fresh.status!=='REVIEW'||![old.mm,old.conflict.mm].some(v=>Math.abs(v-fresh.mm)<1e-8)){
+  if(state.review135&&fresh.status==='REVIEW')reject135(old,fresh);
   return {...res,accepted:[],advice:'CHECK_CONFLICT',observations133:summary133(state,ref)};
+ }
  const {history=[],...previous}=old;
  log.entries.set(id,{...fresh,history:[...history,structuredClone(previous)]});
  return {...res,observations133:summary133(state,ref)};
@@ -36,7 +39,7 @@ export function correction134(state,ref,plan,args,render){
 
 // A failed joint or changed value invalidates the entire connected local chain.
 // Keep its old evidence until all members are checked again together.
-export function local134(state,ref,sheet){
+export function local134(state,ref,sheet,views){
  const before=summary133(state,ref);
  if(!sheet.local_review126&&!sheet.caption_evidence124)return before;
  const log=state.observations133;
@@ -45,8 +48,14 @@ export function local134(state,ref,sheet){
   .map(c=>[c.total_id,...c.part_ids]);
  const incoming=local133({},ref,sheet).items;
  const blocked=new Set();
+ // Partial confirmation cannot introduce a chain or silently reverse its view.
+ const directions=log.directions135??=new Map();
+ const direction=id=>sheet.roles.views.find(v=>v.id===id)?.caption131?.direction;
  for(const ids of [...prior,...active]){
-  if(!active.some(a=>equal(a,ids))||ids.some(id=>{
+  if(views&&!ids.some(id=>views.has(log.entries.get(id)?.view_id)||views.has(incoming.find(r=>r.label_id===id)?.view_id)))continue;
+  const view=incoming.find(r=>r.label_id===ids[0])?.view_id;
+  const changed=state.review135&&directions.has(view)&&directions.get(view)!==direction(view);
+  if(changed||(views&&!prior.some(a=>equal(a,ids)))||!active.some(a=>equal(a,ids))||ids.some(id=>{
    const old=log.entries.get(id),row=incoming.find(r=>r.label_id===id);
    return !row||row.status!=='REVIEW'||(old&&(!['REVIEW','CHECK_CHAIN'].includes(old.status)||
     !equal(geometry(old),geometry(row))||Math.abs(row.mm-old.mm)>1e-8));
@@ -64,6 +73,10 @@ export function local134(state,ref,sheet){
  for(const ids of active){
   if(ids.some(id=>blocked.has(id)))continue;
   if(!prior.some(a=>equal(a,ids)))prior.push(ids);
+  if(state.review135){
+   const view=incoming.find(r=>r.label_id===ids[0]).view_id;
+   if(direction(view))directions.set(view,direction(view));
+  }
   for(const id of ids){
    const old=log.entries.get(id);
    if(!old)log.entries.set(id,incoming.find(r=>r.label_id===id));

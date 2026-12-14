@@ -74,7 +74,21 @@ export async function manual126(client,ref,caption_answers,tasks){
   assert(!literal.local_tasks125.items.some(a=>a.view_id===pending.view_id));
   const restored=await check(answers);
   assert.deepEqual(restored.observations133,good.observations133);
-  recovery134={trial:trial.observations133,offset:offset.observations133,pending,restored:restored.observations133};
+  let partial135;
+  if(['review','combined'].includes(process.env.TFLEX_STUDY_135)){
+   const caption_answers=[{view_id:pending.view_id,caption_id:pending.caption_id,text:pending.text}];
+   const part=await client.tool('tflex_interpret_sheet',{...ref,caption_answers,review_scope:'partial'});
+   assert.deepEqual(part.observations133,restored.observations133);
+   assert.equal(part.confirm135.requests.length,1);
+   assert.equal(part.confirm135.requests[0].fragment.label_id,pending.caption_id);
+   assert(!part.caption_evidence124.accepted.length);
+   const full=await client.tool('tflex_interpret_sheet',{...ref,caption_answers,review_scope:'full'});
+   assert(full.observations133.items.every(r=>r.status==='CHECK_CHAIN'));
+   const back=await check([...answers].reverse());
+   assert.deepEqual(back.observations133,restored.observations133);
+   partial135={request:part.confirm135,partial:part.observations133,full:full.observations133,reverse:back.observations133};
+  }
+  recovery134={partial135,trial:trial.observations133,offset:offset.observations133,pending,restored:restored.observations133};
  }
  return {recovery134,review:good,mismatch129,...(checks128.length&&{checks128}),negative:trial.rows.filter(r=>r.codes.length).map(r=>[r.label_id,r.codes])};
 }
