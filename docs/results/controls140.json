@@ -1,0 +1,789 @@
+{
+  "missingImage": {
+    "source": "47c43bd50b288e206a08591bbeb83a0e70dab28c5528114c509a962334d78786",
+    "drawing_id": "5c5cdfd0-7177-4da5-9ebf-aa48131c3ee8",
+    "view": "P1",
+    "issued_status": "READ_CHAIN_CONTEXT",
+    "geometry": null,
+    "frames": [],
+    "questions": [
+      {
+        "view_id": "P1",
+        "code": "READ_CHAIN_CONTEXT",
+        "question": "Сначала подтверди геометрию и подпись этого вида.",
+        "stage": "MISSING_WITNESSES",
+        "view_box_px": [
+          164,
+          577,
+          824,
+          178
+        ],
+        "detail_box_px": [
+          152,
+          565,
+          848,
+          388
+        ]
+      }
+    ],
+    "seconds": {
+      "issue": 0.007672599999999875
+    }
+  },
+  "neighborImage": {
+    "source": "16cea33979fd6a9f50bd87e8d628973a4c271176be8797fb60f655ba068d60c1",
+    "drawing_id": "51ebfbb5-0eaa-40a0-9e32-cf4064bf8a68",
+    "view": "P1",
+    "issued_status": "READ_CHAIN_CONTEXT",
+    "geometry": null,
+    "frames": [],
+    "questions": [
+      {
+        "view_id": "P1",
+        "code": "READ_CHAIN_CONTEXT",
+        "question": "Сначала подтверди геометрию и подпись этого вида.",
+        "stage": "MISSING_WITNESSES",
+        "view_box_px": [
+          164,
+          594,
+          824,
+          161
+        ],
+        "detail_box_px": [
+          152,
+          582,
+          848,
+          371
+        ]
+      }
+    ],
+    "seconds": {
+      "issue": 0.009360099999999875
+    }
+  },
+  "submission": {
+    "missing": {
+      "status": "CHECK_CHAIN_READINGS",
+      "drawing_id": "1a6ee1b3-705a-4ee0-b2c2-849de161462e",
+      "revision": 1,
+      "ready_for_construction": false,
+      "review_only": true,
+      "readings": [
+        {
+          "label_id": "L86",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "total",
+          "anchors_px": [
+            [
+              234,
+              896
+            ],
+            [
+              891,
+              896
+            ]
+          ],
+          "stations_px": [
+            234,
+            891
+          ],
+          "basis_px": [
+            {
+              "station_px": 234,
+              "edge_point_px": [
+                233,
+                707
+              ]
+            },
+            {
+              "station_px": 891,
+              "edge_point_px": [
+                890,
+                737
+              ]
+            }
+          ],
+          "frame_id": "4dc621970337faf5dabd255a73a5f26f2d54acc53dc283bb8f61d9b205cde777",
+          "literal": "920",
+          "value": 920,
+          "unit": "mm"
+        },
+        {
+          "label_id": "L46",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              234,
+              867
+            ],
+            [
+              659,
+              867
+            ]
+          ],
+          "stations_px": [
+            234,
+            658.5
+          ],
+          "basis_px": [
+            {
+              "station_px": 234,
+              "edge_point_px": [
+                233,
+                707
+              ]
+            },
+            {
+              "station_px": 658.5,
+              "edge_point_px": [
+                659,
+                754
+              ]
+            }
+          ],
+          "frame_id": "860cde37228b11a89edb02c30403e4e3e6755966010019b52f6bb866cae81aa5",
+          "literal": "595",
+          "value": 595,
+          "unit": "mm"
+        },
+        {
+          "label_id": "L85",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              658,
+              867
+            ],
+            [
+              692,
+              867
+            ]
+          ],
+          "stations_px": [
+            658.5,
+            692
+          ],
+          "basis_px": [
+            {
+              "station_px": 658.5,
+              "edge_point_px": [
+                659,
+                754
+              ]
+            },
+            {
+              "station_px": 692,
+              "edge_point_px": [
+                691,
+                689
+              ]
+            }
+          ],
+          "frame_id": "7f2bc7ba41f9aeef60ec25a6ca164c2df1d1f9305c6b99a0a31129a99ec4110f",
+          "literal": "45",
+          "value": 45,
+          "unit": "mm"
+        }
+      ],
+      "questions": [
+        {
+          "label_id": "L45",
+          "code": "READ_DIMENSION",
+          "frame_id": "7d5454559dd8865284f116bcc4921fbace4a528018d0775858692866efe2e7bf"
+        }
+      ],
+      "view_id": "P1",
+      "chain_id": "bf1f5671e7236d05a78ce36cfa56beb9d11f3b6deb9e76aaefed2454eda5ca8c",
+      "unit_evidence": {
+        "literal": "ALL DIMENSIONS ARE IN MILLIMETERS",
+        "unit": "mm",
+        "confirmation": "mm",
+        "frame_id": "b803366d7826abbcb24a6d339df6ebdcd324aea19d2a397f80c7cf9fafacae00",
+        "crop_px": [
+          145,
+          110,
+          200,
+          18
+        ]
+      },
+      "instruction": "При конфликте перечитай отмеченную надпись или запроси исходный фрагмент. Проверка относится к одной размерной цепи."
+    },
+    "swapped": {
+      "status": "CHECK_CHAIN_READINGS",
+      "drawing_id": "1a6ee1b3-705a-4ee0-b2c2-849de161462e",
+      "revision": 1,
+      "ready_for_construction": false,
+      "review_only": true,
+      "readings": [
+        {
+          "label_id": "L46",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              234,
+              867
+            ],
+            [
+              659,
+              867
+            ]
+          ],
+          "stations_px": [
+            234,
+            658.5
+          ],
+          "basis_px": [
+            {
+              "station_px": 234,
+              "edge_point_px": [
+                233,
+                707
+              ]
+            },
+            {
+              "station_px": 658.5,
+              "edge_point_px": [
+                659,
+                754
+              ]
+            }
+          ],
+          "frame_id": "860cde37228b11a89edb02c30403e4e3e6755966010019b52f6bb866cae81aa5",
+          "literal": "595",
+          "value": 595,
+          "unit": "mm"
+        },
+        {
+          "label_id": "L85",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              658,
+              867
+            ],
+            [
+              692,
+              867
+            ]
+          ],
+          "stations_px": [
+            658.5,
+            692
+          ],
+          "basis_px": [
+            {
+              "station_px": 658.5,
+              "edge_point_px": [
+                659,
+                754
+              ]
+            },
+            {
+              "station_px": 692,
+              "edge_point_px": [
+                691,
+                689
+              ]
+            }
+          ],
+          "frame_id": "7f2bc7ba41f9aeef60ec25a6ca164c2df1d1f9305c6b99a0a31129a99ec4110f",
+          "literal": "45",
+          "value": 45,
+          "unit": "mm"
+        },
+        {
+          "label_id": "L45",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              692,
+              867
+            ],
+            [
+              891,
+              867
+            ]
+          ],
+          "stations_px": [
+            692,
+            891
+          ],
+          "basis_px": [
+            {
+              "station_px": 692,
+              "edge_point_px": [
+                691,
+                689
+              ]
+            },
+            {
+              "station_px": 891,
+              "edge_point_px": [
+                890,
+                737
+              ]
+            }
+          ],
+          "frame_id": "7d5454559dd8865284f116bcc4921fbace4a528018d0775858692866efe2e7bf",
+          "literal": "280",
+          "value": 280,
+          "unit": "mm"
+        }
+      ],
+      "questions": [
+        {
+          "label_id": "L86",
+          "code": "WRONG_FRAME",
+          "frame_id": "4dc621970337faf5dabd255a73a5f26f2d54acc53dc283bb8f61d9b205cde777"
+        }
+      ],
+      "view_id": "P1",
+      "chain_id": "bf1f5671e7236d05a78ce36cfa56beb9d11f3b6deb9e76aaefed2454eda5ca8c",
+      "unit_evidence": {
+        "literal": "ALL DIMENSIONS ARE IN MILLIMETERS",
+        "unit": "mm",
+        "confirmation": "mm",
+        "frame_id": "b803366d7826abbcb24a6d339df6ebdcd324aea19d2a397f80c7cf9fafacae00",
+        "crop_px": [
+          145,
+          110,
+          200,
+          18
+        ]
+      },
+      "instruction": "При конфликте перечитай отмеченную надпись или запроси исходный фрагмент. Проверка относится к одной размерной цепи."
+    },
+    "misplaced": {
+      "status": "CHECK_CHAIN_SUM",
+      "drawing_id": "1a6ee1b3-705a-4ee0-b2c2-849de161462e",
+      "revision": 1,
+      "ready_for_construction": false,
+      "review_only": true,
+      "readings": [
+        {
+          "label_id": "L86",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "total",
+          "anchors_px": [
+            [
+              234,
+              896
+            ],
+            [
+              891,
+              896
+            ]
+          ],
+          "stations_px": [
+            234,
+            891
+          ],
+          "basis_px": [
+            {
+              "station_px": 234,
+              "edge_point_px": [
+                233,
+                707
+              ]
+            },
+            {
+              "station_px": 891,
+              "edge_point_px": [
+                890,
+                737
+              ]
+            }
+          ],
+          "frame_id": "4dc621970337faf5dabd255a73a5f26f2d54acc53dc283bb8f61d9b205cde777",
+          "literal": "920",
+          "value": 920,
+          "unit": "mm"
+        },
+        {
+          "label_id": "L46",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              234,
+              867
+            ],
+            [
+              659,
+              867
+            ]
+          ],
+          "stations_px": [
+            234,
+            658.5
+          ],
+          "basis_px": [
+            {
+              "station_px": 234,
+              "edge_point_px": [
+                233,
+                707
+              ]
+            },
+            {
+              "station_px": 658.5,
+              "edge_point_px": [
+                659,
+                754
+              ]
+            }
+          ],
+          "frame_id": "860cde37228b11a89edb02c30403e4e3e6755966010019b52f6bb866cae81aa5",
+          "literal": "595",
+          "value": 595,
+          "unit": "mm"
+        },
+        {
+          "label_id": "L85",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              658,
+              867
+            ],
+            [
+              692,
+              867
+            ]
+          ],
+          "stations_px": [
+            658.5,
+            692
+          ],
+          "basis_px": [
+            {
+              "station_px": 658.5,
+              "edge_point_px": [
+                659,
+                754
+              ]
+            },
+            {
+              "station_px": 692,
+              "edge_point_px": [
+                691,
+                689
+              ]
+            }
+          ],
+          "frame_id": "7f2bc7ba41f9aeef60ec25a6ca164c2df1d1f9305c6b99a0a31129a99ec4110f",
+          "literal": "40",
+          "value": 40,
+          "unit": "mm"
+        },
+        {
+          "label_id": "L45",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              692,
+              867
+            ],
+            [
+              891,
+              867
+            ]
+          ],
+          "stations_px": [
+            692,
+            891
+          ],
+          "basis_px": [
+            {
+              "station_px": 692,
+              "edge_point_px": [
+                691,
+                689
+              ]
+            },
+            {
+              "station_px": 891,
+              "edge_point_px": [
+                890,
+                737
+              ]
+            }
+          ],
+          "frame_id": "7d5454559dd8865284f116bcc4921fbace4a528018d0775858692866efe2e7bf",
+          "literal": "280",
+          "value": 280,
+          "unit": "mm"
+        }
+      ],
+      "questions": [
+        {
+          "label_id": "L86",
+          "code": "CHECK_SUM"
+        },
+        {
+          "label_id": "L85",
+          "code": "CHECK_PROPORTIONS",
+          "interval_delta_px": 4.935,
+          "station_delta_px": 4.527
+        }
+      ],
+      "sum": {
+        "matches": false,
+        "parts": 915,
+        "total": 920
+      },
+      "projection_tolerance_px": 3,
+      "view_id": "P1",
+      "chain_id": "bf1f5671e7236d05a78ce36cfa56beb9d11f3b6deb9e76aaefed2454eda5ca8c",
+      "unit_evidence": {
+        "literal": "ALL DIMENSIONS ARE IN MILLIMETERS",
+        "unit": "mm",
+        "confirmation": "mm",
+        "frame_id": "b803366d7826abbcb24a6d339df6ebdcd324aea19d2a397f80c7cf9fafacae00",
+        "crop_px": [
+          145,
+          110,
+          200,
+          18
+        ]
+      },
+      "instruction": "При конфликте перечитай отмеченную надпись или запроси исходный фрагмент. Проверка относится к одной размерной цепи."
+    },
+    "compensated": {
+      "status": "CHECK_CHAIN_PROPORTIONS",
+      "drawing_id": "1a6ee1b3-705a-4ee0-b2c2-849de161462e",
+      "revision": 1,
+      "ready_for_construction": false,
+      "review_only": true,
+      "readings": [
+        {
+          "label_id": "L86",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "total",
+          "anchors_px": [
+            [
+              234,
+              896
+            ],
+            [
+              891,
+              896
+            ]
+          ],
+          "stations_px": [
+            234,
+            891
+          ],
+          "basis_px": [
+            {
+              "station_px": 234,
+              "edge_point_px": [
+                233,
+                707
+              ]
+            },
+            {
+              "station_px": 891,
+              "edge_point_px": [
+                890,
+                737
+              ]
+            }
+          ],
+          "frame_id": "4dc621970337faf5dabd255a73a5f26f2d54acc53dc283bb8f61d9b205cde777",
+          "literal": "920",
+          "value": 920,
+          "unit": "mm"
+        },
+        {
+          "label_id": "L46",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              234,
+              867
+            ],
+            [
+              659,
+              867
+            ]
+          ],
+          "stations_px": [
+            234,
+            658.5
+          ],
+          "basis_px": [
+            {
+              "station_px": 234,
+              "edge_point_px": [
+                233,
+                707
+              ]
+            },
+            {
+              "station_px": 658.5,
+              "edge_point_px": [
+                659,
+                754
+              ]
+            }
+          ],
+          "frame_id": "860cde37228b11a89edb02c30403e4e3e6755966010019b52f6bb866cae81aa5",
+          "literal": "600",
+          "value": 600,
+          "unit": "mm"
+        },
+        {
+          "label_id": "L85",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              658,
+              867
+            ],
+            [
+              692,
+              867
+            ]
+          ],
+          "stations_px": [
+            658.5,
+            692
+          ],
+          "basis_px": [
+            {
+              "station_px": 658.5,
+              "edge_point_px": [
+                659,
+                754
+              ]
+            },
+            {
+              "station_px": 692,
+              "edge_point_px": [
+                691,
+                689
+              ]
+            }
+          ],
+          "frame_id": "7f2bc7ba41f9aeef60ec25a6ca164c2df1d1f9305c6b99a0a31129a99ec4110f",
+          "literal": "40",
+          "value": 40,
+          "unit": "mm"
+        },
+        {
+          "label_id": "L45",
+          "view_id": "P1",
+          "direction": "horizontal",
+          "kind": "part",
+          "anchors_px": [
+            [
+              692,
+              867
+            ],
+            [
+              891,
+              867
+            ]
+          ],
+          "stations_px": [
+            692,
+            891
+          ],
+          "basis_px": [
+            {
+              "station_px": 692,
+              "edge_point_px": [
+                691,
+                689
+              ]
+            },
+            {
+              "station_px": 891,
+              "edge_point_px": [
+                890,
+                737
+              ]
+            }
+          ],
+          "frame_id": "7d5454559dd8865284f116bcc4921fbace4a528018d0775858692866efe2e7bf",
+          "literal": "280",
+          "value": 280,
+          "unit": "mm"
+        }
+      ],
+      "questions": [
+        {
+          "label_id": "L46",
+          "code": "CHECK_PROPORTIONS",
+          "interval_delta_px": 3.978,
+          "station_delta_px": 3.978
+        },
+        {
+          "label_id": "L85",
+          "code": "CHECK_PROPORTIONS",
+          "interval_delta_px": 4.935,
+          "station_delta_px": 0.957
+        }
+      ],
+      "sum": {
+        "matches": true,
+        "parts": 920,
+        "total": 920
+      },
+      "projection_tolerance_px": 3,
+      "view_id": "P1",
+      "chain_id": "bf1f5671e7236d05a78ce36cfa56beb9d11f3b6deb9e76aaefed2454eda5ca8c",
+      "unit_evidence": {
+        "literal": "ALL DIMENSIONS ARE IN MILLIMETERS",
+        "unit": "mm",
+        "confirmation": "mm",
+        "frame_id": "b803366d7826abbcb24a6d339df6ebdcd324aea19d2a397f80c7cf9fafacae00",
+        "crop_px": [
+          145,
+          110,
+          200,
+          18
+        ]
+      },
+      "instruction": "При конфликте перечитай отмеченную надпись или запроси исходный фрагмент. Проверка относится к одной размерной цепи."
+    },
+    "wrongUnit": {
+      "status": "READ_CHAIN_UNIT",
+      "drawing_id": "1a6ee1b3-705a-4ee0-b2c2-849de161462e",
+      "revision": 1,
+      "ready_for_construction": false,
+      "review_only": true,
+      "questions": [
+        {
+          "view_id": "P1",
+          "code": "READ_CHAIN_UNIT",
+          "question": "Укажи рамку общего примечания о единицах и прочитай его дословно.",
+          "frame_id": "b803366d7826abbcb24a6d339df6ebdcd324aea19d2a397f80c7cf9fafacae00"
+        }
+      ]
+    }
+  }
+}

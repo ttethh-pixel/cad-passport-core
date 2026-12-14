@@ -1,5 +1,7 @@
 # T-FLEX MCP для DeepSeek Harness
 
+[Эксперимент 140](docs/results/bindings140.md) · 4/4 номинала на 2011, 6/6 на контроле 2010. [Время](docs/results/140-time.md) 5,771 с на лист. [Цель 141](docs/plan-141.md).
+
 [Эксперимент 139](docs/results/bindings139.md) · Подтверждены две локальные цепи при 75%, совпали 10 из 10 размерных отрезков. [Время](docs/results/139-time.md) 5,769 с на лист. [Цель 140](docs/plan-140.md).
 
 [Эксперимент 138](docs/results/bindings138.md) · Кадр FRONT восстановлен на двух основных листах при 75%. [Время](docs/results/138-time.md) 5,734 с на лист. [Цель 139](docs/plan-139.md).

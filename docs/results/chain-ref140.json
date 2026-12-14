@@ -1,0 +1,485 @@
+{
+  "schema": "tflex-chain-reference/1",
+  "purpose": "Independent scoring only. Never include in model prompts or numeric frame selection.",
+  "annotation": {
+    "method": [
+      "Read literal values on the original FRONT view and confirmed all four on the 75% raster.",
+      "Match each printed value and the physical extension endpoints to the converted-DXF dimension records.",
+      "Classify bases by contact with the visible shaft or bracket contour and preserve X-axis order on the sheet."
+    ],
+    "coordinates": "Half-open [x,y,width,height] boxes and [x,y] points. Upper-left origin. Stations in screen left-to-right order; drawing direction remains unsigned.",
+    "unit_note": "Both drawings spell MILLIMITERS in the source note. mm is an engineering normalization of that sheet-level evidence, not text present on any individual numeric crop."
+  },
+  "fixtures": [
+    {
+      "id": 2011,
+      "title": "Slotted stepped shaft",
+      "drawing_id": "ORL-b6dd4661b",
+      "asset_id": "drawing_e2e63036993ea9033898d553",
+      "source": {
+        "dataset": "OrlaLabs/OrlaMechCAD-Nano",
+        "url": "https://huggingface.co/datasets/OrlaLabs/OrlaMechCAD-Nano",
+        "original_sha256": "d56ae2e424c93522f97b25a66f55d8fb3670277081db7687014b782d14013768",
+        "dimensions_sha256": "979469ea9e2f795db756e0e6b36affdcec21d39af5e76427fcccb09298b9ac4f",
+        "texts_sha256": "fc6a16732275e575acea698c0edd30dc4afe0b10c0d0892fdde9ec0922b7431f",
+        "reduced_sha256": "0172b6cd4bcec67bd48896523135ee0cfdb0a5f912aa69764178328507c4e712",
+        "reduced_size_px": [
+          1500,
+          1061
+        ]
+      },
+      "view": {
+        "literal": "FRONT",
+        "dxf_handle": "10DD",
+        "reduced_view_id": "P1",
+        "caption_ink_px": [
+          545,
+          925,
+          42,
+          10
+        ]
+      },
+      "unit": {
+        "normalized": "mm",
+        "literal": "ALL DIMENSIONS ARE IN MILLIMITERS",
+        "dxf_handle": "102C",
+        "scope": "sheet",
+        "measurement_method": "printed display_text plus sheet note",
+        "crop_contains_unit": false,
+        "ink_px": [
+          153,
+          115,
+          184,
+          8
+        ],
+        "suggested_crop_px": [
+          150,
+          112,
+          193,
+          14
+        ]
+      },
+      "stations": [
+        {
+          "index": 0,
+          "id": "shaft_left_terminal_face",
+          "type": "outer",
+          "station_px": 234,
+          "wall_box_px": [
+            232,
+            624,
+            4,
+            84
+          ],
+          "layout_x": 65.5754189952545
+        },
+        {
+          "index": 1,
+          "id": "central_flange_left_face",
+          "type": "step",
+          "station_px": 659,
+          "wall_box_px": [
+            657,
+            575,
+            4,
+            184
+          ],
+          "layout_x": 184.5754189952545
+        },
+        {
+          "index": 2,
+          "id": "central_flange_right_face",
+          "type": "step",
+          "station_px": 692,
+          "wall_box_px": [
+            690,
+            575,
+            4,
+            184
+          ],
+          "layout_x": 193.5754189952543
+        },
+        {
+          "index": 3,
+          "id": "shaft_right_terminal_face",
+          "type": "outer",
+          "station_px": 891,
+          "wall_box_px": [
+            888,
+            592,
+            5,
+            147
+          ],
+          "layout_x": 249.5754189952545
+        }
+      ],
+      "rows": [
+        {
+          "label_id": "L86",
+          "aliases": [
+            "L47"
+          ],
+          "kind": "overall",
+          "source_dxf_handle": "114D",
+          "literal": "920",
+          "value_mm": 920,
+          "element": "shaft_overall_length",
+          "bases": [
+            0,
+            3
+          ],
+          "ink_px": [
+            552,
+            884,
+            21,
+            9
+          ],
+          "ends_px": [
+            [
+              234,
+              896
+            ],
+            [
+              891,
+              896
+            ]
+          ]
+        },
+        {
+          "label_id": "L46",
+          "kind": "step",
+          "source_dxf_handle": "114B",
+          "literal": "595",
+          "value_mm": 595,
+          "element": "shaft_left_terminal_to_central_flange",
+          "bases": [
+            0,
+            1
+          ],
+          "ink_px": [
+            437,
+            854,
+            20,
+            10
+          ],
+          "ends_px": [
+            [
+              234,
+              867
+            ],
+            [
+              659,
+              867
+            ]
+          ]
+        },
+        {
+          "label_id": "L85",
+          "kind": "step",
+          "source_dxf_handle": "114C",
+          "literal": "45",
+          "value_mm": 45,
+          "element": "central_flange_thickness",
+          "bases": [
+            1,
+            2
+          ],
+          "ink_px": [
+            668,
+            854,
+            14,
+            10
+          ],
+          "ends_px": [
+            [
+              658,
+              867
+            ],
+            [
+              692,
+              867
+            ]
+          ]
+        },
+        {
+          "label_id": "L45",
+          "kind": "step",
+          "source_dxf_handle": "1151",
+          "literal": "280",
+          "value_mm": 280,
+          "element": "central_flange_to_shaft_right_terminal",
+          "bases": [
+            2,
+            3
+          ],
+          "ink_px": [
+            781,
+            854,
+            21,
+            10
+          ],
+          "ends_px": [
+            [
+              692,
+              867
+            ],
+            [
+              891,
+              867
+            ]
+          ]
+        }
+      ],
+      "negative": {
+        "neighbor": {
+          "literal": "40",
+          "source_dxf_handle": "13B9",
+          "ink_px": [
+            638,
+            821,
+            14,
+            9
+          ],
+          "belongs_to": "local_left_shoulder_before_flange",
+          "replace_target": "L85"
+        },
+        "same_value_elsewhere": {
+          "literal": "45",
+          "source_dxf_handle": "1140",
+          "reason": "Other projection and different DXF definition points."
+        },
+        "erasure_target": "L85"
+      }
+    },
+    {
+      "id": 2010,
+      "title": "Bored bracket",
+      "drawing_id": "ORL-b42af6f03",
+      "asset_id": "drawing_f3ed0648cc05ec8045a0f608",
+      "source": {
+        "dataset": "OrlaLabs/OrlaMechCAD-Nano",
+        "url": "https://huggingface.co/datasets/OrlaLabs/OrlaMechCAD-Nano",
+        "original_sha256": "46997c43079009458b257e10d4d37606b897a6589296898ade6bef9a0399298f",
+        "dimensions_sha256": "498728b2285642c6ce10ef1b66134349d911893cb7dbc3f39e30459f669a2202",
+        "texts_sha256": "441fd788642dd3e086a8b8b76075906c18b29ab81ad87aa29cda42317ddcaabe",
+        "reduced_sha256": "120de0e711946f15464a3d57cb9545a7767be8688e66a7c2537ce4821931f44e",
+        "reduced_size_px": [
+          1500,
+          1061
+        ]
+      },
+      "view": {
+        "literal": "FRONT",
+        "dxf_handle": "B2",
+        "reduced_view_id": "shape138-308-588",
+        "caption_ink_px": [
+          469,
+          887,
+          43,
+          10
+        ]
+      },
+      "unit": {
+        "normalized": "mm",
+        "literal": "ALL DIMENSIONS ARE IN MILLIMITERS",
+        "dxf_handle": "54",
+        "scope": "sheet",
+        "measurement_method": "printed display_text plus sheet note; raw_measurement is layout-scaled",
+        "crop_contains_unit": false
+      },
+      "stations": [
+        {
+          "index": 0,
+          "id": "left_outer_limit",
+          "type": "outer",
+          "station_px": 309,
+          "layout_x": 74.14189442094022
+        },
+        {
+          "index": 1,
+          "id": "left_lower_slope_vertex",
+          "type": "step",
+          "station_px": 364,
+          "layout_x": 89.53338691292228
+        },
+        {
+          "index": 2,
+          "id": "left_upper_contour_corner",
+          "type": "step",
+          "station_px": 400,
+          "layout_x": 99.5427314169923
+        },
+        {
+          "index": 3,
+          "id": "right_upper_contour_corner",
+          "type": "step",
+          "station_px": 582,
+          "layout_x": 150.3421233786455
+        },
+        {
+          "index": 4,
+          "id": "right_lower_slope_vertex",
+          "type": "step",
+          "station_px": 618,
+          "layout_x": 160.3563590676973
+        },
+        {
+          "index": 5,
+          "id": "right_outer_limit",
+          "type": "outer",
+          "station_px": 673,
+          "layout_x": 175.7418513480639
+        }
+      ],
+      "rows": [
+        {
+          "label_id": "L38",
+          "kind": "overall",
+          "source_dxf_handle": "64C",
+          "literal": "5080",
+          "value_mm": 5080,
+          "element": "bracket_overall_width",
+          "bases": [
+            0,
+            5
+          ],
+          "ends_px": [
+            [
+              309,
+              847
+            ],
+            [
+              673,
+              847
+            ]
+          ]
+        },
+        {
+          "label_id": "L17",
+          "kind": "step",
+          "source_dxf_handle": "62F",
+          "literal": "770",
+          "value_mm": 770,
+          "element": "left_base_flare_width",
+          "bases": [
+            0,
+            1
+          ],
+          "ends_px": [
+            [
+              309,
+              543
+            ],
+            [
+              364,
+              543
+            ]
+          ]
+        },
+        {
+          "label_id": "L18",
+          "kind": "step",
+          "source_dxf_handle": "622",
+          "literal": "500",
+          "value_mm": 500,
+          "element": "left_slope_horizontal_run",
+          "bases": [
+            1,
+            2
+          ],
+          "ends_px": [
+            [
+              364,
+              543
+            ],
+            [
+              400,
+              543
+            ]
+          ]
+        },
+        {
+          "label_id": "L15",
+          "kind": "step",
+          "source_dxf_handle": "5FB",
+          "literal": "2540",
+          "value_mm": 2540,
+          "element": "upper_flat_width",
+          "bases": [
+            2,
+            3
+          ],
+          "ends_px": [
+            [
+              400,
+              543
+            ],
+            [
+              582,
+              543
+            ]
+          ]
+        },
+        {
+          "label_id": "L20",
+          "kind": "step",
+          "source_dxf_handle": "608",
+          "literal": "501",
+          "value_mm": 501,
+          "element": "right_slope_horizontal_run",
+          "bases": [
+            3,
+            4
+          ],
+          "ends_px": [
+            [
+              582,
+              543
+            ],
+            [
+              618,
+              543
+            ]
+          ]
+        },
+        {
+          "label_id": "L19",
+          "kind": "step",
+          "source_dxf_handle": "615",
+          "literal": "769",
+          "value_mm": 769,
+          "element": "right_base_flare_width",
+          "bases": [
+            4,
+            5
+          ],
+          "ends_px": [
+            [
+              618,
+              543
+            ],
+            [
+              673,
+              543
+            ]
+          ]
+        }
+      ],
+      "negative": {
+        "neighbor": {
+          "literal": "41",
+          "source_dxf_handle": "659",
+          "belongs_to": "separate base relief dimension"
+        }
+      }
+    }
+  ],
+  "scoring": {
+    "placement_tolerance_px": 5,
+    "match": "Unique same-view row. Require both ordered extension endpoints within the tolerance and the correct ordered pair of station indices. Numeric equality alone is insufficient.",
+    "element": "Derive the expected element from the ordered station pair plus row kind in this view. Do not score a model's guessed feature name as independent evidence.",
+    "unit": "Record the observed sheet note or independently checked unit evidence separately. Do not count mm supplied by the request or nominal crop as OCR evidence.",
+    "numeric": "Compare the literal and parsed mm value row by row. The sum is only an additional check. A missing row or a conflicting region remains unresolved.",
+    "base": "Score planes/stations along the dimension axis. A trace landing somewhere along a visible edge at the verified station is not proof of an exact 2-D corner. Do not count it as a different station merely because detector wall segments end earlier."
+  }
+}

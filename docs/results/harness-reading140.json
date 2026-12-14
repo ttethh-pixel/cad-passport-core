@@ -1,0 +1,46 @@
+{
+  "harness": "headless",
+  "model": "qwen3.8-flash-next-iq2_xs",
+  "observations": [
+    {
+      "role": "L45",
+      "session_id": "session-9a5dcc1c-d110-4086-8d6d-6982defcdafb",
+      "literal": "280",
+      "image_sha256": "9e197bde4e18f88650ec08e5a422c1fa11e1d4037947b4682b2ffb9dbc724375",
+      "events_sha256": "eaad97f2dc7994c58f53a13f459b9b77d10d08db133e534363d0d4773867b9a1",
+      "successful_tool": "read_image"
+    },
+    {
+      "role": "L46",
+      "session_id": "session-79fe3118-a322-4996-b2a9-88c54708d1ad",
+      "literal": "595",
+      "image_sha256": "1063146b0eca5114324053a6fa00eee5cf52cff7e4a3ac84729291ef8a4c0787",
+      "events_sha256": "25672d9a4746ced5ed8b18344bb6ff153072fac75dce073c427d950b1d069d7c",
+      "successful_tool": "read_image"
+    },
+    {
+      "role": "L85",
+      "session_id": "session-e560f8ea-f000-425e-93f0-d08fe8369fdb",
+      "literal": "45",
+      "image_sha256": "b224798574019e94429f02d9a64eb68ff84d9891608469a7ea3d85bb5276e5a6",
+      "events_sha256": "1fa955778b1fc74ef040c03a2117abd9f47f78f19c1f50b43a844ee28894e14d",
+      "successful_tool": "read_image"
+    },
+    {
+      "role": "L86",
+      "session_id": "session-73e510bc-84ef-4409-9ee5-2ffe6044b484",
+      "literal": "920",
+      "image_sha256": "474ab1dd433572a606b919b8ddffb0daa75d651c7bee2ffa2d53a01473ade36d",
+      "events_sha256": "32e9df3d9ba58f18061e88b81553a39f0d5653629fbc87bccee8054e6766bf0f",
+      "successful_tool": "read_image"
+    },
+    {
+      "role": "unit-note",
+      "session_id": "session-65715c3b-be5f-425e-9bb0-926af9f2145a",
+      "literal": "ALL DIMENSIONS ARE IN MILLIMETERS",
+      "image_sha256": "b4b3030aa53365d96fb44c2ebe4a0bf602a46cac355e83fcc7aebc0c7d49d0b2",
+      "events_sha256": "91f1446bb248a9af1ff6c508990779dd413519bed0dead46427ebac77e152e14",
+      "successful_tool": "read_image"
+    }
+  ]
+}

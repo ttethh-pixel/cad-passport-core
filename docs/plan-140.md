@@ -1,6 +1,6 @@
 # 140 · Проверка четырёх номиналов размерной цепи
 
-[Цель проекта](../GOAL.md) · [Итоги 139](results/bindings139.md) · [Протокол](iteration-protocol.md)
+[Итоги 140](results/bindings140.md) · [Исследования](research-140.md) · [Цель проекта](../GOAL.md) · [Итоги 139](results/bindings139.md) · [Протокол](iteration-protocol.md)
 
 Цель прогона поставила GPT‑6.3 Astra. Реализацию и проверку ведёт GPT‑6.2 Sol.
 
