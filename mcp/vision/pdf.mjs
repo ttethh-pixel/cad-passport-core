@@ -6,6 +6,7 @@ import os from 'node:os';
 import {createHash} from 'node:crypto';
 import {vectorWindow133,pageContent133} from './window133.mjs';
 import {strokes133} from './strokes133.mjs';
+import {vector134} from './vector134.mjs';
 let library;
 export async function renderPdf(bytes,pageNumber,limit=3072,inspect=false){
   if(bytes.length>32*1024*1024)throw Error('PDF over 32 MiB');
@@ -108,6 +109,8 @@ async function detailWindow133(doc,box,focus,source){
     instruction:'Проверь обе выносные и надпись на исходнике. Расстояние в пикселях не задаёт номинал.'};
    try{result.strokes133=strokes133(tile,source_from_image,focus)}
    catch{result.strokes133={review_only:true,status:'UNRESOLVED'}}
+   if(process.env.TFLEX_STUDY_133==='combined'&&['vector','combined'].includes(process.env.TFLEX_STUDY_134))
+    result.vector134=vector134(page,source,box,scale,result.strokes133);
    return result;
   }finally{pdf.destroy()}
  }catch(e){return hold(/^PDF_WINDOW_[A-Z]+$/.test(e.message)?e.message:'PDF_WINDOW_UNAVAILABLE')}

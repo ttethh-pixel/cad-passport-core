@@ -61,5 +61,20 @@ export async function manual126(client,ref,caption_answers,tasks){
    mismatch129=(await check(answers.map(a=>a.label_id==='L89'?{...a,text:'249'}:a))).alignment129;
    assert(mismatch129.pairs.find(p=>p.labels.includes('L89')).result==='VALUE_CONFLICT');
  }
- return {review:good,mismatch129,...(checks128.length&&{checks128}),negative:trial.rows.filter(r=>r.codes.length).map(r=>[r.label_id,r.codes])};
+ let recovery134;
+ if(['combined','correction'].includes(process.env.TFLEX_STUDY_134)){
+  const offset=await check(answers.map(a=>a.label_id==='L92'?{...a,text:'46'}:a.label_id==='L91'?{...a,text:'594'}:a));
+  for(const r of [trial,offset]){
+   assert.equal(r.transferred.length,0);
+   assert.equal(r.observations133.items.filter(t=>t.status==='CHECK_CHAIN').length,4);
+  }
+  const literal=await client.tool('tflex_interpret_sheet',{...ref,caption_answers:caption_answers.map(a=>a.text==='BOTTOM'?{...a,text:'BOTTON'}:a)});
+  const pending=literal.caption_evidence124.pending.find(a=>a.text==='BOTTON');
+  assert.equal(pending.reason,'UNKNOWN_CAPTION');
+  assert(!literal.local_tasks125.items.some(a=>a.view_id===pending.view_id));
+  const restored=await check(answers);
+  assert.deepEqual(restored.observations133,good.observations133);
+  recovery134={trial:trial.observations133,offset:offset.observations133,pending,restored:restored.observations133};
+ }
+ return {recovery134,review:good,mismatch129,...(checks128.length&&{checks128}),negative:trial.rows.filter(r=>r.codes.length).map(r=>[r.label_id,r.codes])};
 }

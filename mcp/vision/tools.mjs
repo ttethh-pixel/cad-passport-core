@@ -1,3 +1,6 @@
+import {correction134,local134} from './correction134.mjs';
+import {arrows134} from './arrows134.mjs';
+const enabled134=mode=>enabled133('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_134);
 import {held133,context133} from './held133.mjs';
 import {dimension133,initial133,local133} from './observations133.mjs';
 const enabled133=mode=>enabled132('combined')&&[mode,'combined'].includes(process.env.TFLEX_STUDY_133);
@@ -120,7 +123,7 @@ const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'inte
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
   ...(enabled132('queue')?{tflex_dimension_page:['Запроси группу размерных надписей по page из queue132. Для чтений верни page_id и answers. Привязки held доступны только для просмотра.',
-    {page:int,page_id:str,...(enabled133('held')?{context_label:str}:{}),...(enabled133('readings')?{retry_label:str}:{}),answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str}),4,1)},['page']]}:{}),
+    {page:int,page_id:str,...(enabled134('correction')?{correct_label:str,verify_bases:list(str,2,2),verify_view:str,verify_axis:str,verify_anchors:list(list({type:'number'},2,2),2,2)}:{}),...(enabled133('held')?{context_label:str}:{}),...(enabled133('readings')?{retry_label:str}:{}),answers:list(obj({label_id:str,frame_id:str,value:{type:['number','string','null']},unit:str,kind:str}),4,1)},['page']]}:{}),
   tflex_bind_readings:['Прими отдельные ответы по меткам текущей ревизии, исключи дубликаты и нечисловые значения.',
     {answers:list({type:'object'},64)},['answers']],
   tflex_recover_response:['Восстанови только безопасное оформление JSON либо запроси один повтор. Результат требует проверки.',
@@ -378,6 +381,7 @@ export async function runVision(store,name,a,preview){
     }
     if(enabled132('centers'))centerDatums132(value.dimensions);
     if(enabled133('held'))held133(c.src,value,await labels(c));
+    if(enabled134('arrows'))arrows134(c.src,value,await labels(c));
     c.interpretation={revision:r.revision,value,crops124};
     return value;
   }
@@ -445,13 +449,14 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_dimension_page'&&enabled132('queue')){
     const ctx=await interpretation(),found=await labels(c);
     const state=c.interpretation;
+    if(a.correct_label!==undefined&&(!enabled134('correction')||a.context_label!==undefined))throw Error('CORRECTION_NOT_ALLOWED');
     if(a.context_label!==undefined){
       if(!enabled133('held')||a.answers!==undefined||a.page_id!==undefined||a.retry_label!==undefined||
        !queue132(ctx).pages.some(p=>p.page===a.page&&p.mode==='held'&&p.label_ids.includes(a.context_label)))throw Error('INVALID_CONTEXT');
       return {...base,review_only:true,fragments:[context133(c.src,ctx,a.context_label)]};
     }
     if(a.retry_label!==undefined&&!enabled133('readings'))throw Error('RETRY_DISABLED');
-    const handle=enabled133('readings')?dimension133:page132;
+    const handle=a.correct_label!==undefined?correction134:enabled133('readings')?dimension133:page132;
     return {...base,...handle(state,base,queue132(ctx),a,id=>{
       const l=found.find(x=>x.id===id);
       if(!l)throw Error('UNKNOWN_LABEL');
@@ -477,12 +482,13 @@ export async function runVision(store,name,a,preview){
     if(enabled132('queue')){
       const {groups,...summary}=queue132(result);
       if(enabled133('held'))summary.instruction+=' Для спорной надписи укажи page и context_label с её label_id, чтобы получить общий вид с отметками.';
+      if(enabled134('correction'))summary.instruction+=' При числовом конфликте запроси новый фрагмент через page и correct_label.';
       extra.queue132=summary;
     }
     if(enabled131('local')){
       const sheet=local131(c.src,{...base,...result,...extra},await labels(c));
       const checked=enabled132('views')?views132(c.src,sheet,await labels(c)):sheet;
-      if(enabled133('readings'))checked.observations133=local133(c.interpretation,base,checked);
+      if(enabled133('readings'))checked.observations133=(enabled134('correction')?local134:local133)(c.interpretation,base,checked);
       return checked;
     }
     return {...base,...result,...extra};
