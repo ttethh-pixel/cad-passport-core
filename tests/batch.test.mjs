@@ -178,3 +178,37 @@ test('explicit through callouts retain the nominal, quantity and pitch circle',(
  });
  for(const text of ['R13 THRU','13 THRU','Ø13 THRUST','Ø13 THRU ↧ 8'])assert.equal(parseMark(text),null);
 });
+
+test('contextual reread recovers an unread candidate while preserving history and other questions',async t=>{
+ const enabled=process.env.TFLEX_CHECKPOINT_144;
+ process.env.TFLEX_CHECKPOINT_144='1';
+ t.after(()=>{if(enabled===undefined)delete process.env.TFLEX_CHECKPOINT_144;else process.env.TFLEX_CHECKPOINT_144=enabled;});
+ const dir=await mkdtemp(path.join(os.tmpdir(),'reread-144-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const image=path.join(dir,'page.png');
+ await writeFile(image,PNG.sync.write(src));
+ const store=new DrawingPassports(dir,undefined,undefined,undefined,{guided:true,
+  worker:async()=>JSON.stringify({width:src.width,height:src.height,points:[]})});
+ let record=await store.save({image_path:image,candidate_ids:[],features:[],passport:{views:[],steps:[],gaps:[]}},
+  {engine:'model',reading_mode:'model_vision',geometry_review:true,candidates:[],sweep:{}});
+ const items=[{id:'L1',box:[5,12,70,58]},{id:'L2',box:[21,21,14,7]}];
+ async function submit(rows,{offset=0,limit=1,context=false,question}={}){
+  const req={tile:1,offset,limit,context};
+  const page=await batch(store,record,src,items,req);
+  const saved=await batch(store,record,src,items,{...req,observation:'review',batch_id:page.batch_id,rows,question});
+  record=await store.get(record.drawing_id);
+  return saved;
+ }
+ const unknown={text:'?',role:'unknown'};
+ const original=await submit([unknown,unknown],{limit:2,question:'Check the second crop.'});
+ const before=record;
+ const resolved=await submit([{text:'Ø18 THRU',role:'size'}],{context:true});
+ assert.equal(resolved.items[0].candidate_id,original.items[0].candidate_id);
+ assert.equal(resolved.items[0].recovered_unread,true);
+ assert.deepEqual(record.ocr.candidates.map(c=>c.text),['Ø18 THRU','?']);
+ assert.equal(record.ocr.sweep[1].question,'Check the second crop.');
+ assert.deepEqual((await store.get(record.drawing_id,before.revision)).ocr.candidates.map(c=>c.text),['?','?']);
+ const conflict=await submit([{text:'Ø16 THRU',role:'size'}],{context:true});
+ assert.equal(conflict.items[0].recovered_unread,undefined);
+ assert.deepEqual(record.ocr.candidates.map(c=>c.text),['Ø18 THRU','?','Ø16 THRU']);
+});

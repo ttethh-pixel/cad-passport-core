@@ -78,8 +78,11 @@ export async function batch(store,r,src,found,a){
   // A single contextual reread must not reopen every following page.
   const covered=new Set([...r.ocr.candidates.map(c=>c.box.join(',')),...items.map(l=>l.box.join(','))]);
   const remaining=list.filter(l=>!covered.has(l.box.join(',')));
+  const contextual=process.env.TFLEX_CHECKPOINT_144==='1'&&a.context===true&&items.length===1;
+  const recoverUnread=contextual&&readings[0].mark?.value_mm>0;
   const saved=await sweep(store,{drawing_id:r.drawing_id,revision:r.revision,tile:a.tile,action:'record',observation:a.observation,
-    datum:a.datum,question:a.question,more:remaining.length>0,readings});
+    datum:a.datum,question:a.question,more:remaining.length>0,readings},{contextual,recoverUnread});
   return {...base,...saved,next_offset:remaining.length?list.indexOf(remaining[0]):null,items:readings.map((v,i)=>({label_id:v.label_id,box:v.verifiedBox,text:v.text,role:v.role,
-    kind:v.kind,mark:v.mark,...(v.role!==a.rows[i].role&&{original_role:a.rows[i].role}),candidate_id:saved.outcomes[i].id,status:saved.outcomes[i].status}))};
+    kind:v.kind,mark:v.mark,...(v.role!==a.rows[i].role&&{original_role:a.rows[i].role}),candidate_id:saved.outcomes[i].id,status:saved.outcomes[i].status,
+    ...(saved.outcomes[i].recovered_unread&&{recovered_unread:true})}))};
 }

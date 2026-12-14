@@ -832,6 +832,16 @@ export class DrawingPassports {
         ...(reading.kind!==undefined&&{kind:reading.kind}),
         ...(Array.isArray(reading.targets)&&reading.targets.length&&{targets:reading.targets.filter(t=>typeof t==='string')}),
         ...(Number.isFinite(reading.confidence)?{confidence:reading.confidence}:{})};
+      if(inspection?.recoverUnread&&reading.detected&&['size','location'].includes(role)){
+        const matches=candidates.filter(old=>old.box.every((n,i)=>n===box[i]));
+        if(matches.length===1&&matches[0].text==='?'&&matches[0].kind==='note'&&
+           matches[0].source==='model_vision'&&!previous.body.ignored_ids?.includes(matches[0].id)){
+          const old=matches[0];
+          candidates[candidates.indexOf(old)]={...candidate,id:old.id,recovered_unread_revision:previous.revision};
+          outcomes.push({id:old.id,status:'read',recovered_unread:true});
+          continue;
+        }
+      }
       candidates.push(candidate); added.push(candidate.id);outcomes.push({id:candidate.id,status:"read"});
     }
     const mergedOcr={...ocr,engine:'model',candidates};

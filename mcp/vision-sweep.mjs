@@ -62,7 +62,7 @@ export function review(record) {
     instruction:'Составь паспорт: база и оси, виды, таблица элементов с размерами и источниками, расчёты, порядок операций с проверками, досверка. Проверь незадействованные чтения и конфликты по широкому фрагменту. Заполни features и passport.source_requirements, затем tflex_check_drawing_requirements. Обход не подтверждает полноту или допуск к CAD.'};
 }
 
-export async function sweep(store,a){
+export async function sweep(store,a,{contextual=false,recoverUnread=false}={}){
   const {drawing_id:id,revision,action,tile,observation,question,readings=[]}=a;
   const r=await store.get(id);
   if(r.revision!==revision)throw Error('Passport revision changed. Current revision: '+r.revision);
@@ -89,11 +89,11 @@ export async function sweep(store,a){
     return {text,kind,role,detected:!!verifiedBox,box:verifiedBox??project(box,bbox_1000)};
   });
   if(a.datum!==undefined&&(typeof a.datum!=='string'||!a.datum.trim()||a.datum.length>600))throw Error('Invalid datum');
-  const prior=seen[index]?.more?seen[index]:undefined;
+  const prior=contextual||seen[index]?.more?seen[index]:undefined;
   const row={observation:[...new Set([prior?.observation,observation.trim()].filter(Boolean))].join(' / ').slice(-2000),
     question:[...new Set([prior?.question,question?.trim()].filter(Boolean))].join(' / ').slice(-1000)||undefined,
     rejected:prior?.rejected??[],more:a.more===true};
-  const saved=await store.addModelReadings(id,revision,normalized,{index,row,datum:a.datum?.trim()});
+  const saved=await store.addModelReadings(id,revision,normalized,{index,row,datum:a.datum?.trim(),recoverUnread});
   return {...base,status:'succeeded',revision:saved.revision,added:saved.added_candidate_ids,outcomes:saved.outcomes,
     rejected:row.rejected,more:row.more,
     remaining:plan.filter((_,i)=>i+1===index?row.more:(!seen[i+1]||seen[i+1].more)).length,
