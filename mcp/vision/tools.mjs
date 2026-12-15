@@ -115,6 +115,8 @@ import {link113} from './link113.mjs';
 import {pattern113} from './pattern113.mjs';
 import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
 import {verifyDimensionBindings} from './dimension-bindings.mjs';
+import {managedReading,selectReadingSource} from './managed-reading.mjs';
+export {selectReadingSource};
 import {reviewEvidence} from './crosscheck.mjs';
 import {stage} from './stage.mjs';
 import {draftBindings,checkRules,examine} from './repair.mjs';
@@ -241,10 +243,16 @@ const specs={...analysisTools,
 };
 specs.tflex_read_and_continue=['Сохрани rows предыдущей пачки и сразу верни следующую. Поля как у tflex_read_batch. Начни без полей пачки.',specs.tflex_read_batch[1]];
 export function registerVision(tool,ref){
-  return Object.entries(specs).map(([name,[description,props,required=[]]])=>
-    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_commit_shape','tflex_read_and_continue','tflex_stage_passport','tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_dimension_page','tflex_read_batch','tflex_resolve_service_labels144','tflex_resolve_hole_questions144'].includes(name)));
+  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку, submit принимает ticket и rows по порядку. frame возвращает только выбранную строку. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз.',{
+    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding']},
+    drawing_id:{type:'string'},source_sha256:{type:'string'},resume_token:{type:'string'},ticket:{type:'string'},
+    rows:{type:'array',maxItems:4,items:{type:'object',properties:{text:{type:'string'},role:{type:'string'},kind:{type:'string'}}}},row:{type:'integer',minimum:1,maximum:4},observation:{type:'string'},datum:{type:'string'},
+    draft:{type:'object'},draft_ticket:{type:'string',description:'Идентификатор черновика из последнего catalogue для assess и commit.'},parameter:{type:'string'},binding_ticket:{type:'string'},ref:{type:'string'},frame:{type:'boolean'},candidate_id:{type:'string'}
+  },['action'],false);
+  return [managed,...Object.entries(specs).map(([name,[description,props,required=[]]])=>
+    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_commit_shape','tflex_read_and_continue','tflex_stage_passport','tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_dimension_page','tflex_read_batch','tflex_resolve_service_labels144','tflex_resolve_hole_questions144'].includes(name)))];
 }
-export const isVision=name=>Object.hasOwn(specs,name);
+export const isVision=name=>name==='tflex_passport_reading'||Object.hasOwn(specs,name);
 let cached;
 const approved=new Map();
 export function requireVerified(r){
@@ -316,6 +324,10 @@ export async function resolveLabels(store,a){
   })};
 }
 export async function runVision(store,name,a,preview){
+  if(name==='tflex_passport_reading'){
+    const result=await managedReading(store,a,{source,labels,run:(tool,args)=>runVision(store,tool,args,preview)});
+    return {fragments:[],...result};
+  }
   const r=await store.get(a.drawing_id);
   if(r.revision!==a.revision)throw Error('Passport revision changed. Current revision: '+r.revision);
   const base={status:'succeeded',drawing_id:r.drawing_id,revision:r.revision,ready_for_construction:false};

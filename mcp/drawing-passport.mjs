@@ -651,7 +651,7 @@ export class DrawingPassports {
     return this.save(args,undefined,{checkOnly:true});
   }
   async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body},ocr,
-             {checkOnly=false,axialDraft,axialReview,readSourceOcr,sectionEvidence,preliminaryDraft}={}) {
+             {checkOnly=false,axialDraft,axialReview,readSourceOcr,sectionEvidence,preliminaryDraft,readingSession}={}) {
     if (checkOnly && id === undefined) throw Error('Укажите ID существующего паспорта. Предварительная проверка не создаёт паспорт.');
     if(!Array.isArray(body.candidate_ids)||!Array.isArray(body.features)||
        !['views','steps','gaps'].every(key=>Array.isArray(body.passport?.[key])))
@@ -712,7 +712,7 @@ export class DrawingPassports {
         view===measured?{...view,reviewed:true}:view)};
       reviewedSection=measured.id;
     }
-    const sourceOcr=previous?.ocr??ocr;
+    const sourceOcr=readingSession?{...(previous?.ocr??ocr),managed_reading:readingSession}:previous?.ocr??ocr;
     const restored=preserveParameterEvidence(sheet,body,previous);
     const audit=auditPassport(sheet,body,sourceOcr);
     if(restored.length)audit.restored_evidence=restored;
@@ -858,6 +858,7 @@ export class DrawingPassports {
     }
     const mergedOcr={...ocr,engine:'model',candidates,...(sweep&&{sweep})};
     if(inspection?.datum)mergedOcr.datum=inspection.datum;
+    if(inspection?.readingSession)mergedOcr.managed_reading=inspection.readingSession;
     if(inspection?.index!==undefined)mergedOcr.sweep={...ocr.sweep,[inspection.index]:inspection.row};
     const body={...previous.body,
       candidate_ids:[...new Set([...(previous.body.candidate_ids??[]),...added,

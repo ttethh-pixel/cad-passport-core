@@ -1925,14 +1925,20 @@ async function dispatch(name,a={}){
       }
       result.package_lookup=pkg.reason;
       if(pkg.task)result.review_candidate=pkg.task;
-      result.model_task.instruction='Перед сохранением признаков выбери подходящую схему tflex_describe_passport_structure или общий паспорт. Сначала tflex_detect_views, затем tflex_vision_sweep next и tflex_read_batch с tile. Запиши rows в порядке вырезок, используй tflex_prepare_parameters, проверь опоры и tflex_verify_passport до CAD. '+result.model_task.instruction;
+      if(mode==='auto')result.model_task.instruction='Перед сохранением признаков выбери подходящую схему tflex_describe_passport_structure или общий паспорт. Сначала tflex_detect_views, затем tflex_vision_sweep next и tflex_read_batch с tile. Запиши rows в порядке вырезок, используй tflex_prepare_parameters, проверь опоры и tflex_verify_passport до CAD. '+result.model_task.instruction;
       if(mode!=='auto')result.model_task.instruction='Составь новый паспорт только по изображению. Не открывай библиотеку и старые паспорта. Если запрошен только паспорт, не меняй CAD. Если запрошена модель, построй её после проверки нового паспорта. '+result.model_task.instruction;
       if(ctx.req.fallback)result.model_task.instruction='Нет проверенного плана операций для запроса. Продолжи сейчас с нуля по текущему чертежу через MCP. Не импортируй STEP, не ищи другие паспорта, не спрашивай повторного разрешения. '+result.model_task.instruction;
       if(ctx.req.action==='build'&&mode!=='auto'){
         result.next_action='tflex_start_analysis';
         result.model_task.instruction='Выполни разбор, проверку паспорта, построение и контроль без промежуточного согласования. Спрашивай только про недостающие данные, которые не удалось получить из листа. '+result.model_task.instruction;
       }
+      if(mode!=='auto'){
+        vision.selectReadingSource(drawingPassports,result.drawing_id);
+        result.reading_action='tflex_passport_reading';
+        result.model_task.instruction='Для нового листа используй tflex_passport_reading с action=next. После чтения вызывай submit только с ticket и rows. После READING_COMPLETE вызывай catalogue, assess, commit и verify через тот же инструмент. '+result.model_task.instruction;
+      }
       result.model_task.next_tools.unshift('tflex_start_analysis','tflex_read_and_continue','tflex_shape_catalogue','tflex_next_analysis_step','tflex_detect_views','tflex_vision_sweep','tflex_read_batch');
+      if(result.reading_action)result.model_task.next_tools.unshift(result.reading_action);
       return result;
     }
   }
@@ -2639,7 +2645,7 @@ async function message(m){
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      if((['tflex_interpret_sheet','tflex_profile_bands','tflex_verify_passport','tflex_read_sheet_unit143','tflex_shape_evidence'].includes(m.params.name)&&result.fragments?.length)||['tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_dimension_page','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model','tflex_recheck_view'].includes(m.params.name)){
+      if((['tflex_interpret_sheet','tflex_profile_bands','tflex_verify_passport','tflex_read_sheet_unit143','tflex_shape_evidence'].includes(m.params.name)&&result.fragments?.length)||['tflex_passport_reading','tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_dimension_page','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model','tflex_recheck_view'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
           if(png)pictures.push({type:'image',mimeType:'image/png',data:png});
