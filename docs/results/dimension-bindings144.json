@@ -1,0 +1,693 @@
+[
+  {
+    "name": "plate-control",
+    "source_sha256": "a9d5c6be2c79dd631e2fa1c0c82987d35722fc3ae84fb0aed93926124389fff7",
+    "drawing_id": "8ba3bc27-c6f3-4aaf-9111-026465f9d741",
+    "expected_ready": true,
+    "revision": 16,
+    "ready": true,
+    "compilation_accepted": true,
+    "next": "tflex_prepare_passport_build_plan",
+    "next_ready": true,
+    "issues": [],
+    "cutter_centers_mm": [
+      [
+        -25,
+        -13,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "flange-control",
+    "source_sha256": "bc9f7211aa97d84f5f8fb105e6d4379e6f3fd0b2525c47754f71009614ca1212",
+    "drawing_id": "8d938d50-bdba-40b8-bbce-5c81f9f86f8d",
+    "expected_ready": true,
+    "revision": 21,
+    "ready": true,
+    "compilation_accepted": true,
+    "next": "tflex_prepare_passport_build_plan",
+    "next_ready": true,
+    "issues": [],
+    "cutter_centers_mm": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        26,
+        0,
+        0
+      ],
+      [
+        1.592040838891559e-15,
+        26,
+        0
+      ],
+      [
+        -26,
+        3.184081677783118e-15,
+        0
+      ],
+      [
+        -4.776122516674677e-15,
+        -26,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "sleeve-control",
+    "source_sha256": "48c1f8f467941c823d84ab316308e4f6691bdb6047430d10a1cda2ee5df1516f",
+    "drawing_id": "b15c48d2-6edb-4404-bcf9-fbe0f2373ee8",
+    "expected_ready": true,
+    "revision": 18,
+    "ready": true,
+    "compilation_accepted": true,
+    "next": "tflex_prepare_passport_build_plan",
+    "next_ready": true,
+    "issues": [],
+    "cutter_centers_mm": [
+      [
+        0,
+        0,
+        4.5
+      ],
+      [
+        0,
+        0,
+        20.5
+      ],
+      [
+        0,
+        0,
+        16
+      ]
+    ]
+  },
+  {
+    "name": "shoulder-as-total",
+    "source_sha256": "48c1f8f467941c823d84ab316308e4f6691bdb6047430d10a1cda2ee5df1516f",
+    "drawing_id": "b15c48d2-6edb-4404-bcf9-fbe0f2373ee8",
+    "expected_ready": false,
+    "change": {
+      "parameter": "f1.point_3_0",
+      "original": {
+        "candidate_ids": [
+          "m16"
+        ],
+        "mm": 32
+      },
+      "given": {
+        "candidate_ids": [
+          "m5"
+        ],
+        "mm": 9
+      }
+    },
+    "revision": 19,
+    "ready": false,
+    "compilation_accepted": false,
+    "next": "tflex_resolve_analysis_issue",
+    "next_ready": false,
+    "issues": [
+      {
+        "code": "UNBOUND",
+        "items": [
+          "m16"
+        ]
+      },
+      {
+        "code": "UNASSIGNED",
+        "items": [
+          "m16"
+        ]
+      },
+      {
+        "code": "COMPILATION",
+        "detail": "AXIAL_SECTION_INVALID_OR_DISCONNECTED_SHOULDER"
+      },
+      {
+        "code": "DIMENSION_BINDING",
+        "parameter": "f1.point_3_0",
+        "reason": "AXIAL_STATION_SUPPORT_MISMATCH",
+        "views": [
+          "V1",
+          "V2"
+        ],
+        "candidates": [
+          {
+            "id": "m5",
+            "text": "9",
+            "view_id": "V1",
+            "axis": "y",
+            "anchors_px": [
+              [
+                1051,
+                681
+              ],
+              [
+                1051,
+                745
+              ]
+            ]
+          },
+          {
+            "id": "m16",
+            "text": "32",
+            "view_id": "V1",
+            "axis": "y",
+            "anchors_px": [
+              [
+                1125,
+                522
+              ],
+              [
+                1125,
+                743
+              ]
+            ]
+          }
+        ],
+        "expected_refs": [
+          "m16"
+        ],
+        "question": "Какой размер подтверждает f1.point_3_0 и где находятся его опоры? Размер относится к другому поясу, каналу или продольной опоре."
+      }
+    ],
+    "cutter_centers_mm": []
+  },
+  {
+    "name": "y-span-as-x",
+    "source_sha256": "a9d5c6be2c79dd631e2fa1c0c82987d35722fc3ae84fb0aed93926124389fff7",
+    "drawing_id": "8ba3bc27-c6f3-4aaf-9111-026465f9d741",
+    "expected_ready": false,
+    "change": {
+      "parameter": "f2.cx_1_0",
+      "original": {
+        "candidate_ids": [
+          "m1"
+        ],
+        "mm": 84
+      },
+      "given": {
+        "candidate_ids": [
+          "m6"
+        ],
+        "mm": 54
+      }
+    },
+    "revision": 17,
+    "ready": false,
+    "compilation_accepted": true,
+    "next": "tflex_resolve_analysis_issue",
+    "next_ready": false,
+    "issues": [
+      {
+        "code": "DIMENSION_BINDING",
+        "parameter": "f2.cx_1_0",
+        "reason": "CENTRE_AXIS_OR_DATUM_MISMATCH",
+        "views": [
+          "V1"
+        ],
+        "candidates": [
+          {
+            "id": "m6",
+            "text": "54",
+            "view_id": "V1",
+            "axis": "y",
+            "anchors_px": [
+              [
+                1013,
+                272
+              ],
+              [
+                1013,
+                703
+              ]
+            ]
+          },
+          {
+            "id": "m1",
+            "text": "84",
+            "view_id": "V1",
+            "axis": "x",
+            "anchors_px": [
+              [
+                269,
+                211
+              ],
+              [
+                942,
+                211
+              ]
+            ]
+          }
+        ],
+        "expected_refs": [
+          "m1"
+        ],
+        "question": "Какой размер подтверждает f2.cx_1_0 и где находятся его опоры? Ссылка или формула не соответствует оси отверстия и базе отсчёта."
+      }
+    ],
+    "cutter_centers_mm": [
+      [
+        -10,
+        -13,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "other-hole-diameter",
+    "source_sha256": "bc9f7211aa97d84f5f8fb105e6d4379e6f3fd0b2525c47754f71009614ca1212",
+    "drawing_id": "8d938d50-bdba-40b8-bbce-5c81f9f86f8d",
+    "expected_ready": false,
+    "change": {
+      "parameter": "f1.inner",
+      "original": {
+        "candidate_ids": [
+          "m2"
+        ],
+        "mm": 24
+      },
+      "given": {
+        "candidate_ids": [
+          "m30"
+        ],
+        "mm": 8
+      }
+    },
+    "revision": 22,
+    "ready": false,
+    "compilation_accepted": true,
+    "next": "tflex_resolve_analysis_issue",
+    "next_ready": false,
+    "issues": [
+      {
+        "code": "UNBOUND",
+        "items": [
+          "m2"
+        ]
+      },
+      {
+        "code": "UNASSIGNED",
+        "items": [
+          "m2"
+        ]
+      },
+      {
+        "code": "DIMENSION_BINDING",
+        "parameter": "f1.inner",
+        "reason": "RING_OR_PATTERN_SUPPORT_MISMATCH",
+        "views": [
+          "V1",
+          "V2"
+        ],
+        "candidates": [
+          {
+            "id": "m30",
+            "text": "4 × Ø8 THRU ON Ø52 PCD",
+            "view_id": "V1",
+            "axis": "x",
+            "anchors_px": [
+              [
+                1030,
+                427
+              ],
+              [
+                1460,
+                427
+              ]
+            ]
+          },
+          {
+            "id": "m2",
+            "text": "Ø24 THRU",
+            "view_id": "V1",
+            "axis": "y",
+            "anchors_px": [
+              [
+                1089,
+                273
+              ],
+              [
+                1089,
+                292
+              ]
+            ]
+          }
+        ],
+        "expected_refs": [
+          "m2"
+        ],
+        "question": "Какой размер подтверждает f1.inner и где находятся его опоры? Выноска относится к другой окружности, массиву или торцу."
+      }
+    ],
+    "cutter_centers_mm": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        26,
+        0,
+        0
+      ],
+      [
+        1.592040838891559e-15,
+        26,
+        0
+      ],
+      [
+        -26,
+        3.184081677783118e-15,
+        0
+      ],
+      [
+        -4.776122516674677e-15,
+        -26,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "equal-value-other-support",
+    "source_sha256": "a9d5c6be2c79dd631e2fa1c0c82987d35722fc3ae84fb0aed93926124389fff7",
+    "drawing_id": "8ba3bc27-c6f3-4aaf-9111-026465f9d741",
+    "expected_ready": false,
+    "simulated_source": {
+      "nominal": "m1",
+      "otherSupport": "m6"
+    },
+    "change": {
+      "parameter": "f2.cx_1_0",
+      "original": {
+        "candidate_ids": [
+          "m1"
+        ],
+        "mm": 84
+      },
+      "given": {
+        "candidate_ids": [
+          "m_equal_probe"
+        ],
+        "mm": 84
+      }
+    },
+    "revision": 17,
+    "ready": false,
+    "compilation_accepted": true,
+    "next": "tflex_resolve_analysis_issue",
+    "next_ready": false,
+    "issues": [
+      {
+        "code": "READING_CONFLICT",
+        "ids": [
+          "m6",
+          "m_equal_probe"
+        ],
+        "box": [
+          1017,
+          462,
+          54,
+          49
+        ]
+      },
+      {
+        "code": "INCOMPLETE_PASSPORT"
+      },
+      {
+        "code": "DIMENSION_BINDING",
+        "parameter": "f2.cx_1_0",
+        "reason": "CENTRE_AXIS_OR_DATUM_MISMATCH",
+        "views": [
+          "V1"
+        ],
+        "candidates": [
+          {
+            "id": "m_equal_probe",
+            "text": "84",
+            "view_id": "V1",
+            "axis": "y",
+            "anchors_px": [
+              [
+                1013,
+                272
+              ],
+              [
+                1013,
+                703
+              ]
+            ]
+          },
+          {
+            "id": "m1",
+            "text": "84",
+            "view_id": "V1",
+            "axis": "x",
+            "anchors_px": [
+              [
+                269,
+                211
+              ],
+              [
+                942,
+                211
+              ]
+            ]
+          }
+        ],
+        "expected_refs": [
+          "m1"
+        ],
+        "question": "Какой размер подтверждает f2.cx_1_0 и где находятся его опоры? Ссылка или формула не соответствует оси отверстия и базе отсчёта."
+      }
+    ],
+    "cutter_centers_mm": [
+      [
+        -25,
+        -13,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "ambiguous-source",
+    "source_sha256": "a9d5c6be2c79dd631e2fa1c0c82987d35722fc3ae84fb0aed93926124389fff7",
+    "drawing_id": "8ba3bc27-c6f3-4aaf-9111-026465f9d741",
+    "expected_ready": false,
+    "change": {
+      "parameter": "f2.cx_1_0",
+      "original": {
+        "candidate_ids": [
+          "m1"
+        ],
+        "mm": 84
+      },
+      "given": {
+        "candidate_ids": [
+          "m1",
+          "m6"
+        ],
+        "mm": 84
+      }
+    },
+    "revision": 17,
+    "ready": false,
+    "compilation_accepted": true,
+    "next": "tflex_resolve_analysis_issue",
+    "next_ready": false,
+    "issues": [
+      {
+        "code": "DIMENSION_BINDING",
+        "parameter": "f2.cx_1_0",
+        "reason": "AMBIGUOUS_SOURCE",
+        "views": [
+          "V1"
+        ],
+        "candidates": [
+          {
+            "id": "m1",
+            "text": "84",
+            "view_id": "V1",
+            "axis": "x",
+            "anchors_px": [
+              [
+                269,
+                211
+              ],
+              [
+                942,
+                211
+              ]
+            ]
+          },
+          {
+            "id": "m6",
+            "text": "54",
+            "view_id": "V1",
+            "axis": "y",
+            "anchors_px": [
+              [
+                1013,
+                272
+              ],
+              [
+                1013,
+                703
+              ]
+            ]
+          }
+        ],
+        "expected_refs": [],
+        "question": "Какой размер подтверждает f2.cx_1_0 и где находятся его опоры? Для параметра передано несколько исходных надписей."
+      },
+      {
+        "code": "DIMENSION_BINDING",
+        "parameter": "f2.cx_1_0",
+        "reason": "CENTRE_AXIS_OR_DATUM_MISMATCH",
+        "views": [
+          "V1"
+        ],
+        "candidates": [
+          {
+            "id": "m1",
+            "text": "84",
+            "view_id": "V1",
+            "axis": "x",
+            "anchors_px": [
+              [
+                269,
+                211
+              ],
+              [
+                942,
+                211
+              ]
+            ]
+          },
+          {
+            "id": "m6",
+            "text": "54",
+            "view_id": "V1",
+            "axis": "y",
+            "anchors_px": [
+              [
+                1013,
+                272
+              ],
+              [
+                1013,
+                703
+              ]
+            ]
+          }
+        ],
+        "expected_refs": [
+          "m1"
+        ],
+        "question": "Какой размер подтверждает f2.cx_1_0 и где находятся его опоры? Ссылка или формула не соответствует оси отверстия и базе отсчёта."
+      }
+    ],
+    "cutter_centers_mm": [
+      [
+        -25,
+        -13,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "missing-source",
+    "source_sha256": "a9d5c6be2c79dd631e2fa1c0c82987d35722fc3ae84fb0aed93926124389fff7",
+    "drawing_id": "8ba3bc27-c6f3-4aaf-9111-026465f9d741",
+    "expected_ready": false,
+    "change": {
+      "parameter": "f2.cx_1_0",
+      "original": {
+        "candidate_ids": [
+          "m1"
+        ],
+        "mm": 84
+      },
+      "given": {
+        "candidate_ids": [],
+        "mm": 84
+      }
+    },
+    "revision": 17,
+    "ready": false,
+    "compilation_accepted": false,
+    "next": "tflex_resolve_analysis_issue",
+    "next_ready": false,
+    "issues": [
+      {
+        "code": "UNCERTAIN",
+        "items": [
+          {
+            "feature_id": "f2",
+            "parameter": "cx_1_0",
+            "status": "estimated"
+          }
+        ]
+      },
+      {
+        "code": "INCOMPLETE_PASSPORT"
+      },
+      {
+        "code": "UNCONFIRMED",
+        "detail": "f2.cx_1_0"
+      },
+      {
+        "code": "DIMENSION_BINDING",
+        "parameter": "f2.cx_1_0",
+        "reason": "CENTRE_AXIS_OR_DATUM_MISMATCH",
+        "views": [
+          "V1"
+        ],
+        "candidates": [
+          {
+            "id": "m1",
+            "text": "84",
+            "view_id": "V1",
+            "axis": "x",
+            "anchors_px": [
+              [
+                269,
+                211
+              ],
+              [
+                942,
+                211
+              ]
+            ]
+          }
+        ],
+        "expected_refs": [
+          "m1"
+        ],
+        "question": "Какой размер подтверждает f2.cx_1_0 и где находятся его опоры? Ссылка или формула не соответствует оси отверстия и базе отсчёта."
+      }
+    ],
+    "cutter_centers_mm": [
+      [
+        -25,
+        -13,
+        0
+      ]
+    ]
+  }
+]

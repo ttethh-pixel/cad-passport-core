@@ -114,6 +114,7 @@ import {enabled113,lost113,select113} from './select113.mjs';
 import {link113} from './link113.mjs';
 import {pattern113} from './pattern113.mjs';
 import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
+import {verifyDimensionBindings} from './dimension-bindings.mjs';
 import {reviewEvidence} from './crosscheck.mjs';
 import {stage} from './stage.mjs';
 import {draftBindings,checkRules,examine} from './repair.mjs';
@@ -1005,6 +1006,11 @@ export async function runVision(store,name,a,preview){
       if(result.issues.length)result.ready_for_construction=false;
     }
     const analysis=await graph();
+    if(ir){
+      const bindings=verifyDimensionBindings(r,analysis,await drawing(c),catalogue(r),c.src);
+      result.issues.push(...bindings);
+      if(bindings.length)result.ready_for_construction=false;
+    }
     const suspect=analysis.edges.filter(e=>e.flags.includes('SCALE_OUTLIER')&&e.flags.length===1&&Math.abs(e.mm-e.span_mm)>.12*e.mm);
     if(found.length){
       const byBox=new Map(r.ocr.candidates.filter(t=>!r.body.ignored_ids?.includes(t.id)).map(t=>[t.box.join(','),t]));
@@ -1052,7 +1058,10 @@ export async function runVision(store,name,a,preview){
       }
     }
     if(result.ready_for_construction&&(await store.get(r.drawing_id)).revision===r.revision)approved.set(r.drawing_id,r.revision);
-    else result.ready_for_construction=false;
+    else {
+      if(approved.get(r.drawing_id)===r.revision)approved.delete(r.drawing_id);
+      result.ready_for_construction=false;
+    }
     return {...base,...result};
   }
   const g=a.box?await graphics(c.src,a.box,found):await drawing(c);

@@ -167,7 +167,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection){
    if(owners.length===1)f.view_ids.push(owners[0].id);
    if(source&&source.unit!==unit)problem('UNIT_MISMATCH',index+1,value);
    if(source&&source.field==='value'&&/diameter|outer|inner/.test(name)&&source.kind==='radius')problem('RADIUS_IN_DIAMETER',index+1,value);
-   const origin=source?{candidate_ids:[source.candidate_id],source_box:source.box}:{};
+   const origin=source?{candidate_ids:[source.candidate_id],source_ref:source.ref,source_box:source.box}:{};
    f.required.push(name);
    f.parameters[name]={value:n,unit,quantity:unit==='pcs'?'count':'length',status:confirmed?'confirmed':'ambiguous',
     ...origin,locator,note:source?.text??'Не подтверждено по листу',requirement_ids:[req]};
