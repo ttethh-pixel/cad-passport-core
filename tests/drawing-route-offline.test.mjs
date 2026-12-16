@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {randomUUID} from 'node:crypto';
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {McpClient} from './mcp-client.mjs';
+
+test('GRB-to-drawing tools plan a synthetic plate and reject a wrong source or unsupported geometry',async t=>{
+ const data=await mkdtemp(join(tmpdir(),'tflex-drawing-'));
+ const pid=process.pid,instance_id=pid+'-32711',document_id='synthetic-plate',revision=4;
+ const document={document_id,revision,drawing_pages:[]};
+ const measurement={valid:true,body_count:1,size_mm:[84,54,11],min_mm:[-42,-27,0],max_mm:[42,27,11]};
+ let annotationVersion=37;
+ const calls=[];
+ const server=createServer(async(req,res)=>{
+  let body='';for await(const chunk of req)body+=chunk;
+  const {args:a}=JSON.parse(body);
+  calls.push(a.action);
+  const result={status:'succeeded'};
+  if(a.action==='connect')Object.assign(result,{pid,instance_id,drawing_annotations_version:annotationVersion});
+  else if(a.action==='measure')Object.assign(result,{context:{document,operations:[]},measurement});
+  else if(a.action==='documents')result.documents=[document];
+  else if(a.action!=='disconnect')return res.writeHead(400).end();
+  res.end(JSON.stringify(result));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ await mkdir(join(data,'instances'));
+ await writeFile(join(data,'instances',pid+'.json'),JSON.stringify({instance_id,pid,url:'http://127.0.0.1:'+server.address().port+'/command',secret:randomUUID()}));
+ const c=new McpClient(fileURLToPath(new URL('../mcp/engineer-server.mjs',import.meta.url)),{env:{TFLEX_ASSISTANT_DATA:data,TFLEX_BRIDGE_DATA:data},args:['--dsh-vision']});
+ t.after(async()=>{c.close();await new Promise(resolve=>server.close(resolve));await rm(data,{recursive:true,force:true,maxRetries:4});});
+ await c.initialize();
+ const {tools}=await c.request('tools/list');
+ for(const name of ['plan_model_drawing','plan_drawing_views','codemode_drawing','preview_drawing','check_drawing_requirements'])
+  assert(tools.some(tool=>tool.name==='tflex_'+name));
+ const operations=await c.tool('tflex_describe_operations',{ids:['open_document','create_flange_drawing','save_document']});
+ assert.match(JSON.stringify(operations),/create_flange_drawing/);
+ const views=await c.tool('tflex_plan_drawing_views',{part_class:'plate_with_hole',axis:'Z',features:['non_axisymmetric']});
+ assert(views.views.length>=2);
+ const a={document_id,expected_revision:revision,phase:'views'};
+ const plan=args=>c.tool('tflex_plan_model_drawing',{...a,...args});
+ assert.equal((await plan()).reason,'bridge_annotations_version');
+ await c.tool('tflex_connect',{process_id:pid});
+ await assert.rejects(plan({document_id:'other-GRB'}),/REVISION_MISMATCH/);
+ await assert.rejects(plan({expected_revision:revision-1}),/REVISION_MISMATCH/);
+ await assert.rejects(plan({phase:'render'}),/DRAWING_PHASE_UNSUPPORTED/);
+ await assert.rejects(c.tool('tflex_run',{id:'unsupported_offline_drawing_operation',args:{},operation_id:randomUUID(),
+  document_id,expected_revision:revision}),/UNKNOWN_OPERATION/);
+ await assert.rejects(plan({phase:'dimensions'}),/DRAWING_LAYOUT_NOT_CONFIRMED/);
+ const result=await plan();
+ assert(result.applicable);
+ assert.equal(result.steps[0].id,'create_flange_drawing');
+ assert.equal(result.steps[0].args.end_view,'top');
+ assert(result.steps[0].args.additional_section);
+ measurement.body_count=2;
+ assert.equal((await plan()).reason,'model_or_layout_not_supported');
+ measurement.body_count=1;
+ assert.deepEqual([...new Set(calls)],['connect','measure','documents']);
+ await c.tool('tflex_disconnect');
+ annotationVersion=30;
+ await c.tool('tflex_connect',{process_id:pid});
+ assert.equal((await plan()).reason,'bridge_annotations_version');
+ await c.tool('tflex_disconnect');
+});
