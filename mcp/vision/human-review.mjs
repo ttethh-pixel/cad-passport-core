@@ -50,7 +50,17 @@ export function evidenceKey(r,q){
  const candidates=r.ocr.candidates.filter(c=>ids.has(c.id)||(['size','location'].includes(c.role)&&
    (views.some(v=>contains(v.box,center(c.box)))||contains(q.box,center(c.box)))))
   .map(c=>[c.id,c.text,c.kind,c.role,c.box,r.body.ignored_ids?.includes(c.id)]).sort();
- const evidence=[r.source.sha256,q.parameter,q.box,q.unit,views.map(v=>[v.id,v.kind,v.box]).sort(),
+ // Track use sites, not unrelated values of the same feature.
+ const ir=r.body.passport.engineering;
+ const roles=[];
+ function collect(value,path,op){
+  if(Array.isArray(value)){
+   for(const [i,v] of value.entries())collect(v,[...path,i,typeof value[0]==='string'&&['sum','sub','axis+','axis-','half','neg','min','max'].includes(value[0])?value[0]:null],op);
+  }else if(value===q.parameter)roles.push([op.feature_id,op.type,op.axis??'Z',op.entry,op.through,path]);
+ }
+ for(const op of ir?.construction??[])for(const key of Object.keys(op).sort())collect(op[key],[key],op);
+ const frames=(ir?.frames??[]).filter(f=>views.some(v=>v.id===f.view_id)).map(f=>[f.view_id,f.axes,f.px_per_mm,f.origin_px]);
+ const evidence=[roles,frames,r.source.sha256,q.parameter,q.box,q.unit,views.map(v=>[v.id,v.kind,v.box]).sort(),
    candidates,p?.status,p?.value,p?.unit,p?.source_ref,p?.source_box,p?.candidate_ids];
  return createHash('sha256').update(JSON.stringify(evidence)).digest('hex');
 }

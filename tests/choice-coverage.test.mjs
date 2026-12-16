@@ -55,3 +55,22 @@ test('Покрытие, пропуск признака и вычисленны�
  assert.equal(a.mark.pitch_diameter_mm,50);assert.equal(a.mark.quantity,3);
  assert.equal(a.mark.value_mm,12);assert(a.mark.through);assert.equal(a.mark.tolerance_mm,.2);
 });
+
+test('Смена назначения, оси или масштаба аннулирует вопрос, посторонняя правка нет',async()=>{
+ const {r,q}=fixture();
+ r.body.features[0].view_ids=['v'];
+ r.body.passport.views=[{id:'v',kind:'view',reviewed:true,box}];
+ const op={feature_id:'f1',type:'ring',inner:q.parameter,diameter:'f1.outer',axis:'Z'};
+ const frame={view_id:'v',axes:['X','Y'],px_per_mm:5};
+ r.body.passport.engineering={construction:[op],frames:[frame]};
+ q.evidence_key=evidenceKey(r,q);
+ r.revision++;op.height='f1.h';
+ assert.equal(evidenceKey(r,q),q.evidence_key);
+ const check=async()=>{
+  const v=await humanReview({},r,{action:'answer_dimension',question_id:q.id,revision:r.revision,choice:'А'},{},{});
+  assert.equal(v.status,'QUESTION_STALE');
+ };
+ op.axis='Y';await check();op.axis='Z';
+ frame.px_per_mm=6;await check();frame.px_per_mm=5;
+ op.inner='f1.outer';await check();
+});
