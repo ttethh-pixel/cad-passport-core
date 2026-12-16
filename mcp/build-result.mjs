@@ -21,10 +21,10 @@ export function finishPackage(result,documentId,buildMode){
     instruction:'Результат не подтверждён. Сообщи об этом без повторной записи.'};
   const step=result.route==='step';
   if(step&&!matchesExpected(m,expected))return {...result,status:'verification_failed',verification_error:'PASSPORT_MEASUREMENT_MISMATCH'};
-  const label=step?'Импортировано тело STEP':'Выполнены операции по паспорту ('+completed+')';
+  const label=result.stand?'Выполнены операции':step?'Импортировано тело STEP':'Выполнены операции по паспорту ('+completed+')';
   const check=step?'Габариты и объём совпали с паспортом.':'Проверены целостность тела и итоговый обмер.';
   const n=v=>String(+v.toFixed(3)).replace('.',',');
-  const answer=label+', пакет '+result.task+'. Одно тело, '+m.size_mm.map(n).join(' × ')+
+  const answer=label+(result.stand?'':', пакет '+result.task)+'. Одно тело, '+m.size_mm.map(n).join(' × ')+
     ' мм, объём '+n(m.volume_mm3)+' мм³. '+check+(doc.path?'':' Документ не сохранён.');
   return respond({...result,build_mode:buildMode,verification:step?'step_measurement':'solid_measurement'},answer);
 }

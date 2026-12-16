@@ -21,6 +21,8 @@ export function intent(a){
     /(?:^|[\s,])(?:импортируй|импортировать|import)\s+(?:(?:готов\p{L}*|модель|файл|из|этот)\s+)*(?:\.?ste?p|степ)(?!\p{L})/u.test(request);
   const action=report?'report':/открой|открыть/.test(request)?'open':build||importStep?'build':/собери|собрать/.test(request)?'assemble':'report';
   const buildMode=policy!=='auto'?'fresh':operations?'operations':'auto';
-  return {policy,buildMode,action,assembly,only,conflict,importStep,parametric:operations,
+  const edit=/\b(?:edit|modify|rebuild)\b|перестро|измени|увелич|уменьш|исправь|перенеси|отредактируй/u.test(request);
+  const presentation=/режим(?:е)?\s+показа|demonstration mode/u.test(request);
+  return {policy,buildMode,action,assembly,only,conflict,importStep,parametric:operations,edit,presentation,
     trial:/проверочн|экспериментальн|пробн/.test(request),pdfOnly:/только по (?:этому |исходному )?(?:pdf|пдф)/.test(request)};
 }

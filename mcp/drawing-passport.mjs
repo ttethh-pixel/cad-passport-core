@@ -314,7 +314,7 @@ export class DrawingPassports {
     this.guided=guided;
     this.renderFragment=fragment;
   }
-  async prepare(imagePath, includeFragments = true, detailed = false, tesseractFirst = false, ocrEngine) {
+  async prepare(imagePath, includeFragments = true, detailed = false, tesseractFirst = false, ocrEngine, pngAttachment) {
     // Legacy explicit fast/detailed OCR requests remain opt-in. No engine runs by default.
     const engineMode=ocrEngine??((tesseractFirst||detailed)?'auto':'model');
     if (!['model','auto','windows','tesseract'].includes(engineMode)) throw Error('Unknown passport OCR engine.');
@@ -332,7 +332,7 @@ export class DrawingPassports {
       }
     };
     const record=await this.save({image_path:imagePath,candidate_ids:[],
-      features:[],passport:{views:[],steps:[],gaps:[]}},undefined,{readSourceOcr});
+      features:[],passport:{views:[],steps:[],gaps:[]}},undefined,{readSourceOcr,pngAttachment});
     const {engine,candidates,annotations}=record.ocr;
     const readingMode=record.ocr.reading_mode??'external_ocr';
     const fragments=[];
@@ -651,7 +651,7 @@ export class DrawingPassports {
     return this.save(args,undefined,{checkOnly:true});
   }
   async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body},ocr,
-             {checkOnly=false,axialDraft,axialReview,readSourceOcr,sectionEvidence,preliminaryDraft,readingSession}={}) {
+             {checkOnly=false,axialDraft,axialReview,readSourceOcr,sectionEvidence,preliminaryDraft,readingSession,pngAttachment}={}) {
     if (checkOnly && id === undefined) throw Error('Укажите ID существующего паспорта. Предварительная проверка не создаёт паспорт.');
     if(!Array.isArray(body.candidate_ids)||!Array.isArray(body.features)||
        !['views','steps','gaps'].every(key=>Array.isArray(body.passport?.[key])))
@@ -659,16 +659,17 @@ export class DrawingPassports {
     let directory, sheet, previous, revision;
     if (id === undefined) {
       if (expected!==undefined || typeof imagePath!=='string' || !path.isAbsolute(imagePath) ||
-          imagePath.startsWith('\\\\') || !/\.(?:jpe?g|png|bmp)$/iu.test(imagePath)) throw Error('Supply the absolute local path to the first drawing.');
+          imagePath.startsWith('\\\\') || !pngAttachment&&!/\.(?:jpe?g|png|bmp)$/iu.test(imagePath)) throw Error('Supply the absolute local path to the first drawing.');
       const info=await stat(imagePath);
       if (!info.isFile() || info.size>MAX_SOURCE_BYTES) throw Error('Drawing must be a file no larger than 32 MiB.');
       id=randomUUID();
       directory=this.directory(id);
       revision=1;
       await mkdir(directory,{recursive:true});
-      const sourceFile='source'+path.extname(imagePath).toLowerCase();
+      const sourceFile='source'+(pngAttachment?'.png':path.extname(imagePath).toLowerCase());
       const source=path.join(directory,sourceFile);
-      await copyFile(imagePath,source);
+      if(pngAttachment)await writeFile(source,pngAttachment,{flag:'wx'});
+      else await copyFile(imagePath,source);
       const sha256=await this.sourceHash(directory,{source_file:sourceFile});
       if (readSourceOcr) {
         ocr=await readSourceOcr(source);

@@ -7,6 +7,9 @@ import {findAssembly,findComponent,componentPackage} from '../assembly/catalog.m
 import {prepareInput} from '../vision/pdf.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {attachmentBytes,findStand,verifyStand} from './stand.mjs';
+import {appendFile,mkdir} from 'node:fs/promises';
+import path from 'node:path';
 
 const fail=code=>{throw Error(code);};
 const denied=(reason,extra={})=>({status:'blocked',cad_changed:false,reason,fragments:[],...extra});
@@ -44,21 +47,49 @@ export function router(deps){
   const {data,store}=deps;
   const tasks=jobs(deps);
   let current={policy:'auto'}, generation=0;
+  async function audit(row){
+    await mkdir(data,{recursive:true});
+    await appendFile(path.join(data,'pdm-routing.jsonl'),JSON.stringify({time:new Date().toISOString(),...row})+'\n');
+  }
   const fresh=()=>current.policy!=='auto'||process.env.TFLEX_PDM_BENCHMARK==='1';
   async function begin(a){
     const req=intent(a);
     if(fresh()&&req.policy==='auto'&&!a.user_request?.trim())return {stop:denied('PDM_POLICY_DENIED')};
     current={...req,request:req,generation:++generation};
+    if(req.edit||req.action==='build'&&!a.image_path){
+      await audit({event:'route',route:'standalone',reason:req.edit?'EDIT_REQUEST':'TEXT_ONLY'});
+      return {req,stop:denied('USE_STANDALONE_CAD',{route:'standalone',instruction:'Продолжи штатными инструментами CAD. Для правки закрепи существующий документ и используй его геометрию.'})};
+    }
     if(req.conflict)return {stop:denied('CONFLICTING_INTENT',{question:'Выполнить новый разбор или использовать сохранённый паспорт?'})};
     if(req.pdfOnly&&!/\.pdf$/i.test(a.image_path))return {stop:denied('PDF_REQUIRED')};
     if(a.image_path)await checkedPath(a.image_path);
-    if(req.policy!=='auto')return {req,isolated:true};
+    if(req.policy!=='auto'){
+      await audit({event:'route',route:'fresh',reason:'SKIPPED_BY_REQUEST'});
+      return {req,isolated:true};
+    }
     const cfg=await configuration(data);
     if(cfg.io&&a.image_path)await cfg.io.input(a.image_path);
+    if(cfg.io&&a.image_path&&req.action==='build'&&!req.importStep&&!req.assembly){
+      let stand;
+      try{stand=await findStand(cfg.io,await attachmentBytes(a.image_path));}
+      catch(error){
+        await audit({event:'route',route:'blocked',reason:error.message});
+        return {stop:denied('STAND_INTEGRITY')};
+      }
+      if(stand.reference){
+        await audit({event:'route',route:'pdm-stand',id:stand.match.id,method:stand.match.method,presentation:req.presentation});
+        return {req,cfg,stand};
+      }
+      if(stand.reason!=='STAND_UNAVAILABLE'){
+        await audit({event:'route',route:'fresh',reason:stand.reason});
+        return {req,cfg,stand};
+      }
+    }
     return {req,cfg};
   }
   async function resolve(ctx,a,result){
     const {req,cfg}=ctx;
+    if(ctx.stand)return ctx.stand;
     if(ctx.isolated)return {reason:'SKIPPED_BY_REQUEST'};
     const operationsOnly=!req.importStep&&(req.action==='build'||req.parametric);
     if(cfg.source==='legacy')return findPackage(store,result,data,undefined,{operationsOnly});
@@ -102,6 +133,11 @@ export function router(deps){
     if(fresh())fail('PDM_POLICY_DENIED');
     if(current.buildMode==='operations'&&(!current.write||current.drawing_id!==r.drawing_id))fail('PDM_WRITE_NOT_AUTHORIZED');
     const cfg=await configuration(data);
+    if(ref?.source==='pdm-stand'){
+      if(!cfg.io||!current.write||!current.input||current.drawing_id!==r.drawing_id)fail('PDM_WRITE_NOT_AUTHORIZED');
+      const pkg=await verifyStand(cfg.io,await attachmentBytes(await cfg.io.input(current.input)),ref);
+      return {...pkg,presentation:current.presentation===true};
+    }
     if(ref?.source!=='pdm-part'){
       if(cfg.source!=='legacy')fail('PACKAGE_CHANGED');
       return verifySelection(store,r,ref);
@@ -136,7 +172,7 @@ export function router(deps){
     if(ctx.req.importStep&&!pkg.stepPath&&!pkg.report)return denied('STEP_UNAVAILABLE',{ready_for_construction:false});
     const canWrite=ctx.req.action==='build'&&(!pkg.stepPath||ctx.req.importStep);
     if(pkg.stepPath&&!ctx.req.importStep&&!ctx.cfg?.io)return denied('REPORT_ONLY',{cad_package:pkg.data,ready_for_construction:false});
-    current.write=canWrite&&!pkg.report&&(!!pkg.steps||miss(pkg)&&!ctx.req.only);
+    current.write=canWrite&&!pkg.report&&(ctx.isolated||!!pkg.steps||miss(pkg)&&!ctx.req.only);
     if(ctx.req.buildMode==='operations')current.controlled=true;
     if(ctx.req.buildMode==='operations'&&!canWrite&&!ctx.cfg?.io)return denied('REPORT_ONLY',{cad_package:pkg.data,ready_for_construction:false});
     if(ctx.cfg?.io){
@@ -182,7 +218,7 @@ export function router(deps){
     }
     return tasks.resume(cfg,a,actions[name][0],active);
   }
-  return {begin,resolve,bind,verify,tool,fallback,
+  return {begin,resolve,bind,verify,tool,fallback,audit,
     mode:()=>current.buildMode,
     allowStep:()=>current.importStep===true&&!fresh(),
     building:()=>current.action==='build',
@@ -202,9 +238,9 @@ export function router(deps){
         }
         collect(a);
         if(paths.length){
-          if(fresh())fail('PDM_POLICY_DENIED');
+          if(fresh()&&!(a.id==='save_document'&&current.action==='build'&&current.write))fail('PDM_POLICY_DENIED');
           const {io}=await configuration(data);
-          if(io)for(const p of paths)await io.external(p,true);
+          for(const p of paths)if(io)await io.external(p,true);else if(fresh())await checkedPath(p,{mayCreate:true});
         }
       }
       if(name==='tflex_prepare_drawing_passport')return;
