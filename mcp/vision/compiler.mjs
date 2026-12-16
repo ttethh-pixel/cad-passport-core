@@ -1,3 +1,4 @@
+import {traceScenario} from './scenario-trace.mjs';
 import {auditMaterial} from './material-audit.mjs';
 import {profile,revolved,origins} from './profiles.mjs';
 import {preflight} from './preflight.mjs';
@@ -9,6 +10,7 @@ const eq=(a,b)=>Math.abs(a-b)<1e-6;
 const positive=x=>Number.isFinite(x)&&x>0;
 function demand(ok,msg){if(!ok)throw Error(msg);}
 export function compile(record,ir){
+ const trace=[];
  const steps=[],issues=[],used=new Set(),covered=new Set(),paths=new Set(),regions=[],holes=[];
  const values=new Map(record.body.features.flatMap(f=>Object.entries(f.parameters).map(([k,v])=>[f.id+'.'+k,v])));
  const issue=(code,detail)=>issues.push({code,detail});
@@ -88,6 +90,7 @@ export function compile(record,ir){
   if(ir.construction.some(f=>!f?.feature_id))issue('FEATURE_ID_REQUIRED');
   if(!ir.coordinate_system?.origin||!ir.coordinate_system?.axes)issue('DATUM_REQUIRED');
   for(const f of ir.construction){
+   const start=steps.length;
    active=new Set();
    const type=f.type;
    demand(record.body.features.some(z=>z.id===f.feature_id),'UNKNOWN_FEATURE '+f.feature_id);
@@ -176,6 +179,7 @@ export function compile(record,ir){
     combine(prism(q,cut?(top?z-h:z-1):(top?z:z-h),h+(cut?1:0)),cut?'Subtract':'Unite');
     if(!cut)box[2][+top]+=top?h:-h;
    }else throw Error('UNSUPPORTED_FEATURE '+type);
+   trace.push({feature_id:f.feature_id,parameters:[...active],steps:steps.slice(start)});
    if(![...active].some(k=>k.startsWith(f.feature_id+'.')))issue('FEATURE_WITHOUT_SOURCE',f.feature_id);
   }
   for(const f of record.body.features)if(!covered.has(f.id))issue('FEATURE_NOT_BUILT',f.id);
@@ -190,6 +194,13 @@ export function compile(record,ir){
   }
   if(check.unsupported.length)issue('UNCHECKED_OPERATIONS',check.unsupported);
  }catch(e){issue('COMPILATION',e.message);}
+ let scenario;
+ try{
+  scenario=traceScenario(record,ir,trace);
+  scenario.parameters_verified&&=!issues.length;
+  issues.push(...scenario.issues);
+ }catch(e){issue('SCENARIO_TRACE_INVALID',e.message)}
+ if(!scenario||scenario.issues.length)return {steps:[],issues,accepted:false,scenario,used:[...used],material_regions:[],hole_count:0};
  return {steps,issues,accepted:!issues.length,material_regions:regions,used:[...used],hole_count:holes.length,
   ...(padChecks.length&&{pad_checks:padChecks}),
   ...(box&&body&&{bounds:box,checks:[{after:body.$step,scope:'model',expected:{body_count:1,size_mm:dims()}}]})};

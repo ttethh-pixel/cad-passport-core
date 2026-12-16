@@ -56,6 +56,8 @@ export async function managedReading(store,a,{source,labels,run}){
   if(['assess','commit'].includes(a.action)&&a.draft_ticket!==draftTicket)
    return {...base,status:'DRAFT_CONTEXT_CHANGED',instruction:'Запроси catalogue и проверь черновик по текущему листу. Запись не выполнена.'};
   const result=await run(actions[a.action],{...ref,...(a.draft!==undefined&&{draft:a.draft})});
+  if(a.action==='verify'&&result.compilation?.scenario?.issues?.length)return {...base,...result,status:'SCENARIO_BLOCKED',ready_for_construction:false,fragments:[],
+    instruction:'Остановись. Ошибка выпуска сценария. Сохрани паспорт без повторного чтения и опроса.'};
   if(a.action==='verify')return {...base,...result,fragments:[]};
   if(a.action!=='commit')return {...base,...result,draft_ticket:draftTicket};
   return {...base,...result};

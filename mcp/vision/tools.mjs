@@ -1,3 +1,4 @@
+import {threadSources} from './scenario-trace.mjs';
 import {unitRegions144} from './unit-regions144.mjs';
 import {saveReadingCheckpoint144,readReadingCheckpoints144,saveUnitCheckpoint144,readUnitCheckpoint144} from './reading-checkpoint144.mjs';
 import {leaderReading143} from './leader-reading143.mjs';
@@ -202,7 +203,7 @@ const specs={...analysisTools,
     {draft:{type:'object'},nominal_answer:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
   tflex_projection_hypotheses:['Сопоставить виды и пары стенок на исходном листе. size_mm для сверки пропорций. px_per_mm только при независимом общем масштабе.',
     {size_mm:list(num,3,3),px_per_mm:{type:'number',exclusiveMinimum:0}}],
-  tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли.',{}],
+  tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли. Резьбы из thread_sources связывай через draft.threads с feature_id отверстия и source_ref. Не заменяй резьбу сверлением.',{}],
   tflex_shape_evidence:['Для черновика покажи возможные опоры, ссылки и противоречия с независимым чтением листа. Только проверка без записи.',
     {draft:{type:'object'},offset:page.offset,limit:{type:'integer',minimum:1,maximum:16},
      include_datum_views:{type:'boolean'},reading:obj({size_mm:list(num,3,3),through_bore:{type:'boolean'},stepped:{type:'boolean'},nonrectangular_outline:{type:'boolean'}},[])},['draft']],
@@ -841,7 +842,7 @@ export async function runVision(store,name,a,preview){
     const {status:projection_status,...details}=report;
     return {...base,...details,projection_status,...(a.size_mm!==undefined&&{comparison:checkProportions(report,a.size_mm,a.px_per_mm)})};
   }
-  if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),views:(await drawing(c)).views};
+  if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),thread_sources:threadSources(r),views:(await drawing(c)).views};
   if(['tflex_shape_evidence','tflex_assess_shape','tflex_commit_shape'].includes(name)
     &&a.draft?.size_mm&&typeof a.draft.size_mm==='object'&&!Array.isArray(a.draft.size_mm)){
     base.normalized_size_mm=namedDimensions(a.draft.size_mm);
