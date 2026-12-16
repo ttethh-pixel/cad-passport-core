@@ -8,14 +8,14 @@ using System.Web.Script.Serialization;
 using System.Linq;
 
 [assembly: AssemblyTitle("T-FLEX Harness Setup")]
-[assembly: AssemblyVersion("1.12.0.0")]
+[assembly: AssemblyVersion("1.12.1.0")]
 namespace TflexSetup {
   static class Setup {
-    public const string Release="1.12";
+    public const string Release="1.12.1";
     static readonly string Programs=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     static readonly string InstallPath=Path.Combine(Programs,"T-FLEX Harness",Release);
     static readonly string DshProfile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@".dsh\profiles\desktop");
-    static readonly string Cleanup=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"TflexAssistant\setup-dsh-1.12");
+    static readonly string Cleanup=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"TflexAssistant\setup-dsh-"+Release);
     const string Bundle="dsh-plugin-bundle";
     static readonly Encoding Utf8=new UTF8Encoding(false);
     static string Quote(string s){return "'"+s.Replace("'","''")+"'";}
@@ -59,6 +59,8 @@ namespace TflexSetup {
         lines[i]=lines[i].Replace("'__RUN_CONFIGURE_DSH_PS1_FIRST__'",Quote(values[count++]));
       if(count!=3||lines.Any(s=>s.Contains("__RUN_CONFIGURE")))throw new IOException("Ошибка настройки Harness.");
       File.WriteAllLines(config,lines,Utf8);
+      File.WriteAllText(Path.Combine(stage,"cad-runtime.json"),new JavaScriptSerializer().Serialize(
+        new{cad_exe=Path.Combine(cad,@"Program\TFlexCad.exe")}),Utf8);
       if(pdm.Length>0)File.WriteAllText(Path.Combine(stage,"pdm.config.json"),
         new JavaScriptSerializer().Serialize(new{source="pdm",root=pdm,experimental=false}),Utf8);
       if(passportPreview)File.WriteAllText(Path.Combine(stage,@"mcp\passport-preview-143.enabled"),"143",Utf8);

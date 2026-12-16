@@ -71,13 +71,20 @@ export function router(deps){
     if(cfg.io&&a.image_path)await cfg.io.input(a.image_path);
     if(cfg.io&&a.image_path&&req.action==='build'&&!req.importStep&&!req.assembly){
       let stand;
-      try{stand=await findStand(cfg.io,await attachmentBytes(a.image_path));}
+      try{
+        const bytes=await attachmentBytes(a.image_path);
+        stand=await findStand(cfg.io,bytes);
+        if(stand.reason==='STAND_NO_MATCH'){
+          const existing=await findPart(cfg.io,{sha256:createHash('sha256').update(bytes).digest('hex'),exactOnly:true,operationsOnly:true});
+          if(existing.steps?.length)stand=existing;
+        }
+      }
       catch(error){
         await audit({event:'route',route:'blocked',reason:error.message});
         return {stop:denied('STAND_INTEGRITY')};
       }
       if(stand.reference){
-        await audit({event:'route',route:'pdm-stand',id:stand.match.id,method:stand.match.method,presentation:req.presentation});
+        await audit({event:'route',route:stand.reference.source,id:stand.match.id,method:stand.match.method,presentation:req.presentation});
         return {req,cfg,stand};
       }
       if(stand.reason!=='STAND_UNAVAILABLE'){

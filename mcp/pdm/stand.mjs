@@ -51,14 +51,14 @@ export async function findStand(io,bytes){
     io.read(root+'drawings/'+id+'.png',32*1024*1024),io.read(root+'parts/'+id+'.json')]);
   if(sha(png)!==row.sha256||pixelHash(png)!==row.pixels||sha(scenario)!==row.plan)reject();
   const plan=JSON.parse(scenario.toString('utf8'));
-  if(plan.id!==id||plan.source_sha256!==row.sha256||typeof plan.name!=='string'||
-     !Array.isArray(plan.expected?.size_mm)||plan.expected.size_mm.length!==3||
-     !plan.expected.size_mm.every(n=>Number.isFinite(n)&&n>0)||
-     !Number.isFinite(plan.expected.volume_mm3)||plan.expected.volume_mm3<=0)reject();
+  const measured=Array.isArray(plan.expected?.size_mm)&&plan.expected.size_mm.length===3&&
+    [...plan.expected.size_mm,plan.expected.volume_mm3].every(n=>Number.isFinite(n)&&n>0);
+  const prototype=plan.qualification==='registered_prototype'&&plan.expected===undefined;
+  if(plan.id!==id||plan.source_sha256!==row.sha256||typeof plan.name!=='string'||!measured&&!prototype)reject();
   const steps=validatePackageSteps(plan);
   const reference={source:'pdm-stand',id,sha256:raw,plan:row.plan,method};
   return {reference,package_id:sha(Buffer.from(JSON.stringify(reference))),steps,
-    data:{task:id,route:'operations',status:'stand_expected',expected_bodies:1,expected:plan.expected},
+    data:{task:id,route:'operations',status:measured?'stand_expected':'stand_prototype',expected_bodies:1,...(measured&&{expected:plan.expected})},
     match:{id,name:plan.name,method}};
 }
 export async function verifyStand(io,bytes,reference){

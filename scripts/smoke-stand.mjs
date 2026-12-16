@@ -44,11 +44,11 @@ const c=await client('cases');
 try{
   const input=path.join(source,'attachment-S01'),copy=path.join(source,'same-pixels');
   const image=PNG.sync.read(await readFile(input));
-  await writeFile(copy,PNG.sync.write(image,{colorType:2}));
+  await writeFile(copy,PNG.sync.write(image,{deflateLevel:1}));
   const canonical=await prepare(c,{image_path:copy});
   assert.equal(canonical.package_match?.method,'png_pixels_sha256');
   assert.equal(canonical.package_match.id,'S01');
-  image.data[0]=1;
+  image.data[0]^=1;
   const other=path.join(source,'other.png');
   await writeFile(other,PNG.sync.write(image));
   const unknown=await prepare(c,{image_path:other});
