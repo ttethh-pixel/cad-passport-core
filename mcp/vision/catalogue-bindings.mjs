@@ -57,7 +57,7 @@ export function catalogueBindings(r,src,geometry,marks){
  if(views.length<2||views.length>8||new Set(views.map(v=>v.id)).size!==views.length)return [];
  // Projection and dimension helpers expect this flag. The temporary view list
  // is never persisted as a reviewed drawing view.
- const graph=dimensionGraph({...r,body:{...r.body,passport:{...r.body.passport,views}}},src,geometry);
+ const graph=dimensionGraph({...r,body:{...r.body,passport:{...r.body.passport,views}}},src,geometry,{includeLocations:true});
  const candidate=plateBindingCandidate(graph,geometry,marks,views,src);
  return candidate?[candidate]:[];
 }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {dimensionGraph} from '../mcp/vision/graph.mjs';
 import {plateBindingCandidate} from '../mcp/vision/catalogue-bindings.mjs';
 
 function fixture(scale,anchorSide){
@@ -52,3 +53,13 @@ for(const [scale,side] of [[5,'right'],[4,'left']]){
   assert.equal(run(),null);
  });
 }
+
+test('Граф подсказок различает координатную надпись и служебный текст',()=>{
+ const record={ocr:{candidates:[
+  {id:'offset',text:'17',role:'location',box:[10,10,15,10]},
+  {id:'note',text:'17',role:'note',box:[20,40,15,10]}
+ ]},body:{features:[],passport:{views:[]}}};
+ const src={width:80,height:60,data:Buffer.alloc(80*60*4,255)},g={segments:[]};
+ assert.deepEqual(dimensionGraph(record,src,g).edges,[]);
+ assert.deepEqual(dimensionGraph(record,src,g,{includeLocations:true}).edges.map(e=>e.id),['offset']);
+});
