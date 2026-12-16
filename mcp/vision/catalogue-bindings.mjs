@@ -1,3 +1,4 @@
+import {offsetReadingConflicts} from './offset-reading-review.mjs';
 import {contains,center} from './regions.mjs';
 import {dimensionGraph} from './graph.mjs';
 import {holeDatum144} from './hole-datum144.mjs';
@@ -49,15 +50,15 @@ export function plateBindingCandidate(graph,geometry,marks,views,src){
   }
  };
 }
-export function catalogueBindings(r,src,geometry,marks){
+export function catalogueBindingReview(r,src,geometry,marks){
  const coverage=r.ocr.managed_reading?.coverage;
- if(!coverage?.complete)return [];
+ if(!coverage?.complete)return {bindings:[],questions:[]};
  const zones=coverage.zones.filter(z=>z.status==='read'&&z.view_id&&z.raw_box&&z.inspection?.source_sha256===r.source.sha256);
  const views=zones.map(z=>({id:z.view_id,box:z.raw_box,kind:'view',reviewed:true}));
- if(views.length<2||views.length>8||new Set(views.map(v=>v.id)).size!==views.length)return [];
+ if(views.length<2||views.length>8||new Set(views.map(v=>v.id)).size!==views.length)return {bindings:[],questions:[]};
  // Projection and dimension helpers expect this flag. The temporary view list
  // is never persisted as a reviewed drawing view.
  const graph=dimensionGraph({...r,body:{...r.body,passport:{...r.body.passport,views}}},src,geometry,{includeLocations:true});
  const candidate=plateBindingCandidate(graph,geometry,marks,views,src);
- return candidate?[candidate]:[];
+ return {bindings:candidate?[candidate]:[],questions:candidate?[]:offsetReadingConflicts(graph,geometry,marks,views,src)};
 }

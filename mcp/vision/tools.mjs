@@ -1,6 +1,6 @@
-import {catalogueBindings} from './catalogue-bindings.mjs';
+import {catalogueBindingReview} from './catalogue-bindings.mjs';
 import {threadSources} from './scenario-trace.mjs';
-import {semantic} from './coverage.mjs';
+import {semantic,coverageWindow} from './coverage.mjs';
 import {plateCrossCheck} from './plate-cross.mjs';
 import {unitRegions144} from './unit-regions144.mjs';
 import {saveReadingCheckpoint144,readReadingCheckpoints144,saveUnitCheckpoint144,readUnitCheckpoint144} from './reading-checkpoint144.mjs';
@@ -861,7 +861,12 @@ export async function runVision(store,name,a,preview,answerCheck=false){
   }
   if(name==='tflex_shape_catalogue'){
     const items=catalogue(r),geometry=await drawing(c);
-    const binding_candidates=items.length&&r.ocr.candidates.length<=500?catalogueBindings(r,c.src,geometry,items):[];
+    const review=items.length&&r.ocr.candidates.length<=500?catalogueBindingReview(r,c.src,geometry,items):{bindings:[],questions:[]};
+    const binding_candidates=review.bindings;
+    const conflicts=review.questions;
+    if(conflicts.length)return {...base,items,thread_sources:threadSources(r),views:geometry.views,binding_candidates,
+      reading_conflicts:conflicts,fragments:conflicts.map(q=>({purpose:'offset_reading_review',ref:q.ref,...coverageWindow(c.src,q.crop)})),
+      instruction:'Перечитай только спорную надпись и её опоры по приложенному фрагменту. Пока связь не подтверждена, не принимай её в паспорт. Если после просмотра неоднозначность осталась, покажи пользователю фрагмент и вопрос.'};
     return {...base,items,thread_sources:threadSources(r),views:geometry.views,binding_candidates,
       ...(binding_candidates.length&&{instruction:'Проверь виды и опоры binding_candidates. Это подсказка для assess и commit, автоматического подтверждения нет. Используй refs и показывай доказательства геометрии. Выполни verify отдельно.'})};
   }

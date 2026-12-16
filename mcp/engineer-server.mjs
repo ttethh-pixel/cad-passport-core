@@ -2696,7 +2696,7 @@ async function message(m){
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      if((['tflex_interpret_sheet','tflex_profile_bands','tflex_verify_passport','tflex_read_sheet_unit143','tflex_shape_evidence'].includes(m.params.name)&&result.fragments?.length)||['tflex_passport_reading','tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_dimension_page','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model','tflex_recheck_view'].includes(m.params.name)){
+      if((['tflex_shape_catalogue','tflex_interpret_sheet','tflex_profile_bands','tflex_verify_passport','tflex_read_sheet_unit143','tflex_shape_evidence'].includes(m.params.name)&&result.fragments?.length)||['tflex_passport_reading','tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_dimension_page','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model','tflex_recheck_view'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
           if(png)pictures.push({type:'image',mimeType:'image/png',data:png});
