@@ -196,30 +196,60 @@ export function coverageFrame(src,zones){
  }
  return {selected,box};
 }
-// Apply only to a private draft. Callers discard it if any row fails.
-export function applyZoneReports(r,m,src,reports,offered,{inspect,inspectionBox,early=false}={}){
-  if(!offered||!Array.isArray(reports)||!reports.length||reports.length>offered.length||
-     new Set(reports.map(t=>t?.zone_id)).size!==reports.length)return 'ZONE_REPORT_REQUIRED';
-  for(const report of reports){
-   const zone=offered.some(z=>z.id===report?.zone_id)?m.zones.find(z=>z.id===report.zone_id&&z.status==='pending'):null;
-   if(!zone||!['read','unreadable','excluded'].includes(report.outcome)||
-      typeof report.observation!=='string'||!report.observation.trim()||report.observation.length>600||
-      inspect&&!Array.isArray(report.visible))return 'ZONE_REPORT_REQUIRED';
-   if(inspect&&report.outcome==='excluded'&&(early||report.visible.length||m.evidence.some(e=>inside(e.box,zone.box))||
-      ledger(r,m).some(l=>inside(l.box,zone.box)&&l.status!=='not_dimension')))return 'ZONE_EXCLUSION_HAS_EVIDENCE';
-   zone.status=report.outcome;
-   zone.reason=report.observation.trim();
-   if(inspect)zone.inspection={source_sha256:m.sha256,revision:r.revision,frame_box:inspectionBox??zone.box};
-   for(const item of report.visible??[]){
-    let inspectedBox;
-    try{inspectedBox=valid(item?.box,src)}catch{return 'INVALID_FEATURE_REGION'}
-    if(!['cavity','section','profile','hole','other'].includes(item.kind)||!inside(inspectedBox,zone.box))
-     return 'INVALID_FEATURE_REGION';
-    if(!m.evidence.some(e=>key(e.box)===key(item.box)&&e.kind===item.kind))
-     m.evidence.push({zone:zone.id,id:'visible'+(m.evidence.length+1),box:item.box,kind:item.kind,status:'unresolved'});
-   }
+function zoneReportError(r,m,src,zone,report,{inspect,early}){
+ if(!zone)return {code:'ZONE_NOT_OFFERED',field:'zone_id'};
+ if(!['read','unreadable','excluded'].includes(report.outcome))return {code:'ZONE_OUTCOME_INVALID',field:'outcome'};
+ if(typeof report.observation!=='string'||!report.observation.trim())return {code:'ZONE_OBSERVATION_REQUIRED',field:'observation'};
+ if(report.observation.length>600)return {code:'ZONE_OBSERVATION_TOO_LONG',field:'observation',length:report.observation.length,max:600};
+ if(inspect&&!Array.isArray(report.visible))return {code:'ZONE_VISIBLE_REQUIRED',field:'visible'};
+ const visible=report.visible??[];
+ if(!Array.isArray(visible)||visible.length>32)return {code:'ZONE_VISIBLE_INVALID',field:'visible',max:32};
+ const known=m.evidence.filter(e=>e.status!=='excluded'&&inside(e.box,zone.box));
+ if(inspect&&report.outcome==='excluded'&&(early||visible.length||known.length||
+    ledger(r,m).some(l=>inside(l.box,zone.box)&&l.status!=='not_dimension')))
+  return {code:'ZONE_EXCLUSION_HAS_EVIDENCE',field:'outcome'};
+ if(inspect&&report.outcome==='read'){
+  if(report.empty===true&&(visible.length||known.length||
+      ledger(r,m).some(l=>inside(l.box,zone.box)&&l.status==='accepted_reading')))
+   return {code:'ZONE_EMPTY_CONFLICT',field:'empty',known_features:known.map(e=>e.id)};
+  if(!visible.length&&report.empty!==true)return {code:'ZONE_VISIBLE_REQUIRED',field:'visible'};
+ }
+ const byBox=new Map();
+ for(const [i,item] of visible.entries()){
+  let box;
+  try{box=valid(item?.box,src)}catch{return {code:'INVALID_FEATURE_REGION',field:'visible.box',item_index:i}};
+  if(!inside(box,zone.box))return {code:'INVALID_FEATURE_REGION',field:'visible.box',item_index:i,box,zone_box:zone.box};
+  if(!['cavity','section','profile','hole','other'].includes(item.kind))
+   return {code:'INVALID_FEATURE_KIND',field:'visible.kind',item_index:i};
+  const previous=byBox.get(key(box));
+  if(previous&&previous!==item.kind)return {code:'ZONE_FEATURE_CONFLICT',field:'visible.kind',item_index:i,box};
+  byBox.set(key(box),item.kind);
+ }
+}
+export function applyZoneReports(r,m,src,reports,offered,options={}){
+ const accepted=[],errors=[];
+ if(!offered||!Array.isArray(reports)||!reports.length||reports.length>32)
+  return {accepted,errors:[{code:'ZONE_REPORT_REQUIRED',field:'reports'}]};
+ const allowed=new Set(offered.map(z=>z.id));
+ const counts=new Map();
+ for(const {zone_id} of reports.filter(Boolean))counts.set(zone_id,(counts.get(zone_id)??0)+1);
+ for(const [index,report] of reports.entries()){
+  const zone_id=report?.zone_id;
+  const zone=allowed.has(zone_id)?m.zones.find(z=>z.id===zone_id&&z.status==='pending'):null;
+  const error=(counts.get(zone_id)>1?{code:'ZONE_REPORT_CONFLICT',field:'zone_id'}:
+   zoneReportError(r,m,src,zone,report,options));
+  if(error){errors.push({zone_id,index,...error});continue}
+  zone.status=report.outcome;
+  zone.reason=report.observation.trim();
+  if(options.inspect)zone.inspection={source_sha256:m.sha256,revision:r.revision,frame_box:options.inspectionBox??zone.box};
+  for(const item of report.visible??[]){
+   if(!m.evidence.some(e=>key(e.box)===key(item.box)&&e.kind===item.kind))
+    m.evidence.push({zone:zone.id,id:'visible'+(m.evidence.length+1),box:item.box,kind:item.kind,status:'unresolved'});
   }
+  accepted.push(zone.id);
+ }
  m.complete=m.zones.every(z=>z.status!=='pending');
+ return {accepted,errors};
 }
 export function earlyZoneFrame(src,m,packet){
  if(!m||!packet.length)return null;
@@ -243,7 +273,15 @@ export async function zones(store,r,a,base,src,found,g){
  const ticket=createHash('sha256').update(JSON.stringify([session.token,r.revision,m.sha256,'zones'])).digest('hex').slice(0,24);
  const frame=process.env.TFLEX_ZONE_BATCH==='1'&&coverageFrame(src,m.zones);
  const writing=['zone_batch','zone_submit','zone_detail','zone_resolve','inventory'].includes(a.action);
- if(writing&&a.ticket!==ticket)return fail('COVERAGE_STALE');
+ const currentProgress=async()=>{
+  const latest=await store.get(r.drawing_id);
+  return zones(store,latest,{action:'coverage'},{...base,revision:latest.revision},src,found,g);
+ };
+ if(writing&&a.ticket!==ticket){
+  const latest=await currentProgress();
+  return {...latest,status:'COVERAGE_STALE',next_status:latest.status};
+ }
+ let zoneResult;
  let recovered=[];
  if(a.action==='zone_resolve'){
   const entry=ledger(r,m).find(l=>l.id===a.label_id);
@@ -269,8 +307,7 @@ export async function zones(store,r,a,base,src,found,g){
   const batch=a.action==='zone_batch';
   const reports=batch?a.reports:[a];
   const offered=batch?frame?.selected:m.zones.filter(z=>z.status==='pending').slice(0,1);
-  const error=applyZoneReports(r,m,src,reports,offered,{inspect:!!frame,inspectionBox:batch?frame.box:undefined});
-  if(error)return fail(error);
+  zoneResult=applyZoneReports(r,m,src,reports,offered,{inspect:!!frame,inspectionBox:batch?frame.box:undefined});
  }
  if(a.action==='inventory'){
   if(!m.complete)return fail('ZONE_SWEEP_PENDING');
@@ -288,20 +325,30 @@ export async function zones(store,r,a,base,src,found,g){
  const next=m.zones.find(z=>z.status==='pending');
  m.complete=!next;
  if(!recovered.length)m.callouts=ledger(r,m);
+ if(zoneResult&&!zoneResult.accepted.length){
+  const latest=await currentProgress();
+  return {...latest,status:zoneResult.errors[0].code,next_status:latest.status,zone_accepted:[],zone_errors:zoneResult.errors};
+ }
  if(!session.coverage||writing&&JSON.stringify(m)!==JSON.stringify(session.coverage)){
   const readingSession={...session,phase:next?'coverage':'cross_review',coverage:m};
-  const saved=await store.addModelReadings(r.drawing_id,r.revision,recovered,{readingSession,recoverUnread:!!recovered.length});
+  let saved;
+  try{saved=await store.addModelReadings(r.drawing_id,r.revision,recovered,{readingSession,recoverUnread:!!recovered.length})}
+  catch(error){
+   if(error.code!=='PASSPORT_REVISION_MISMATCH'&&!/^Passport revision changed/i.test(error.message))throw error;
+   const latest=await currentProgress();
+   return {...latest,status:'COVERAGE_STALE',next_status:latest.status};
+  }
   const current=await store.get(r.drawing_id);
   if(saved.revision!==current.revision)return fail('COVERAGE_STALE');
   const response=await zones(store,current,{action:'coverage'}, {...base,revision:saved.revision},src,found,g);
   if(a.action==='zone_detail')return {...response,status:'ZONE_DETAIL',fragments:contextual(src,found,m,a.label_id)};
-  return response;
+  return zoneResult?{...response,zone_accepted:zoneResult.accepted,zone_errors:zoneResult.errors}:response;
  }
  const common={...base,ticket,zone_count:m.zones.length,remaining:m.zones.filter(z=>z.status==='pending').length};
  if(next&&frame)return {...common,status:'ZONE_BATCH_REQUIRED',
   zones:frame.selected.map(z=>({...z,evidence:m.evidence.filter(e=>e.zone===z.id)})),
   fragments:[{purpose:'zone_overview',zones:frame.selected.map(z=>z.id),...window(src,frame.box,1800)}],
-  instruction:'Осмотри указанные зоны на общем кадре по координатам. Вызови zone_batch с ticket и reports. Для каждой осмотренной зоны укажи zone_id, outcome, observation, visible (пустой список, если признаков нет). Нечитаемое отметь unreadable. Ответы о надписях не закрывают зоны.'};
+  instruction:'Осмотри указанные зоны на общем кадре по координатам. Вызови zone_batch с ticket и reports. Для каждой осмотренной зоны укажи zone_id, outcome, observation до 600 символов и visible (признаки с рамками внутри этой зоны). Пустой visible для read требует empty=true и описания осмотренной зоны. Уточняй только зоны из zone_errors по новому ticket. Нечитаемое отметь unreadable. Ответы о надписях не закрывают зоны.'};
  if(next)return {...common,status:'ZONE_REQUIRED',zone:next,evidence:m.evidence.filter(e=>e.zone===next.id),fragments:[{zone:next.id,...window(src,next.box)}],
   instruction:'Осмотри всю область, включая пропущенные выноски и полости. zone_submit с ticket, zone_id, outcome, observation и visible.'};
  return {...common,status:'COVERAGE_RECORDED',fragments:[],evidence:m.evidence,disputed:ledger(r,m).filter(l=>l.status==='disputed'&&!m.retries.includes(l.id)).map(l=>l.id),awaiting_response:m.retries.filter(id=>!m.responses?.[id]),

@@ -33,15 +33,26 @@ test('Сохранённые строки не закрывают зоны. По
  assert.deepEqual(PNG.sync.read(Buffer.from(q.fragments[0].png,'base64')).data,src.data);
  const first={zone_id:'z1',outcome:'read',observation:'Контроль фрагмента z1'};
  const submit=(reports,ticket=q.ticket)=>go({action:'zone_batch',ticket,reports});
- assert.equal((await submit([first])).status,'ZONE_REPORT_REQUIRED');
- assert.equal((await submit([{...first,visible:[]},{...first,visible:[]}])).status,'ZONE_REPORT_REQUIRED');
+ assert.equal((await submit([first])).status,'ZONE_VISIBLE_REQUIRED');
+ assert.equal((await submit([{...first,visible:[]},{...first,visible:[]}])).status,'ZONE_REPORT_CONFLICT');
  assert.equal((await submit([{...first,outcome:'excluded',visible:[]}])).status,'ZONE_EXCLUSION_HAS_EVIDENCE');
- assert.equal((await submit([{...first,visible:[]},{...first,zone_id:'missing',visible:[]}])).status,'ZONE_REPORT_REQUIRED');
+ assert.equal((await submit([{...first,visible:[]},{...first,zone_id:'missing',visible:[]}])).status,'ZONE_VISIBLE_REQUIRED');
  assert.equal(writes,0);
- const response=await submit([{...first,visible:[]}]);
+ assert.equal((await submit([{...first,visible:[],empty:true}])).status,'ZONE_EMPTY_CONFLICT');
+ const accepted={...first,visible:[{kind:'hole',box:[50,40,25,20]}]};
+ const malformed={...first,zone_id:'z2',visible:[{kind:'hole',box:[15,15,2,2]}]};
+ const response=await submit([accepted,malformed]);
+ assert.deepEqual(response.zone_accepted,['z1']);
+ assert.deepEqual(response.zone_errors,[{zone_id:'z2',index:1,code:'INVALID_FEATURE_REGION',field:'visible.box',item_index:0,box:[15,15,2,2],zone_box:[100,0,220,200]}]);
+
  assert.equal(response.remaining,1);assert.equal(writes,1);
  assert.equal(stored().zones[0].inspection.source_sha256,r.source.sha256);
- assert.equal((await submit([{...first,visible:[]}])).status,'COVERAGE_STALE');
+ const stale=await submit([accepted,malformed]);
+ assert.equal(stale.status,'COVERAGE_STALE');assert.equal(stale.ticket,response.ticket);
+ assert.equal(writes,1);
+ const duplicateAfter=await submit([accepted],response.ticket);
+ assert.equal(duplicateAfter.status,'ZONE_NOT_OFFERED');assert.equal(writes,1);
+
  const mark=stored().labels.find(l=>l.id==='L5');
  assert.equal(supportHint(mark.box,mark).rejected_hint.reason,'BOTH_ENDPOINTS_IN_LABEL');
  assert.equal(stored().evidence.filter(e=>e.status==='linked').length,0);
@@ -58,15 +69,15 @@ test('Первый кадр доступен только при полном о
  assert(offer);
  assert.equal(offer.images()[0].purpose,'reading_and_zone_overview');
  assert.equal(m.zones[0].status,'pending');
- const r={revision:2};
+ const r={revision:2,ocr:{candidates:[]}};
  const opts={inspect:true,early:true,inspectionBox:offer.box};
  const report={zone_id:'z1',outcome:'read',visible:[],observation:'Осмотрена рамка'};
  const draft=structuredClone(m);
- assert.equal(applyZoneReports(r,draft,src,[report],offer.selected,opts),undefined);
+ assert.deepEqual(applyZoneReports(r,draft,src,[{...report,empty:true}],offer.selected,opts).accepted,['z1']);
  assert.equal(draft.zones[0].status,'read');
  assert.equal(m.zones[0].status,'pending');
  for(const bad of [{...report,outcome:'excluded'},{...report,visible:[{kind:'hole',box:[1000,200,30,10]}]}]){
-  assert(applyZoneReports(r,structuredClone(m),src,[bad],offer.selected,opts));
+  assert.equal(applyZoneReports(r,structuredClone(m),src,[bad],offer.selected,opts).errors.length,1);
   assert.equal(m.zones[0].status,'pending');
  }
  label.context=[140,100,160,90];

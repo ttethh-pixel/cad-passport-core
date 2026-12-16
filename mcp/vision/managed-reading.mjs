@@ -107,11 +107,11 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
  const response=await readingPacket(store,record,a,base,context.src,found,explicit);
  if(response.status==='READING_COMPLETE'&&(needsZones||a.action==='submit'&&session.coverage?.complete)){
   const result=await managedReading(store,{action:'coverage'},{source,labels,drawing,run});
-  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors,zone_report_error:response.zone_report_error};
+  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors,zone_report_error:response.zone_report_error,zone_accepted:response.zone_accepted,zone_errors:response.zone_errors};
  }
  if(response.status==='READING_COMPLETE'&&record.ocr.managed_reading.queue?.length){
   const result=await managedReading(store,{action:'verify'},{source,labels,drawing,run});
-  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors,zone_report_error:response.zone_report_error};
+  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors,zone_report_error:response.zone_report_error,zone_accepted:response.zone_accepted,zone_errors:response.zone_errors};
  }
  return response;
 }
@@ -225,7 +225,7 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  const retries=pending.filter(item=>retryIds.has(item.id));
  const packet=(retries.length?retries:pending).slice(0,4);
  const ticket=hash([state.token,r.revision,tile,packet.map(item=>[item.id,item.box])]);
- const offer=process.env.TFLEX_EARLY_ZONES==='1'&&!state.receipt&&!retries.length
+ const offer=process.env.TFLEX_EARLY_ZONES==='1'&&(!state.receipt||state.retry_zone_review)&&!retries.length
   ?earlyZoneFrame(src,state.coverage,packet):null;
  const reviewTicket=offer&&hash([ticket,r.source.sha256,offer.box,offer.selected.map(z=>z.id),'zone review']);
  const form={...base,tile,pending_tiles:current.pending,ticket,items:packet.map((l,i)=>({row:i+1,label_id:l.id,box:l.box})),
@@ -246,7 +246,7 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  if(a.action!=='submit'&&packet.length){
   const show=a.action==='next'&&!retries.length;
   return {...form,status:retries.length?'READING_REPAIR_ROW':'READING_ROWS',fragments:show?(offer?.images()??(state.coverage?packetFrames(src,found,state.coverage,packet):renderBatch(src,packet))):[],
-   ...(offer&&show&&{zone_review:{ticket:reviewTicket,zones:offer.selected,instructions:'На общем кадре можно сразу осмотреть зоны. В submit передай zone_review_ticket и reports для осмотренных зон. Поля отчёта zone_id, outcome (read или unreadable), observation, visible. Чтение rows отдельно. Если осмотр не выполнен, reports не передавай.'}}),
+   ...(offer&&show&&{zone_review:{ticket:reviewTicket,zones:offer.selected,instructions:'На общем кадре можно сразу осмотреть зоны. В submit передай zone_review_ticket и reports для осмотренных зон. Поля отчёта zone_id, outcome (read или unreadable), observation до 600 символов, visible с рамками внутри зоны. Если в зоне ничего нет, укажи empty=true с объяснением. Чтение rows отдельно. Если осмотр не выполнен, reports не передавай.'}}),
    instruction:explicit?'Контекст восстановлен. Запроси next или frame для нужной строки.':'Отправь ticket и rows через submit. Для пустой вырезки укажи role=unknown и text=?.'};
  }
  if(a.action==='submit'&&(!Array.isArray(a.rows)||a.rows.length>packet.length))
@@ -264,13 +264,16 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  const observation=[...new Set([old?.observation,typeof a.observation==='string'&&a.observation.trim()].filter(Boolean))].join(' / ').slice(-2000);
  const row={...old,observation:observation||'Модель осмотрела выданные рамки.',more};
  const readingSession={...state,phase:!more&&current.pending.length===1?(state.coverage?'coverage':'cross_review'):'primary',retry:retries.length?[]:errors,receipt:{ticket}};
- let zoneError;
+ let zoneResult;
+ delete readingSession.retry_zone_review;
  if(a.reports!==undefined||a.zone_review_ticket!==undefined){
-  if(!offer||reviewTicket!==a.zone_review_ticket)zoneError='COVERAGE_STALE';
-  else{
+  if(!offer||reviewTicket!==a.zone_review_ticket){
+   zoneResult={accepted:[],errors:[{code:'COVERAGE_STALE',field:'zone_review_ticket'}]};
+  }else{
    const coverage=structuredClone(state.coverage);
-   zoneError=applyZoneReports(r,coverage,src,a.reports,offer.selected,{inspect:true,inspectionBox:offer.box,early:true});
-   if(!zoneError)readingSession.coverage=coverage;
+   zoneResult=applyZoneReports(r,coverage,src,a.reports,offer.selected,{inspect:true,inspectionBox:offer.box,early:true});
+   if(zoneResult.accepted.length)readingSession.coverage=coverage;
+   if(zoneResult.errors.length&&!state.receipt)readingSession.retry_zone_review=true;
   }
  }
  const normalized=readings.map(r=>({text:r.text,kind:r.kind,role:r.role,detected:true,box:r.verifiedBox}));
@@ -283,6 +286,6 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  }
  const latest=await store.get(r.drawing_id);
  const next=await readingPacket(store,latest,{action:'next'},{...base,revision:saved.revision},src,found,false);
- return {...next,...(zoneError&&{zone_report_error:zoneError}),saved_rows:readings.length,submission_errors:errors,
+ return {...next,...(zoneResult&&{zone_accepted:zoneResult.accepted,zone_errors:zoneResult.errors,zone_report_error:zoneResult.errors[0]?.code}),saved_rows:readings.length,submission_errors:errors,
   ...(retries.length&&errors.length&&{exhausted_rows:errors})};
 }
