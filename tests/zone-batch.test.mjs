@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {zones,coverageFrame,supportHint} from '../mcp/vision/coverage.mjs';
+import {zones,coverageFrame,supportHint,earlyZoneFrame,applyZoneReports} from '../mcp/vision/coverage.mjs';
 const {PNG}=createRequire(new URL('../mcp/package.json',import.meta.url))('pngjs');
 test('Сохранённые строки не закрывают зоны. Подтверждение связано с выданным кадром',async()=>{
  const src=new PNG({width:320,height:200});
@@ -48,4 +48,27 @@ test('Сохранённые строки не закрывают зоны. По
  const next=await submit([{...first,zone_id:'z2',outcome:'unreadable',visible:[]}],response.ticket);
  assert.equal(next.status,'COVERAGE_RECORDED');assert(next.issues.some(i=>i.code==='ZONE_UNRESOLVED'));
  assert.equal(writes,2);
+});
+
+test('Первый кадр доступен только при полном охвате вырезок; отказ не затрагивает исходную карту',()=>{
+ const src=new PNG({width:320,height:200});
+ const label={id:'L1',box:[30,40,24,20],context:[0,0,160,150]};
+ const m={sha256:'sheet',zones:[{id:'z1',status:'pending',box:[0,0,180,180]}],labels:[label],evidence:[]};
+ const offer=earlyZoneFrame(src,m,[label]);
+ assert(offer);
+ assert.equal(offer.images()[0].purpose,'reading_and_zone_overview');
+ assert.equal(m.zones[0].status,'pending');
+ const r={revision:2};
+ const opts={inspect:true,early:true,inspectionBox:offer.box};
+ const report={zone_id:'z1',outcome:'read',visible:[],observation:'Осмотрена рамка'};
+ const draft=structuredClone(m);
+ assert.equal(applyZoneReports(r,draft,src,[report],offer.selected,opts),undefined);
+ assert.equal(draft.zones[0].status,'read');
+ assert.equal(m.zones[0].status,'pending');
+ for(const bad of [{...report,outcome:'excluded'},{...report,visible:[{kind:'hole',box:[1000,200,30,10]}]}]){
+  assert(applyZoneReports(r,structuredClone(m),src,[bad],offer.selected,opts));
+  assert.equal(m.zones[0].status,'pending');
+ }
+ label.context=[140,100,160,90];
+ assert.equal(earlyZoneFrame(src,m,[label]),null);
 });

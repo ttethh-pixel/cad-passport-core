@@ -1,6 +1,6 @@
 import {dimensionGraph} from './graph.mjs';
 import {verifyDimensionBindings} from './dimension-bindings.mjs';
-import {zones,mapSheet,contextual,packetFrames} from './coverage.mjs';
+import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports} from './coverage.mjs';
 import {humanReview,unresolved,cachedQuestion} from './human-review.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mapRows,pages,renderBatch} from './batch.mjs';
@@ -105,13 +105,13 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
  const context=await source(store,record);
  const found=await labels(context);
  const response=await readingPacket(store,record,a,base,context.src,found,explicit);
- if(response.status==='READING_COMPLETE'&&needsZones){
+ if(response.status==='READING_COMPLETE'&&(needsZones||a.action==='submit'&&session.coverage?.complete)){
   const result=await managedReading(store,{action:'coverage'},{source,labels,drawing,run});
-  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors};
+  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors,zone_report_error:response.zone_report_error};
  }
  if(response.status==='READING_COMPLETE'&&record.ocr.managed_reading.queue?.length){
   const result=await managedReading(store,{action:'verify'},{source,labels,drawing,run});
-  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors};
+  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors,zone_report_error:response.zone_report_error};
  }
  return response;
 }
@@ -225,6 +225,9 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  const retries=pending.filter(item=>retryIds.has(item.id));
  const packet=(retries.length?retries:pending).slice(0,4);
  const ticket=hash([state.token,r.revision,tile,packet.map(item=>[item.id,item.box])]);
+ const offer=process.env.TFLEX_EARLY_ZONES==='1'&&!state.receipt&&!retries.length
+  ?earlyZoneFrame(src,state.coverage,packet):null;
+ const reviewTicket=offer&&hash([ticket,r.source.sha256,offer.box,offer.selected.map(z=>z.id),'zone review']);
  const form={...base,tile,pending_tiles:current.pending,ticket,items:packet.map((l,i)=>({row:i+1,label_id:l.id,box:l.box})),
   unresolved:ocr.candidates.filter(c=>c.text==='?').map(c=>({id:c.id,box:c.box})),errors:state.retry};
  if(a.action==='submit'&&typeof a.ticket!=='string')
@@ -242,7 +245,8 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  }
  if(a.action!=='submit'&&packet.length){
   const show=a.action==='next'&&!retries.length;
-  return {...form,status:retries.length?'READING_REPAIR_ROW':'READING_ROWS',fragments:show?(state.coverage?packetFrames(src,found,state.coverage,packet):renderBatch(src,packet)):[],
+  return {...form,status:retries.length?'READING_REPAIR_ROW':'READING_ROWS',fragments:show?(offer?.images()??(state.coverage?packetFrames(src,found,state.coverage,packet):renderBatch(src,packet))):[],
+   ...(offer&&show&&{zone_review:{ticket:reviewTicket,zones:offer.selected,instructions:'На общем кадре можно сразу осмотреть зоны. В submit передай zone_review_ticket и reports для осмотренных зон. Поля отчёта zone_id, outcome (read или unreadable), observation, visible. Чтение rows отдельно. Если осмотр не выполнен, reports не передавай.'}}),
    instruction:explicit?'Контекст восстановлен. Запроси next или frame для нужной строки.':'Отправь ticket и rows через submit. Для пустой вырезки укажи role=unknown и text=?.'};
  }
  if(a.action==='submit'&&(!Array.isArray(a.rows)||a.rows.length>packet.length))
@@ -260,6 +264,15 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  const observation=[...new Set([old?.observation,typeof a.observation==='string'&&a.observation.trim()].filter(Boolean))].join(' / ').slice(-2000);
  const row={...old,observation:observation||'Модель осмотрела выданные рамки.',more};
  const readingSession={...state,phase:!more&&current.pending.length===1?(state.coverage?'coverage':'cross_review'):'primary',retry:retries.length?[]:errors,receipt:{ticket}};
+ let zoneError;
+ if(a.reports!==undefined||a.zone_review_ticket!==undefined){
+  if(!offer||reviewTicket!==a.zone_review_ticket)zoneError='COVERAGE_STALE';
+  else{
+   const coverage=structuredClone(state.coverage);
+   zoneError=applyZoneReports(r,coverage,src,a.reports,offer.selected,{inspect:true,inspectionBox:offer.box,early:true});
+   if(!zoneError)readingSession.coverage=coverage;
+  }
+ }
  const normalized=readings.map(r=>({text:r.text,kind:r.kind,role:r.role,detected:true,box:r.verifiedBox}));
  let saved;
  try{saved=await store.addModelReadings(r.drawing_id,r.revision,normalized,{index:tile,row,readingSession,
@@ -270,6 +283,6 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  }
  const latest=await store.get(r.drawing_id);
  const next=await readingPacket(store,latest,{action:'next'},{...base,revision:saved.revision},src,found,false);
- return {...next,saved_rows:readings.length,submission_errors:errors,
+ return {...next,...(zoneError&&{zone_report_error:zoneError}),saved_rows:readings.length,submission_errors:errors,
   ...(retries.length&&errors.length&&{exhausted_rows:errors})};
 }

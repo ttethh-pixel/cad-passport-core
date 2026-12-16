@@ -196,6 +196,45 @@ export function coverageFrame(src,zones){
  }
  return {selected,box};
 }
+// Apply only to a private draft. Callers discard it if any row fails.
+export function applyZoneReports(r,m,src,reports,offered,{inspect,inspectionBox,early=false}={}){
+  if(!offered||!Array.isArray(reports)||!reports.length||reports.length>offered.length||
+     new Set(reports.map(t=>t?.zone_id)).size!==reports.length)return 'ZONE_REPORT_REQUIRED';
+  for(const report of reports){
+   const zone=offered.some(z=>z.id===report?.zone_id)?m.zones.find(z=>z.id===report.zone_id&&z.status==='pending'):null;
+   if(!zone||!['read','unreadable','excluded'].includes(report.outcome)||
+      typeof report.observation!=='string'||!report.observation.trim()||report.observation.length>600||
+      inspect&&!Array.isArray(report.visible))return 'ZONE_REPORT_REQUIRED';
+   if(inspect&&report.outcome==='excluded'&&(early||report.visible.length||m.evidence.some(e=>inside(e.box,zone.box))||
+      ledger(r,m).some(l=>inside(l.box,zone.box)&&l.status!=='not_dimension')))return 'ZONE_EXCLUSION_HAS_EVIDENCE';
+   zone.status=report.outcome;
+   zone.reason=report.observation.trim();
+   if(inspect)zone.inspection={source_sha256:m.sha256,revision:r.revision,frame_box:inspectionBox??zone.box};
+   for(const item of report.visible??[]){
+    let inspectedBox;
+    try{inspectedBox=valid(item?.box,src)}catch{return 'INVALID_FEATURE_REGION'}
+    if(!['cavity','section','profile','hole','other'].includes(item.kind)||!inside(inspectedBox,zone.box))
+     return 'INVALID_FEATURE_REGION';
+    if(!m.evidence.some(e=>key(e.box)===key(item.box)&&e.kind===item.kind))
+     m.evidence.push({zone:zone.id,id:'visible'+(m.evidence.length+1),box:item.box,kind:item.kind,status:'unresolved'});
+   }
+  }
+ m.complete=m.zones.every(z=>z.status!=='pending');
+}
+export function earlyZoneFrame(src,m,packet){
+ if(!m||!packet.length)return null;
+ const offer=coverageFrame(src,m.zones);
+ const labels=packet.map(item=>m.labels.find(l=>l.id===item.id));
+ if(!offer||Math.max(...offer.box.slice(2))>1800||offer.box[2]*offer.box[3]>2_200_000||
+    labels.some(l=>!l||!inside(l.context,offer.box)))return null;
+ const rows=labels.map(({id,box:[x,y,w,h]},i)=>({
+  row:i+1,label_id:id,box_in_image:[x-offer.box[0],y-offer.box[1],w,h]
+ }));
+ return {...offer,images:()=>[
+  {purpose:'reading_and_zone_overview',rows,zones:offer.selected.map(z=>z.id),...window(src,offer.box,1800)},
+  ...packet.flatMap((item,i)=>details(src,item,labels[i],m))
+ ]};
+}
 export async function zones(store,r,a,base,src,found,g){
  const session=r.ocr.managed_reading;
  const m=structuredClone(session.coverage??mapSheet(r,src,found,g));
@@ -230,24 +269,8 @@ export async function zones(store,r,a,base,src,found,g){
   const batch=a.action==='zone_batch';
   const reports=batch?a.reports:[a];
   const offered=batch?frame?.selected:m.zones.filter(z=>z.status==='pending').slice(0,1);
-  if(!offered||!Array.isArray(reports)||!reports.length||reports.length>offered.length||
-     new Set(reports.map(t=>t?.zone_id)).size!==reports.length)return fail('ZONE_REPORT_REQUIRED');
-  for(const report of reports){
-   const zone=offered.find(z=>z.id===report?.zone_id);
-   if(!zone||!['read','unreadable','excluded'].includes(report.outcome)||
-      typeof report.observation!=='string'||!report.observation.trim()||report.observation.length>600||
-      frame&&!Array.isArray(report.visible))return fail('ZONE_REPORT_REQUIRED');
-   if(frame&&report.outcome==='excluded'&&(report.visible.length||m.evidence.some(e=>inside(e.box,zone.box))||
-      ledger(r,m).some(l=>inside(l.box,zone.box)&&l.status!=='not_dimension')))return fail('ZONE_EXCLUSION_HAS_EVIDENCE');
-   zone.status=report.outcome;
-   zone.reason=report.observation.trim();
-   if(frame)zone.inspection={source_sha256:m.sha256,revision:r.revision,frame_box:frame.box};
-   for(const item of report.visible??[]){
-    if(!['cavity','section','profile','hole','other'].includes(item.kind)||!inside(valid(item.box,src),zone.box))return fail('INVALID_FEATURE_REGION');
-    if(!m.evidence.some(e=>key(e.box)===key(item.box)&&e.kind===item.kind))
-     m.evidence.push({zone:zone.id,id:'visible'+(m.evidence.length+1),box:item.box,kind:item.kind,status:'unresolved'});
-   }
-  }
+  const error=applyZoneReports(r,m,src,reports,offered,{inspect:!!frame,inspectionBox:batch?frame.box:undefined});
+  if(error)return fail(error);
  }
  if(a.action==='inventory'){
   if(!m.complete)return fail('ZONE_SWEEP_PENDING');
