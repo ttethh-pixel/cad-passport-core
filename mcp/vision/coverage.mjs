@@ -26,6 +26,15 @@ function window(src,box){
  return {box,png:PNG.sync.write(img).toString('base64'),...cropTransform(box,0,scale),width:w,height:h,
    source_from_image:[[width/w,0,x],[0,height/h,y]]};
 }
+// In-box strokes are useful crop hints, never independent support evidence.
+export function supportHint(box,option){
+ const [x,y,w,h]=box;
+ const points=option?.anchors;
+ if(!points)return {};
+ const internal=points.length===2&&points.every(([u,v])=>u>=x&&u<x+w&&v>=y&&v<y+h);
+ if(internal)return {rejected_hint:{reason:'BOTH_ENDPOINTS_IN_LABEL',points,extensions:option.extensions}};
+ return {anchors:points,extensions:option.extensions};
+}
 export function mapSheet(r,src,found,g){
  const plan=tiles(src);
  const views=[...r.body.passport.views.filter(v=>v.reviewed&&['view','section','detail'].includes(v.kind)),...g.views];
@@ -56,7 +65,7 @@ export function mapSheet(r,src,found,g){
     Math.abs(Math.hypot(x-c.center[0],y-c.center[1])-c.radius)<14))
     .map(({center:[x,y],radius:t})=>[x-t,y-t,2*t,2*t]);
   const context=bounds(src,[l.box,...rims,...endpoints.map(([x,y])=>[x,y,1,1])],Math.max(margin,Math.min(160,Math.round(l.box[2]*.3))));
-  labels.push({id:l.id,box:l.box,context,anchors:o?.anchors,extensions:o?.extensions});
+  labels.push({id:l.id,box:l.box,context,...supportHint(l.box,o)});
  }
  // Each uncovered pixel is in at least one original overlapping tile.
  for(const box of plan)if(!zones.some(z=>inside(box,z.box)))add(box,'fallback');
