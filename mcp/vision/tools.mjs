@@ -1,3 +1,4 @@
+import {catalogueBindings} from './catalogue-bindings.mjs';
 import {threadSources} from './scenario-trace.mjs';
 import {semantic} from './coverage.mjs';
 import {plateCrossCheck} from './plate-cross.mjs';
@@ -858,7 +859,12 @@ export async function runVision(store,name,a,preview,answerCheck=false){
     const {status:projection_status,...details}=report;
     return {...base,...details,projection_status,...(a.size_mm!==undefined&&{comparison:checkProportions(report,a.size_mm,a.px_per_mm)})};
   }
-  if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),thread_sources:threadSources(r),views:(await drawing(c)).views};
+  if(name==='tflex_shape_catalogue'){
+    const items=catalogue(r),geometry=await drawing(c);
+    const binding_candidates=items.length&&r.ocr.candidates.length<=500?catalogueBindings(r,c.src,geometry,items):[];
+    return {...base,items,thread_sources:threadSources(r),views:geometry.views,binding_candidates,
+      ...(binding_candidates.length&&{instruction:'Проверь виды и опоры binding_candidates. Это подсказка для assess и commit, автоматического подтверждения нет. Используй refs и показывай доказательства геометрии. Выполни verify отдельно.'})};
+  }
   if(['tflex_shape_evidence','tflex_assess_shape','tflex_commit_shape'].includes(name)
     &&a.draft?.size_mm&&typeof a.draft.size_mm==='object'&&!Array.isArray(a.draft.size_mm)){
     base.normalized_size_mm=namedDimensions(a.draft.size_mm);
