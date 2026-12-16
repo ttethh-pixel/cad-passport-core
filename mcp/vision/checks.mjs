@@ -63,7 +63,14 @@ export function geometry(record,rules=[]){
 export function verify(record,{pairs=[],rules=[],sections=[]},profiles,unread){
   const r=review(record),p=record.body.passport,issues=[...r.issues,...record.audit.issues];
   if(!record.ocr?.geometry_review)issues.push({code:'LEGACY_PASSPORT_USE_EXISTING_REVIEW'});
-  const matching=pairs.map(pair=>projection(record,pair)),math=geometry(record,rules);
+  const matching=pairs.map(pair=>{
+    try{return projection(record,pair)}
+    catch(error){
+      if(!error.message.startsWith('Expected reviewed orthographic views linked to '))throw error;
+      issues.push({code:'UNREVIEWED_PROJECTION',feature_id:pair.feature_id,axis:pair.axis});
+      return {status:'review',feature_id:pair.feature_id,axis:pair.axis};
+    }
+  }),math=geometry(record,rules);
   const block=(code,items)=>{if(items?.length)issues.push({code,items});};
   block('UNREAD_TILES',r.pending);block('UNREAD_LABELS',unread);block('QUESTIONS',r.questions);
   block('UNBOUND',r.unbound);block('GAPS',p.gaps);block('MISSING',record.audit.missing);

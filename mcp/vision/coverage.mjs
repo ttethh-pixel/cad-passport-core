@@ -1,0 +1,227 @@
+import {PNG} from 'pngjs';
+import {createHash} from 'node:crypto';
+import {tiles} from '../vision-sweep.mjs';
+import {dimensions} from './graphics.mjs';
+import {coverage116} from './recheck116.mjs';
+import {center,contains,clip,cropTransform,labelCrop,valid} from './regions.mjs';
+import {parseMark,mapRows} from './batch.mjs';
+import {catalogue} from './shape.mjs';
+
+const key=b=>b.join(',');
+const inside=([x,y,w,h],b)=>contains(b,[x,y])&&contains(b,[x+w-1,y+h-1]);
+function bounds(src,boxes,pad){
+ return clip(Math.min(...boxes.map(b=>b[0]))-pad,Math.min(...boxes.map(b=>b[1]))-pad,
+   Math.max(...boxes.map(b=>b[0]+b[2]))+pad,Math.max(...boxes.map(b=>b[1]+b[3]))+pad,src);
+}
+function window(src,box){
+ const [x,y,width,height]=valid(box,src);
+ const scale=Math.min(1,1600/Math.max(width,height));
+ const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
+ const img=new PNG({width:w,height:h});
+ if(scale===1)PNG.bitblt(src,img,x,y,w,h,0,0);
+ else for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  const from=4*((y+Math.floor(j*height/h))*src.width+x+Math.floor(i*width/w));
+  src.data.copy(img.data,4*(j*w+i),from,from+4);
+ }
+ return {box,png:PNG.sync.write(img).toString('base64'),...cropTransform(box,0,scale),width:w,height:h,
+   source_from_image:[[width/w,0,x],[0,height/h,y]]};
+}
+export function mapSheet(r,src,found,g){
+ const plan=tiles(src);
+ const views=[...r.body.passport.views.filter(v=>v.reviewed&&['view','section','detail'].includes(v.kind)),...g.views];
+ const hints=coverage116({material:{views}},src);
+ const zones=[],unique=new Set();
+ function add(box,kind,view){
+  if(unique.has(key(box)))return;
+  unique.add(key(box));
+  zones.push({id:'z'+(zones.length+1),box,kind,view_id:view?.id,raw_box:view?.box,labels:[],status:'pending'});
+ }
+ const margin=Math.max(28,Math.round(Math.min(src.width,src.height)*.055));
+ for(const v of views)add(bounds(src,[v.box],margin),v.kind??v.kind_hint,v);
+ const byId=new Map(g.segments.map(s=>[s.id,s]));
+ const lines=dimensions(src,g,found);
+ const labels=[];
+ const seen=new Set();
+ for(const [index,l] of found.entries()){
+  if(seen.has(key(l.box)))continue;
+  seen.add(key(l.box));
+  const o=lines[index]?.options?.[0],endpoints=[...(o?.anchors??[])];
+  for(const id of o?.extensions??[]){
+   const line=byId.get(id);
+   if(line)endpoints.push(line.a,line.b);
+  }
+  const near=bounds(src,[l.box],Math.max(24,Math.min(l.box[2],l.box[3])));
+  for(const s of g.segments)if(s.axis==='oblique'&&(contains(near,s.a)||contains(near,s.b)))endpoints.push(s.a,s.b);
+  const rims=g.circles.filter(c=>c.radius<margin*2&&endpoints.some(([x,y])=>
+    Math.abs(Math.hypot(x-c.center[0],y-c.center[1])-c.radius)<14))
+    .map(({center:[x,y],radius:t})=>[x-t,y-t,2*t,2*t]);
+  const context=bounds(src,[l.box,...rims,...endpoints.map(([x,y])=>[x,y,1,1])],Math.max(margin,Math.min(160,Math.round(l.box[2]*.3))));
+  labels.push({id:l.id,box:l.box,context,anchors:o?.anchors,extensions:o?.extensions});
+ }
+ // Each uncovered pixel is in at least one original overlapping tile.
+ for(const box of plan)if(!zones.some(z=>inside(box,z.box)))add(box,'fallback');
+ for(const l of labels){
+  let owner=zones.find(z=>inside(l.context,z.box))??zones.find(z=>inside(l.box,z.box));
+  if(!owner){add(l.context,'callout');owner=zones.find(z=>inside(l.box,z.box))}
+  owner.labels.push(l.id);l.zone=owner.id;
+ }
+ const evidence=[];
+ for(const c of g.circles.filter(c=>c.support>=.8)){
+  const zone=zones.find(z=>contains(z.box,c.center));
+  if(!zone)continue;
+  const [x,y]=c.center,t=c.radius;
+  if(evidence.some(e=>Math.hypot(e.center[0]-x,e.center[1]-y)<3&&Math.abs(e.radius-t)<3))continue;
+  evidence.push({id:'circle'+(evidence.length+1),zone:zone.id,center:c.center,radius:t,
+   box:clip(x-t,y-t,x+t+1,y+t+1,src),kind:'circle_candidate',status:'unresolved'});
+ }
+ return {sha256:r.source.sha256,zones,labels,evidence,hints,claims:[],retries:[],complete:false};
+}
+export function statement(c){
+ const raw=c.text,mark=parseMark(raw);
+ const thread=raw.match(/(?:^|\s|[x×])([MМ]\s*\d+(?:[.,]\d+)?(?:[x×]\d+(?:[.,]\d+)?)?(?:-\w+)?)/iu);
+ const standard=raw.match(/(?:ГОСТ|ISO|DIN|ASME)\s*[\w.:-]+/iu);
+ return {role:c.role,source:c.id,box:c.box,raw,origin:'read',mark,thread:thread?.[1],standard:standard?.[0],
+  through:mark?.through??(/\bTHR(?:U|OUGH)\b|сквоз/iu.test(raw)||undefined),
+  tolerance:raw.match(/±\s*\d+(?:[.,]\d+)?/u)?.[0],status:c.role==='note'&&raw!=='?'||c.role==='reference'?'not_dimension':
+   mark&&['size','location'].includes(c.role)?'accepted_reading':'disputed'};
+}
+export function ledger(r,m){
+ const byBox=new Map();
+ for(const c of r.ocr.candidates){
+  const k=key(c.box);if(!byBox.has(k))byBox.set(k,[]);byBox.get(k).push(statement(c));
+ }
+ return m.labels.map(l=>{
+  const readings=byBox.get(key(l.box))??[];
+  // Keep nearby continuation lines as evidence only. Never infer a binding from proximity.
+  const [x,y,w,h]=l.box;
+  const notes=readings[0]?.mark?.pitch_diameter_mm?r.ocr.candidates.filter(c=>c.role==='note'&&
+   Math.abs(c.box[0]-x)<h&&c.box[1]>=y+h&&c.box[1]<=y+2.5*h&&c.box[2]<=w+h&&
+   /^(?:EQUALLY SPACED|РАВНОМЕРНО)$/iu.test(c.text.trim())):[];
+  const continuation=notes.map(c=>({source:c.id,raw:c.text,box:c.box,status:'candidate'}));
+  return {id:l.id,zone:l.zone,box:l.box,readings,...(continuation.length&&{continuation}),status:readings.length===1?readings[0].status:'disputed'};
+ });
+}
+export function semantic(r,m=r.ocr?.managed_reading?.coverage){
+ if(!m)return [];
+ const issues=[],marks=catalogue(r);
+ if(!m.complete||m.zones.some(z=>z.status==='pending'))issues.push({code:'ZONE_SWEEP_PENDING'});
+ for(const z of m.zones)if(z.status==='unreadable'||z.status==='excluded'&&!z.reason?.trim())issues.push({code:'ZONE_UNRESOLVED',zone:z.id});
+ for(const l of ledger(r,m)){
+  if(l.readings.some(t=>t.thread)){
+   if(!r.body.features.some(f=>f.thread?.source_ref===l.readings[0].source))issues.push({code:'THREAD_SOURCE_UNBOUND',id:l.id,zone:l.zone});
+  }
+  else if(l.readings.some(t=>(['size','location'].includes(t.role)&&!t.mark)))
+   issues.push({code:'UNSUPPORTED_CALLOUT',id:l.id,zone:l.zone});
+  const [t]=l.readings;
+  if(t?.mark?.pitch_diameter_mm){
+   const bound=(op,key,suffix,value)=>{
+    const f=r.body.features.find(x=>x.id===op.feature_id);
+    const param=Object.entries(f?.parameters??{}).find(([k])=>op[key]===op.feature_id+'.'+k)?.[1];
+    return param?.source_ref===t.source+suffix&&param.value===value;
+   };
+   if(!r.body.passport.engineering?.construction?.some(op=>op.type==='pattern'&&
+     bound(op,'diameter','',t.mark.value_mm)&&bound(op,'count','.count',t.mark.quantity)&&
+     bound(op,'pcd','.pcd',t.mark.pitch_diameter_mm)&&(!t.through||op.through===true)))
+    issues.push({code:'INCOMPLETE_PATTERN_BINDING',id:l.id,source:t.source});
+  }
+  if(l.status==='disputed')issues.push({code:'UNRESOLVED_CALLOUT',id:l.id,zone:l.zone});
+ }
+ for(const e of m.evidence){
+  if(e.status==='excluded'&&e.reason?.trim())continue;
+  const f=r.body.features.find(f=>f.id===e.feature_id);
+  if(e.status!=='linked'||!f||!f.view_ids.some(id=>r.body.passport.views.some(v=>v.reviewed&&v.id===id&&contains(v.box,center(e.box)))))
+   issues.push({code:'UNACCOUNTED_FEATURE',id:e.id,zone:e.zone,status:e.status});
+ }
+ for(const claim of m.claims){
+  const inputs=claim.refs.map(ref=>marks.find(m=>m.ref===ref));
+  if(!inputs.length||inputs.some(v=>!v)||claim.origin==='unknown')issues.push({code:'UNPROVED_CLAIM',id:claim.id});
+  else if(claim.origin==='computed'){
+   const [a,b]=inputs;
+   if(inputs.length!==2||a.unit!==b.unit||a.ref===b.ref||!['sum','sub'].includes(claim.formula)||
+    Math.abs((claim.formula==='sum'?a.value+b.value:a.value-b.value)-claim.value)>1e-6)
+    issues.push({code:'INVALID_FORMULA',id:claim.id});
+   // Arithmetic establishes only a scalar, never the existence of a geometric feature.
+   if(claim.kind!=='scalar')issues.push({code:'UNPROVED_GEOMETRIC_MEANING',id:claim.id});
+  }else if(claim.origin!=='read'||inputs.length!==1||inputs[0].value!==claim.value||inputs[0].kind!==claim.kind)
+   issues.push({code:'READING_MISMATCH',id:claim.id});
+ }
+ return issues;
+}
+export function contextual(src,found,m,id){
+ const l=m.labels.find(t=>t.id===id),item=found.find(v=>v.id===id);
+ if(!l||!item)return [];
+ const images=[{label_id:id,purpose:'supports',...window(src,l.context)}];
+ if(Math.min(...l.box.slice(2))<42||m.retries.includes(id))
+  images.push({...labelCrop(src,{...item,reading_box120:undefined}),purpose:'detail'});
+ return images;
+}
+export async function zones(store,r,a,base,src,found,g){
+ const session=r.ocr.managed_reading;
+ const m=structuredClone(session.coverage??mapSheet(r,src,found,g));
+ const fail=status=>({...base,status,fragments:[]});
+ if(m.sha256!==r.source.sha256)return fail('COVERAGE_SOURCE_CHANGED');
+ const ticket=createHash('sha256').update(JSON.stringify([session.token,r.revision,m.sha256,'zones'])).digest('hex').slice(0,24);
+ const writing=['zone_submit','zone_detail','zone_resolve','inventory'].includes(a.action);
+ if(writing&&a.ticket!==ticket)return fail('COVERAGE_STALE');
+ let recovered=[];
+ if(a.action==='zone_resolve'){
+  const entry=ledger(r,m).find(l=>l.id===a.label_id);
+  if(!entry||!m.retries.includes(entry.id)||m.responses?.[entry.id]||entry.status!=='disputed')return fail('RECHECK_NOT_REQUIRED');
+  let row;
+  try{[row]=mapRows([entry],a.rows)}catch{return fail('INVALID_DETAIL_ROW')}
+  m.responses??={};
+  m.responses[entry.id]={before:entry.readings,text:row.text,role:row.role,revision:r.revision};
+  if(entry.readings.length===1&&entry.readings[0].raw==='?'&&row.mark?.value_mm>0&&['size','location'].includes(row.role)&&!r.body.ignored_ids?.includes(entry.readings[0].source)){
+   recovered=[{text:row.text,kind:row.kind,role:row.role,detected:true,box:entry.box}];
+   const c=r.ocr.candidates.find(c=>c.id===entry.readings[0].source);
+   if(c.kind!=='note'||c.source!=='model_vision')return fail('UNSAFE_RECOVERY');
+   m.callouts=ledger({...r,ocr:{...r.ocr,candidates:r.ocr.candidates.map(x=>x===c?{...x,...recovered[0]}:x)}},m);
+  }
+ }
+ if(a.action==='zone_detail'){
+  if(!m.complete)return fail('ZONE_SWEEP_PENDING');
+  const entry=ledger(r,m).find(l=>l.id===a.label_id);
+  if(entry?.status!=='disputed'||m.retries.includes(a.label_id))return fail('RECHECK_NOT_REQUIRED');
+  m.retries.push(a.label_id);
+ }
+ if(a.action==='zone_submit'){
+  const zone=m.zones.find(z=>z.status==='pending');
+  if(!zone||zone.id!==a.zone_id||!['read','unreadable','excluded'].includes(a.outcome)||!a.observation?.trim()||a.observation.length>600)return fail('ZONE_REPORT_REQUIRED');
+  zone.status=a.outcome;zone.reason=a.observation.trim();
+  for(const item of a.visible??[]){
+   if(!['cavity','section','profile','hole','other'].includes(item.kind)||!inside(valid(item.box,src),zone.box))return fail('INVALID_FEATURE_REGION');
+   if(!m.evidence.some(e=>key(e.box)===key(item.box)&&e.kind===item.kind))
+    m.evidence.push({zone:zone.id,id:'visible'+(m.evidence.length+1),box:item.box,kind:item.kind,status:'unresolved'});
+  }
+ }
+ if(a.action==='inventory'){
+  if(!m.complete)return fail('ZONE_SWEEP_PENDING');
+  for(const item of a.entries??[]){
+   const e=m.evidence.find(t=>t.id===item.id);
+   if(!e||!['linked','unsupported','unresolved','excluded'].includes(item.status)||!item.reason?.trim()||item.reason.length>300)return fail('INVALID_FEATURE_REPORT');
+   Object.assign(e,{status:item.status,reason:item.reason,feature_id:item.feature_id});
+  }
+  for(const claim of a.claims??[]){
+   if(!claim.id||!Array.isArray(claim.refs)||!Number.isFinite(claim.value)||typeof claim.kind!=='string')return fail('INVALID_CLAIM');
+   const v={id:claim.id,refs:claim.refs,value:claim.value,kind:claim.kind,formula:claim.formula,origin:claim.origin};
+   const i=m.claims.findIndex(t=>t.id===claim.id);if(i<0)m.claims.push(v);else m.claims[i]=v;
+  }
+ }
+ const next=m.zones.find(z=>z.status==='pending');
+ m.complete=!next;
+ if(!recovered.length)m.callouts=ledger(r,m);
+ if(!session.coverage||writing&&JSON.stringify(m)!==JSON.stringify(session.coverage)){
+  const readingSession={...session,phase:next?'coverage':'cross_review',coverage:m};
+  const saved=await store.addModelReadings(r.drawing_id,r.revision,recovered,{readingSession,recoverUnread:!!recovered.length});
+  const current=await store.get(r.drawing_id);
+  if(saved.revision!==current.revision)return fail('COVERAGE_STALE');
+  const response=await zones(store,current,{action:'coverage'}, {...base,revision:saved.revision},src,found,g);
+  if(a.action==='zone_detail')return {...response,status:'ZONE_DETAIL',fragments:contextual(src,found,m,a.label_id)};
+  return response;
+ }
+ const common={...base,ticket,zone_count:m.zones.length,remaining:m.zones.filter(z=>z.status==='pending').length};
+ if(next)return {...common,status:'ZONE_REQUIRED',zone:next,evidence:m.evidence.filter(e=>e.zone===next.id),fragments:[{zone:next.id,...window(src,next.box)}],
+  instruction:'Осмотри всю область, включая пропущенные выноски и полости. zone_submit с ticket, zone_id, outcome, observation и visible.'};
+ return {...common,status:'COVERAGE_RECORDED',fragments:[],evidence:m.evidence,disputed:ledger(r,m).filter(l=>l.status==='disputed'&&!m.retries.includes(l.id)).map(l=>l.id),awaiting_response:m.retries.filter(id=>!m.responses?.[id]),
+  issues:semantic(r,m),instruction:'Обход учтён. Это не подтверждение геометрии. inventory для признаков, next для очереди.'};
+}

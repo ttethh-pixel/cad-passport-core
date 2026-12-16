@@ -1,3 +1,7 @@
+import {dimensionGraph} from './graph.mjs';
+import {verifyDimensionBindings} from './dimension-bindings.mjs';
+import {zones,mapSheet,contextual} from './coverage.mjs';
+import {humanReview,unresolved,cachedQuestion} from './human-review.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mapRows,pages,renderBatch} from './batch.mjs';
 import {review} from '../vision-sweep.mjs';
@@ -16,8 +20,8 @@ export function selectReadingSource(store,id){
  else if(current.id!==id)scopes.set(store,{ambiguous:true});
 }
 
-export async function managedReading(store,a,{source,labels,run}){
- if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding'].includes(a.action))
+export async function managedReading(store,a,{source,labels,drawing,run}){
+ if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','coverage','zone_submit','zone_detail','zone_resolve','inventory'].includes(a.action))
   return stateCode('READING_ACTION_REQUIRED','Укажи действие для текущего сеанса.');
  let state=scopes.get(store);
  const explicit=a.action==='open'||a.action==='resume';
@@ -38,9 +42,14 @@ export async function managedReading(store,a,{source,labels,run}){
  if(!state?.id)return stateCode('READING_CONTEXT_REQUIRED','Выбери паспорт через open с его ID и SHA-256 или восстанови через resume.');
  let record=await store.get(state.id);
  if(record.ocr?.reading_mode!=='model_vision')return stateCode('READING_CONTEXT_MISMATCH','Этот паспорт не использует чтение моделью.');
+ if(['ask_dimension','answer_dimension'].includes(a.action)&&!record.ocr.managed_reading)return stateCode('READING_CONTEXT_REQUIRED','Сначала next.');
  if(!record.ocr.managed_reading){
   if(a.action==='submit'||a.action==='repair_binding')return stateCode('READING_CONTEXT_REQUIRED','Сначала запроси next. Ничего не записано.');
-  const readingSession={token:record.drawing_id+'/'+randomUUID(),retry:[],binding_attempts:[]};
+  const readingSession={phase:'primary',queue:[],token:record.drawing_id+'/'+randomUUID(),retry:[],binding_attempts:[]};
+  if(!Object.keys(record.ocr.sweep??{}).length){
+   const context=await source(store,record);
+   readingSession.coverage=mapSheet(record,context.src,await labels(context),await drawing(context));
+  }
   try{await store.addModelReadings(record.drawing_id,record.revision,[],{readingSession});}
   catch(error){if(!revisionConflict(error))throw error;}
   record=await store.get(state.id);
@@ -48,6 +57,33 @@ export async function managedReading(store,a,{source,labels,run}){
  const base={drawing_id:record.drawing_id,revision:record.revision,resume_token:record.ocr.managed_reading.token,
   ready_for_construction:false};
  const ref={drawing_id:record.drawing_id,revision:record.revision};
+ const session=record.ocr.managed_reading;
+ const scanning=review(record).pending.length>0;
+ const needsZones=session.coverage&&!session.coverage.complete;
+ if(['coverage','zone_submit','zone_detail','zone_resolve','inventory'].includes(a.action)||
+    needsZones&&!scanning&&!['submit','ask_dimension','answer_dimension'].includes(a.action)){
+  if(scanning)return {...base,status:'READING_NOT_COMPLETE',fragments:[],instruction:'Заверши надписи через next.'};
+  const context=await source(store,record);
+  return zones(store,record,a,base,context.src,await labels(context),session.coverage?null:await drawing(context));
+ }
+ const local=async(revision,parameter)=>{
+  const current=await store.get(record.drawing_id);
+  if(current.revision!==revision)throw Object.assign(Error('stale'),{code:'PASSPORT_REVISION_MISMATCH'});
+  const ctx=await source(store,current),g=await drawing(ctx),proofs={};
+  const issues=verifyDimensionBindings(current,dimensionGraph(current,ctx.src,g),g,catalogue(current),ctx.src,proofs,parameter);
+  if(!proofs.evaluated)issues.push({code:'DIMENSION_BINDING',parameter,expected_refs:[],candidates:[],reason:'SUPPORT_NOT_ESTABLISHED'});
+  return {revision,issues,scope:parameter,ready_for_construction:false};
+ };
+ const human=(checked)=>humanReview(store,record,a,base,{source,run,local,repair:async(latest,parameter,ref,checked)=>{
+  const ctx={...base,revision:latest.revision};
+  const ticket=await repairBinding(store,latest,{parameter},ctx,run,source,checked,a.action==='answer_dimension'?local:undefined);
+  if(!ticket.binding_ticket)return ticket;
+  return repairBinding(store,latest,{parameter,ref,binding_ticket:ticket.binding_ticket},ctx,run,source,checked,a.action==='answer_dimension'?local:undefined);
+ }},checked);
+ if(['ask_dimension','answer_dimension'].includes(a.action)||a.action==='verify'&&
+  (cachedQuestion(record)||review(record).pending.length||record.ocr.managed_reading.queue?.length))return human();
+ if(['resume','next'].includes(a.action)&&!review(record).pending.length&&
+    (unresolved(record)||record.ocr.managed_reading.queue?.length))return human();
  const actions={catalogue:'tflex_shape_catalogue',assess:'tflex_assess_shape',commit:'tflex_commit_shape',verify:'tflex_verify_passport'};
  if(actions[a.action]){
   const pending=review(record).pending;
@@ -56,16 +92,28 @@ export async function managedReading(store,a,{source,labels,run}){
   if(['assess','commit'].includes(a.action)&&a.draft_ticket!==draftTicket)
    return {...base,status:'DRAFT_CONTEXT_CHANGED',instruction:'Запроси catalogue и проверь черновик по текущему листу. Запись не выполнена.'};
   const result=await run(actions[a.action],{...ref,...(a.draft!==undefined&&{draft:a.draft})});
-  if(a.action==='verify'&&result.compilation?.scenario?.issues?.length)return {...base,...result,status:'SCENARIO_BLOCKED',ready_for_construction:false,fragments:[],
+  if(a.action==='verify'){
+   if(result.compilation?.scenario?.issues?.length)return {...base,...result,status:'SCENARIO_BLOCKED',ready_for_construction:false,fragments:[],
     instruction:'Остановись. Ошибка выпуска сценария. Сохрани паспорт без повторного чтения и опроса.'};
-  if(a.action==='verify')return {...base,...result,fragments:[]};
+   if(unresolved(record)||result.issues.some(i=>i.code==='DIMENSION_BINDING'))return human(result);
+   return {...base,...result,fragments:[]};
+  }
   if(a.action!=='commit')return {...base,...result,draft_ticket:draftTicket};
   return {...base,...result};
  }
  if(a.action==='repair_binding')return repairBinding(store,record,a,base,run,source);
  const context=await source(store,record);
  const found=await labels(context);
- return readingPacket(store,record,a,base,context.src,found,explicit);
+ const response=await readingPacket(store,record,a,base,context.src,found,explicit);
+ if(response.status==='READING_COMPLETE'&&needsZones){
+  const result=await managedReading(store,{action:'coverage'},{source,labels,drawing,run});
+  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors};
+ }
+ if(response.status==='READING_COMPLETE'&&record.ocr.managed_reading.queue?.length){
+  const result=await managedReading(store,{action:'verify'},{source,labels,drawing,run});
+  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors};
+ }
+ return response;
 }
 
 function replaceStepSource(body,id,parameter,ref){
@@ -103,10 +151,10 @@ function replaceStepSource(body,id,parameter,ref){
  return true;
 }
 
-async function repairBinding(store,record,a,base,run,source){
+async function repairBinding(store,record,a,base,run,source,checkedBefore,local){
  const state=record.ocr.managed_reading;
  const ref={drawing_id:record.drawing_id,revision:record.revision};
- const result=await run('tflex_verify_passport',ref);
+ const result=checkedBefore??await run('tflex_verify_passport',ref);
  const problem=result.issues.find(i=>i.code==='DIMENSION_BINDING'&&i.parameter===a.parameter);
  if(!problem)return {...base,status:'BINDING_NOT_PENDING',ready_for_construction:result.ready_for_construction};
  const ticket=hash([state.token,record.revision,problem.parameter,problem.expected_refs,problem.candidates]);
@@ -145,8 +193,8 @@ async function repairBinding(store,record,a,base,run,source){
   if(!revisionConflict(error))throw error;
   return {...base,status:'BINDING_CONTEXT_CHANGED',issue:problem};
  }
- const checked=await run('tflex_verify_passport',{...ref,revision:saved.revision});
- return {...base,revision:saved.revision,status:'BINDING_RECHECKED',ready_for_construction:checked.ready_for_construction,
+ const checked=local?await local(saved.revision,a.parameter):await run('tflex_verify_passport',{...ref,revision:saved.revision});
+ return {...base,cross_view:checked.cross_view,revision:saved.revision,status:'BINDING_RECHECKED',ready_for_construction:checked.ready_for_construction,
   issues:checked.issues,fragments:[]};
 }
 
@@ -190,11 +238,11 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  if(a.action==='frame'){
   const item=packet[a.row-1];
   if(!item||a.ticket!==ticket)return {...form,status:'READING_CONTEXT_CHANGED',fragments:[]};
-  return {...form,status:'READING_FRAME',fragments:renderBatch(src,[item],true)};
+  return {...form,status:'READING_FRAME',fragments:state.coverage?contextual(src,found,state.coverage,item.id):renderBatch(src,[item],true)};
  }
  if(a.action!=='submit'&&packet.length){
   const show=a.action==='next'&&!retries.length;
-  return {...form,status:retries.length?'READING_REPAIR_ROW':'READING_ROWS',fragments:show?renderBatch(src,packet):[],
+  return {...form,status:retries.length?'READING_REPAIR_ROW':'READING_ROWS',fragments:show?(state.coverage?packet.flatMap(item=>contextual(src,found,state.coverage,item.id)):renderBatch(src,packet)):[],
    instruction:explicit?'Контекст восстановлен. Запроси next или frame для нужной строки.':'Отправь ticket и rows через submit. Для пустой вырезки укажи role=unknown и text=?.'};
  }
  if(a.action==='submit'&&(!Array.isArray(a.rows)||a.rows.length>packet.length))
@@ -211,7 +259,7 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  const old=ocr.sweep?.[tile];
  const observation=[...new Set([old?.observation,typeof a.observation==='string'&&a.observation.trim()].filter(Boolean))].join(' / ').slice(-2000);
  const row={...old,observation:observation||'Модель осмотрела выданные рамки.',more};
- const readingSession={...state,retry:retries.length?[]:errors,receipt:{ticket}};
+ const readingSession={...state,phase:!more&&current.pending.length===1?(state.coverage?'coverage':'cross_review'):'primary',retry:retries.length?[]:errors,receipt:{ticket}};
  const normalized=readings.map(r=>({text:r.text,kind:r.kind,role:r.role,detected:true,box:r.verifiedBox}));
  let saved;
  try{saved=await store.addModelReadings(r.drawing_id,r.revision,normalized,{index:tile,row,readingSession,

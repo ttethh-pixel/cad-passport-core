@@ -1,4 +1,6 @@
 import {threadSources} from './scenario-trace.mjs';
+import {semantic} from './coverage.mjs';
+import {plateCrossCheck} from './plate-cross.mjs';
 import {unitRegions144} from './unit-regions144.mjs';
 import {saveReadingCheckpoint144,readReadingCheckpoints144,saveUnitCheckpoint144,readUnitCheckpoint144} from './reading-checkpoint144.mjs';
 import {leaderReading143} from './leader-reading143.mjs';
@@ -116,6 +118,7 @@ import {link113} from './link113.mjs';
 import {pattern113} from './pattern113.mjs';
 import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
 import {verifyDimensionBindings} from './dimension-bindings.mjs';
+import {targets,unresolved,cachedQuestion,hold} from './human-review.mjs';
 import {managedReading,selectReadingSource} from './managed-reading.mjs';
 export {selectReadingSource};
 import {reviewEvidence} from './crosscheck.mjs';
@@ -244,8 +247,14 @@ const specs={...analysisTools,
 };
 specs.tflex_read_and_continue=['Сохрани rows предыдущей пачки и сразу верни следующую. Поля как у tflex_read_batch. Начни без полей пачки.',specs.tflex_read_batch[1]];
 export function registerVision(tool,ref){
-  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку, submit принимает ticket и rows по порядку. frame возвращает только выбранную строку. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз.',{
-    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding']},
+  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку, submit принимает ticket и rows по порядку. frame возвращает только выбранную строку. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз. При ZONE_REQUIRED осмотри изображение и вызови zone_submit с ticket, zone_id, outcome, observation, visible. zone_detail только для спорного label_id. inventory сохраняет признаки и происхождение величин. Для спорного размера до оформления геометрии вызови ask_dimension с revision, resume_token, target и candidate_ids, при необходимости view_box. После HUMAN_DIMENSION_REQUIRED покажи user_message человеку и дождись ответа. Только затем answer_dimension с revision, question_id, choice (буква из choices или «По чертежу не определить») либо decision (unknown, value или binding), value и unit для числа, ref только при явном выборе источника.',{
+    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','coverage','zone_submit','zone_detail','zone_resolve','inventory']},
+    zone_id:str,label_id:str,outcome:{type:'string',enum:['read','unreadable','excluded']},
+    visible:list(obj({kind:str,box}),32),entries:list(obj({id:str,status:str,reason:str,feature_id:str},['id','status','reason']),64),
+    claims:list(obj({id:str,refs:list(str,12),value:num,kind:str,origin:str,formula:str},['id','refs','value','kind','origin']),32),
+    revision:{type:'integer',minimum:1},question_id:{type:'string'},include_image:{type:'boolean'},
+    choice:{type:'string',maxLength:64},decision:{type:'string',enum:['value','binding','unknown']},value:{type:'number'},unit:{type:'string'},
+    target:{type:'string',enum:Object.keys(targets)},candidate_ids:{type:'array',items:{type:'string'},maxItems:8},view_box:box,
     drawing_id:{type:'string'},source_sha256:{type:'string'},resume_token:{type:'string'},ticket:{type:'string'},
     rows:{type:'array',maxItems:4,items:{type:'object',properties:{text:{type:'string'},role:{type:'string'},kind:{type:'string'}}}},row:{type:'integer',minimum:1,maximum:4},observation:{type:'string'},datum:{type:'string'},
     draft:{type:'object'},draft_ticket:{type:'string',description:'Идентификатор черновика из последнего catalogue для assess и commit.'},parameter:{type:'string'},binding_ticket:{type:'string'},ref:{type:'string'},frame:{type:'boolean'},candidate_id:{type:'string'}
@@ -257,6 +266,9 @@ export const isVision=name=>name==='tflex_passport_reading'||Object.hasOwn(specs
 let cached;
 const approved=new Map();
 export function requireVerified(r){
+  if(semantic(r).length)throw Error('INCOMPLETE_SHEET_REVIEW');
+  if(r.ocr?.managed_reading?.queue?.length)throw Error('DIMENSION_QUEUE_PENDING');
+  if(unresolved(r))throw Error('HUMAN_DIMENSION_UNRESOLVED: '+unresolved(r).parameter);
   if(!r.ocr?.geometry_review)throw Error('PASSPORT_REVIEW_REQUIRED: import legacy evidence with tflex_fork_passport');
   if(approved.get(r.drawing_id)!==r.revision)
     throw Error('PASSPORT_REVIEW_REQUIRED: tflex_verify_passport for current revision');
@@ -324,9 +336,9 @@ export async function resolveLabels(store,a){
     return {...t,verifiedBox:l.box};
   })};
 }
-export async function runVision(store,name,a,preview){
+export async function runVision(store,name,a,preview,answerCheck=false){
   if(name==='tflex_passport_reading'){
-    const result=await managedReading(store,a,{source,labels,run:(tool,args)=>runVision(store,tool,args,preview)});
+    const result=await managedReading(store,a,{source,labels,drawing,run:(tool,args)=>runVision(store,tool,args,preview,a.action==='answer_dimension')});
     return {fragments:[],...result};
   }
   const r=await store.get(a.drawing_id);
@@ -339,7 +351,10 @@ export async function runVision(store,name,a,preview){
     if(enabled114('compact')&&a.phase==='initial'&&f.action==='retry')f.compact_instruction=compactInstruction;
     return {...base,...f};
   }
-  if(name==='tflex_verify_passport')approved.delete(r.drawing_id);
+  if(name==='tflex_verify_passport'){
+    approved.delete(r.drawing_id);
+    if(!answerCheck&&cachedQuestion(r)&&!a.pairs?.length&&!a.sections?.length&&!a.rules?.length)return {...base,...hold(cachedQuestion(r))};
+  }
   if(name==='tflex_review_bindings')return {...base,...draftBindings(r,a.rows)};
   if(name==='tflex_review_rules')return {...base,...checkRules(r,a.rules)};
   if(name==='tflex_review_candidate_plan')return {...base,...examine(r,a)};
@@ -1020,7 +1035,15 @@ export async function runVision(store,name,a,preview){
     }
     const analysis=await graph();
     if(ir){
-      const bindings=verifyDimensionBindings(r,analysis,await drawing(c),catalogue(r),c.src);
+      const proofs={},marks=catalogue(r),geometry=await drawing(c);
+      const bindings=verifyDimensionBindings(r,analysis,geometry,marks,c.src,proofs);
+      result.cross_view=plateCrossCheck(r,analysis,geometry,marks,c.src,proofs.plate);
+      if(result.cross_view&&!result.cross_view.verified&&['SECOND_SPAN_CONFLICT','AMBIGUOUS_SECOND_SPAN','PROJECTED_SIZE_CONFLICT'].includes(result.cross_view.reason)&&
+        !bindings.some(i=>i.parameter===result.cross_view.parameter)){
+        const x=result.cross_view;
+        bindings.push({code:'DIMENSION_BINDING',parameter:x.parameter,reason:x.reason,views:x.view_ids,
+          candidates:[{id:x.ref,view_id:x.pair.first.view_id}],expected_refs:[]});
+      }
       result.issues.push(...bindings);
       if(bindings.length)result.ready_for_construction=false;
     }
@@ -1069,6 +1092,18 @@ export async function runVision(store,name,a,preview){
       if(result.solver.status!=='consistent_candidate'){
         result.issues.push({code:'SOLVER_REVIEW'});result.ready_for_construction=false;
       }
+    }
+    const gaps=semantic(r);
+    if(gaps.length){result.issues.push(...gaps);result.ready_for_construction=false}
+    if(r.ocr?.managed_reading?.queue?.length){
+      result.ready_for_construction=false;
+      result.issues.push({code:'DIMENSION_QUEUE_PENDING'});
+    }
+    const pending=unresolved(r);
+    if(pending){
+      result.ready_for_construction=false;
+      result.issues.push({code:'HUMAN_DIMENSION_UNRESOLVED',question_id:pending.id,parameter:pending.parameter,
+        question:pending.text,area:pending.fallback,decision:pending.decisions.at(-1)?.scope});
     }
     if(result.ready_for_construction&&(await store.get(r.drawing_id)).revision===r.revision)approved.set(r.drawing_id,r.revision);
     else {

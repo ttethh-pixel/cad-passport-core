@@ -28,7 +28,7 @@ function sourceField(key){
  return 'value';
 }
 
-export function verifyDimensionBindings(record,graph,geometry,marks,src){
+export function verifyDimensionBindings(record,graph,geometry,marks,src,proofs={},only){
  const {passport,features}=record.body,ir=passport.engineering;
  if(!record.ocr?.geometry_review||!ir)return [];
  const parameters=new Map(features.flatMap(f=>Object.entries(f.parameters).map(([key,p])=>[f.id+'.'+key,{p,f}])));
@@ -45,6 +45,7 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src){
  };
  const refs=new Map();
  for(const [key,{p}] of parameters){
+  if(only&&key!==only)continue;
   const ids=p.candidate_ids??[];
   if(ids.length!==1){
    if(ids.length>1)issue(key,'AMBIGUOUS_SOURCE',ids);
@@ -64,6 +65,8 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src){
  const leaves=value=>Array.isArray(value)?value.slice(1).flatMap(leaves):typeof value==='string'?[value]:[];
  const names=(value,fallback)=>[...new Set(leaves(value))].join(', ')||fallback;
  function check(value,expected,fallback,reason){
+  if(only&&!leaves(value).includes(only)&&fallback!==only)return;
+  if(only)proofs.evaluated=true;
   const actual=convert(value);
   if(expected!==undefined&&isDeepStrictEqual(actual,expected))return;
   if(Array.isArray(value)&&Array.isArray(expected)&&value[0]===expected[0]&&value.length===expected.length){
@@ -83,6 +86,7 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src){
  const envelope=Array.isArray(size)&&size.length===3&&size.every(n=>Number.isFinite(n)&&n>0);
  if(ops.length===2&&stock.type==='block'&&cut.type==='hole'&&cut.axis==='Z'&&cut.through===true){
   const proof=envelope&&holeDatum144({size_mm:size,ops:[['block'],['hole']]},graph,geometry,marks,views,src);
+  proofs.plate=proof;
   const [x,y]=proof?.coordinates??[];
   for(const [i,axis] of ['X','Y','Z'].entries()){
    const expected=[x?.overall_ref,y?.overall_ref,proof?.stock_projection?.thickness_ref][i];
