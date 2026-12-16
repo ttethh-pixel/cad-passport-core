@@ -1,6 +1,6 @@
 import {dimensionGraph} from './graph.mjs';
 import {verifyDimensionBindings} from './dimension-bindings.mjs';
-import {zones,mapSheet,contextual} from './coverage.mjs';
+import {zones,mapSheet,contextual,packetFrames} from './coverage.mjs';
 import {humanReview,unresolved,cachedQuestion} from './human-review.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mapRows,pages,renderBatch} from './batch.mjs';
@@ -242,7 +242,7 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  }
  if(a.action!=='submit'&&packet.length){
   const show=a.action==='next'&&!retries.length;
-  return {...form,status:retries.length?'READING_REPAIR_ROW':'READING_ROWS',fragments:show?(state.coverage?packet.flatMap(item=>contextual(src,found,state.coverage,item.id)):renderBatch(src,packet)):[],
+  return {...form,status:retries.length?'READING_REPAIR_ROW':'READING_ROWS',fragments:show?(state.coverage?packetFrames(src,found,state.coverage,packet):renderBatch(src,packet)):[],
    instruction:explicit?'Контекст восстановлен. Запроси next или frame для нужной строки.':'Отправь ticket и rows через submit. Для пустой вырезки укажи role=unknown и text=?.'};
  }
  if(a.action==='submit'&&(!Array.isArray(a.rows)||a.rows.length>packet.length))

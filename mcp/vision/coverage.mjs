@@ -147,13 +147,32 @@ export function semantic(r,m=r.ocr?.managed_reading?.coverage){
  }
  return issues;
 }
+// Pilot only. The common frame is unscaled and the ordered detail images
+// keep the original labels. frame and zone_detail remain single-target.
+export function packetFrames(src,found,m,packet,enabled=process.env.TFLEX_SHARED_CONTEXT==='1'){
+ const separate=()=>packet.flatMap(item=>contextual(src,found,m,item.id));
+ if(!enabled||packet.length<2)return separate();
+ const labels=packet.map(item=>m.labels.find(t=>t.id===item.id));
+ if(labels.some(l=>!l))return separate();
+ const contexts=labels.map(l=>l.context);
+ const box=bounds(src,contexts,0);
+ const area=b=>b[2]*b[3];
+ if(Math.max(...box.slice(2))>1600||area(box)>.8*contexts.reduce((n,b)=>n+area(b),0))return separate();
+ const rows=labels.map(({id,box:[x,y,w,h],context},i)=>({
+  row:i+1,label_id:id,box_in_image:[x-box[0],y-box[1],w,h],source_context:context
+ }));
+ const overview={purpose:'shared_supports',rows,...window(src,box)};
+ return [overview,...packet.flatMap((item,i)=>details(src,item,labels[i],m))];
+}
+function details(src,item,l,m){
+ return Math.min(...l.box.slice(2))<42||m.retries.includes(l.id)
+  ?[{...labelCrop(src,{...item,reading_box120:undefined}),purpose:'detail'}]:[];
+}
 export function contextual(src,found,m,id){
  const l=m.labels.find(t=>t.id===id),item=found.find(v=>v.id===id);
  if(!l||!item)return [];
  const images=[{label_id:id,purpose:'supports',...window(src,l.context)}];
- if(Math.min(...l.box.slice(2))<42||m.retries.includes(id))
-  images.push({...labelCrop(src,{...item,reading_box120:undefined}),purpose:'detail'});
- return images;
+ return [...images,...details(src,item,l,m)];
 }
 export async function zones(store,r,a,base,src,found,g){
  const session=r.ocr.managed_reading;
