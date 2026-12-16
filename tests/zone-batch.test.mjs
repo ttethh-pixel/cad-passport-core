@@ -83,3 +83,24 @@ test('Первый кадр доступен только при полном о
  label.context=[140,100,160,90];
  assert.equal(earlyZoneFrame(src,m,[label]),null);
 });
+
+test('При параллельном сохранении ответ использует ключ последней ревизии',async()=>{
+ const src=new PNG({width:100,height:80});
+ const box=[0,0,100,80];
+ let r={source:{sha256:'new'},drawing_id:'drawing',revision:7,body:{features:[],passport:{views:[]}},
+  ocr:{candidates:[],managed_reading:{token:'review',coverage:{sha256:'new',zones:[
+   {id:'z',box,status:'pending'}
+  ],labels:[],evidence:[],claims:[],retries:[],complete:false}}}};
+ const store={get:async()=>r,addModelReadings:async(id,revision,rows,{readingSession})=>{
+  r={...r,revision:revision+2,ocr:{...r.ocr,managed_reading:readingSession}};
+  return {revision:revision+1};
+ }};
+ const go=a=>zones(store,r,a,{revision:r.revision},src,[],null);
+ const q=await go({action:'coverage'});
+ const result=await go({action:'zone_batch',ticket:q.ticket,reports:[{zone_id:'z',outcome:'read',
+  observation:'Пустой участок листа осмотрен',visible:[],empty:true}]});
+ assert.equal(result.status,'COVERAGE_STALE');
+ assert.equal(result.next_status,'COVERAGE_RECORDED');
+ assert.equal(result.revision,9);
+ assert.equal(result.ticket,(await go({action:'coverage'})).ticket);
+});

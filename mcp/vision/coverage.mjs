@@ -277,10 +277,11 @@ export async function zones(store,r,a,base,src,found,g){
   const latest=await store.get(r.drawing_id);
   return zones(store,latest,{action:'coverage'},{...base,revision:latest.revision},src,found,g);
  };
- if(writing&&a.ticket!==ticket){
+ const staleProgress=async()=>{
   const latest=await currentProgress();
   return {...latest,status:'COVERAGE_STALE',next_status:latest.status};
- }
+ };
+ if(writing&&a.ticket!==ticket)return staleProgress();
  let zoneResult;
  let recovered=[];
  if(a.action==='zone_resolve'){
@@ -335,11 +336,10 @@ export async function zones(store,r,a,base,src,found,g){
   try{saved=await store.addModelReadings(r.drawing_id,r.revision,recovered,{readingSession,recoverUnread:!!recovered.length})}
   catch(error){
    if(error.code!=='PASSPORT_REVISION_MISMATCH'&&!/^Passport revision changed/i.test(error.message))throw error;
-   const latest=await currentProgress();
-   return {...latest,status:'COVERAGE_STALE',next_status:latest.status};
+   return staleProgress();
   }
   const current=await store.get(r.drawing_id);
-  if(saved.revision!==current.revision)return fail('COVERAGE_STALE');
+  if(saved.revision!==current.revision)return staleProgress();
   const response=await zones(store,current,{action:'coverage'}, {...base,revision:saved.revision},src,found,g);
   if(a.action==='zone_detail')return {...response,status:'ZONE_DETAIL',fragments:contextual(src,found,m,a.label_id)};
   return zoneResult?{...response,zone_accepted:zoneResult.accepted,zone_errors:zoneResult.errors}:response;
