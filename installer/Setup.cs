@@ -8,10 +8,10 @@ using System.Web.Script.Serialization;
 using System.Linq;
 
 [assembly: AssemblyTitle("T-FLEX Harness Setup")]
-[assembly: AssemblyVersion("1.15.0.0")]
+[assembly: AssemblyVersion("1.16.0.0")]
 namespace TflexSetup {
   static class Setup {
-    public const string Release="1.15.0";
+    public const string Release="1.16.0";
     static readonly string Programs=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
     static readonly string InstallPath=Path.Combine(Programs,"T-FLEX Harness",Release);
     static readonly string DshProfile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@".dsh\profiles\desktop");
