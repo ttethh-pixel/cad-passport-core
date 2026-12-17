@@ -7,7 +7,7 @@ import {initialPassportStage} from './passport-initial-stage.mjs';
 import {inspectC2cadPassport} from './c2cad-passport-rules.mjs';
 import {analyzePassportDrawing, drawingFragment, readDrawingDimensionCandidates, readDrawingRegion, readDrawingStrokes, readDrawingRadialTraces, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
-import {effectiveReadings} from './reading-source.mjs';
+import {effectiveReadings,numericGraphicsDispositions} from './reading-source.mjs';
 import {review as inspectSweep} from './vision-sweep.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
@@ -187,11 +187,12 @@ function preserveParameterEvidence(sheet,body,previous) {
   return restored;
 }
 
-export function auditPassport(sheet, {candidate_ids, features, ignored_ids, passport, allow_assumptions}, ocr) {
+export function auditPassport(sheet, {candidate_ids, features, ignored_ids, passport, allow_assumptions}, ocr, drawing_id) {
   if (!passport) throw Error('Provide views, steps and gaps for the passport.');
-  const evidenceRecord={source:sheet,ocr,body:{features,passport,candidate_ids,ignored_ids}};
+  const evidenceRecord={drawing_id,source:sheet,ocr,body:{features,passport,candidate_ids,ignored_ids}};
   const readings=effectiveReadings(evidenceRecord);
   const superseded=new Set(readings.filter(c=>c.supersedes).map(c=>c.supersedes));
+  for(const q of numericGraphicsDispositions(evidenceRecord).values())superseded.add(q.candidate_id);
   const activeIds=superseded.size?candidate_ids.filter(id=>!superseded.has(id)):candidate_ids;
   const audit = reviewDrawing(activeIds,features,ignored_ids,passport,allow_assumptions);
   const mismatches=ocrValueIssues(features,readings);
@@ -720,7 +721,7 @@ export class DrawingPassports {
     }
     const sourceOcr=readingSession?{...(previous?.ocr??ocr),managed_reading:readingSession}:previous?.ocr??ocr;
     const restored=preserveParameterEvidence(sheet,body,previous);
-    const audit=auditPassport(sheet,body,sourceOcr);
+    const audit=auditPassport(sheet,body,sourceOcr,id);
     if(restored.length)audit.restored_evidence=restored;
     if(reviewedSection)audit.reviewed_section_view=reviewedSection;
     if (checkOnly) {
@@ -870,7 +871,7 @@ export class DrawingPassports {
       candidate_ids:[...new Set([...(previous.body.candidate_ids??[]),...added,
         ...(previous.body.candidate_ids??[])])]};
     if(reviews.length)body.ignored_ids=[...new Set([...(body.ignored_ids??[]),...reviews.map(row=>row.id)])];
-    const audit=auditPassport(sheet,body,mergedOcr);
+    const audit=auditPassport(sheet,body,mergedOcr,id);
     const revision=previous.revision+1;
     const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),
       source:{...previous.source,...(previous.source?.layout_candidates?.length&&{layout_candidates:previous.source.layout_candidates})},

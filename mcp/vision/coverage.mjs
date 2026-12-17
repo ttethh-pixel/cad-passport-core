@@ -1,4 +1,4 @@
-import {effectiveReadings} from '../reading-source.mjs';
+import {effectiveReadings,numericGraphicsDispositions} from '../reading-source.mjs';
 import {PNG} from 'pngjs';
 import {createHash} from 'node:crypto';
 import {tiles} from '../vision-sweep.mjs';
@@ -12,6 +12,7 @@ import {dimensionGraph} from './graph.mjs';
 import {calloutDispositions,detectArrowDispositions} from './callout-dispositions.mjs';
 import {inventoryRepairIsCurrent} from './inventory-repair.mjs';
 import {repairedClaim} from './claim-repair.mjs';
+import {numericArrowProof,numericGraphicsQuestion,classifyNumericGraphics} from './numeric-graphics-review.mjs';
 
 const key=b=>b.join(',');
 const inside=([x,y,w,h],b)=>contains(b,[x,y])&&contains(b,[x+w-1,y+h-1]);
@@ -152,6 +153,13 @@ export function semantic(r,m=r.ocr?.managed_reading?.coverage){
   if(e.status!=='linked'||!f||!current||!f.view_ids.some(id=>r.body.passport.views.some(v=>v.reviewed&&v.id===id&&contains(v.box,center(e.box)))))
    issues.push({code:'UNACCOUNTED_FEATURE',id:e.id,zone:e.zone,status:e.status,...(!current&&{reason:'FEATURE_LINK_STALE'})});
  }
+ const numericGraphics=numericGraphicsDispositions(r,m);
+ for(const q of m.numeric_graphics_questions??[]){
+  const row=callouts.find(l=>l.id===q.label_id);
+  if(!numericGraphics.has(q.label_id)&&row?.readings.some(reading=>reading.source===q.candidate_id)&&
+     !issues.some(i=>i.code==='NUMERIC_GRAPHICS_CONFLICT'&&i.id===q.label_id))
+   issues.push({code:'NUMERIC_GRAPHICS_CONFLICT',id:q.label_id,view_id:q.view_id});
+ }
  const labels=new Map(callouts.map(l=>[l.id,l]));
  for(const original of m.claims){
   const repaired=repairedClaim(r,m,original,labels,marks);
@@ -290,7 +298,7 @@ export async function zones(store,r,a,base,src,found,g){
  if(m.sha256!==r.source.sha256)return fail('COVERAGE_SOURCE_CHANGED');
  const ticket=createHash('sha256').update(JSON.stringify([session.token,r.revision,m.sha256,'zones'])).digest('hex').slice(0,24);
  const frame=process.env.TFLEX_ZONE_BATCH!=='0'&&coverageFrame(src,m.zones);
- const writing=['zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics'].includes(a.action);
+ const writing=['zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics'].includes(a.action);
  const currentProgress=async()=>{
   const latest=await store.get(r.drawing_id);
   return zones(store,latest,{action:'coverage'},{...base,revision:latest.revision},src,found,g);
@@ -301,9 +309,23 @@ export async function zones(store,r,a,base,src,found,g){
  };
  if(writing&&a.ticket!==ticket)return staleProgress();
  let zoneResult;
- let graphics;
+ let graphics,numeric;
  let recovered=[];
- if(a.action==='review_graphics'){
+ if((a.action==='review_graphics'||a.action==='answer_graphics')&&a.label_id!==undefined){
+  const label=m.labels.find(l=>l.id===a.label_id);
+  if(!label)return fail('CALLOUT_NOT_FOUND');
+  const proof=numericArrowProof(r,m,label,src,g);
+  if(a.action==='answer_graphics'){
+   numeric=classifyNumericGraphics(m,proof,r,a);
+   if(numeric.status!=='GRAPHICS_DECISION_RECORDED')return {...fail(numeric.status),ticket};
+   if(numeric.cached)return {...base,...numeric,ticket,fragments:[]};
+  }else if(proof){
+   numeric={status:'GRAPHICS_QUESTION_REQUIRED',...numericGraphicsQuestion(m,proof,r)};
+   if(numeric.cached)return graphicsQuestionResponse(base,ticket,numeric,src,a.include_image);
+  }
+ }
+ if(a.action==='answer_graphics'&&!numeric)return fail('GRAPHICS_QUESTION_STALE');
+ if(a.action==='review_graphics'&&!numeric){
   if(!m.complete||m.zones.some(z=>z.status==='pending'))return fail('ZONE_SWEEP_PENDING');
   if(a.label_id!==undefined&&!m.labels.some(label=>label.id===a.label_id))return fail('CALLOUT_NOT_FOUND');
   const edges=dimensionGraph(r,src,g,{includeLocations:true});
@@ -387,6 +409,7 @@ export async function zones(store,r,a,base,src,found,g){
   const response=await zones(store,current,{action:'coverage'}, {...base,revision:saved.revision},src,found,g);
   if(a.action==='zone_detail')return {...response,status:'ZONE_DETAIL',fragments:contextual(src,found,m,a.label_id)};
   if(graphics)return {...response,status:'GRAPHICS_REVIEWED',graphics};
+  if(numeric)return graphicsQuestionResponse(response,response.ticket,numeric,src,a.include_image);
   return zoneResult?{...response,zone_accepted:zoneResult.accepted,zone_errors:zoneResult.errors}:response;
  }
  const common={...base,ticket,zone_count:m.zones.length,remaining:m.zones.filter(z=>z.status==='pending').length};
@@ -398,6 +421,19 @@ export async function zones(store,r,a,base,src,found,g){
   instruction:'Осмотри всю область, включая пропущенные выноски и полости. zone_submit с ticket, zone_id, outcome, observation и visible.'};
  return {...common,status:'COVERAGE_RECORDED',fragments:[],evidence:m.evidence,disputed:ledger(r,m).filter(l=>needsDetail(l)&&!m.retries.includes(l.id)).map(l=>l.id),awaiting_response:m.retries.filter(id=>!m.responses?.[id]),
   issues:semantic(r,m),instruction:'Обход учтён. Это не подтверждение геометрии. inventory для признаков, next для очереди.'};
+}
+
+function graphicsQuestionResponse(base,ticket,numeric,src,includeImage){
+ const {question}=numeric;
+ if(numeric.status!=='GRAPHICS_QUESTION_REQUIRED')return {...base,ticket,...numeric,fragments:[]};
+ return {...base,ticket,...numeric,options:['Надпись','Элемент размерной линии','По чертежу не определить'],
+  user_message:'Вид '+question.view_id+'. На первом кадре размерная линия '+question.source_label_id+' и обе её опоры. На втором кадре спорная рамка '+question.label_id+
+   '. Это надпись или элемент размерной линии? Если определить нельзя, так и укажите.',
+  fragments:includeImage===false?[]:[
+   {...window(src,question.crop),purpose:'numeric_graphics_review',label_id:question.label_id},
+   {...labelCrop(src,{id:question.label_id,box:question.box},0),purpose:'numeric_graphics_target'},
+  ],
+ };
 }
 
 export {window as coverageWindow};

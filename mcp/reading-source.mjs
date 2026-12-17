@@ -1,4 +1,5 @@
 import {isDeepStrictEqual} from 'node:util';
+import {acceptedNumericGraphics} from './numeric-graphics-source.mjs';
 
 export function readingSelection(record, selection){
  const {ocr,source,body}=record;
@@ -19,7 +20,7 @@ export function readingSelection(record, selection){
  return selection;
 }
 
-export function effectiveReadings(record){
+export function readingsBeforeGraphics(record){
  const raw=record.ocr?.candidates??[];
  const selections=record.ocr?.managed_reading?.reading_selections;
  if(!selections?.length)return raw;
@@ -28,4 +29,14 @@ export function effectiveReadings(record){
   return choice?[[choice.original.id,choice.candidate]]:[];
  }));
  return raw.map(c=>active.get(c.id)??c);
+}
+
+export function numericGraphicsDispositions(record,map=record.ocr?.managed_reading?.coverage){
+ return acceptedNumericGraphics(record,map,readingsBeforeGraphics(record));
+}
+
+export function effectiveReadings(record){
+ const readings=readingsBeforeGraphics(record);
+ const excluded=new Set([...acceptedNumericGraphics(record,record.ocr?.managed_reading?.coverage,readings).values()].map(q=>q.candidate_id));
+ return excluded.size?readings.filter(c=>!excluded.has(c.id)):readings;
 }

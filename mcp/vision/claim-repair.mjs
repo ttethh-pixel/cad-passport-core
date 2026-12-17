@@ -1,6 +1,7 @@
 import {isDeepStrictEqual} from 'node:util';
 import {bindingContextKey} from './inventory-repair.mjs';
 import {center,contains} from './regions.mjs';
+import {numericGraphicsDispositions} from '../reading-source.mjs';
 
 function claimKey(record,map,claim,label,viewId){
  const zone=map.zones.find(z=>z.view_id===viewId);
@@ -12,12 +13,13 @@ export function repairedClaim(record,map,claim,readings,marks){
  if(!repair||repair.source_sha256!==record.source.sha256||map.sha256!==record.source.sha256||!map.complete)return;
  const label=readings.get(repair.label_id);
  const mark=marks.find(m=>m.ref===repair.source_ref);
+ if(repair.graphics_question_id&&numericGraphicsDispositions(record,map).get(claim.refs[0])?.id!==repair.graphics_question_id)return;
  if(label?.status!=='accepted_reading'||label.readings.length!==1||label.readings[0].source!==mark?.candidate_id||
     !isDeepStrictEqual(mark,repair.mark)||repair.evidence_key!==claimKey(record,map,claim,label,repair.view_id))return;
  return {...claim,refs:[mark.ref],kind:mark.kind};
 }
 
-function dimensionSource(ref,{proofs,bindings,analysis}){
+export function dimensionSource(ref,{proofs,bindings,analysis}){
  const p=proofs.plate;
  if(bindings.length||!p?.leader||!p.stock_projection||!p.bore_projection)return;
  if(ref===p.callout_ref)return {view_id:p.view_id,parameter:'diameter',supports:[p.leader.tip_px,p.leader.end_px]};
@@ -47,7 +49,10 @@ export async function repairReadClaim(store,record,a,base,readings,marks,check){
   const resolved=repairedClaim(record,map,claim,labels,marks);
   return resolved?{...fail('CLAIM_LINK_REPAIRED'),source_ref:resolved.refs[0],cached:true}:fail('CLAIM_PROOF_CHANGED');
  }
- const label=labels.get(claim.refs[0]);
+ const graphics=numericGraphicsDispositions(record,map).get(claim.refs[0]);
+ if(graphics&&(a.operator_confirmed!==true||a.label_id!==graphics.source_label_id||a.ref!==graphics.source_ref))
+  return fail('CLAIM_SOURCE_CHANGE_REQUIRES_CONFIRMATION');
+ const label=labels.get(graphics?.source_label_id??claim.refs[0]);
  if(!label||label.status!=='accepted_reading'||label.readings.length!==1)return fail('CLAIM_SOURCE_NOT_PRINTED');
  const [reading]=label.readings;
  const exact=marks.filter(m=>m.candidate_id===reading.source&&m.field==='value'&&m.unit==='mm'&&isDeepStrictEqual(m.box,label.box));
@@ -63,6 +68,7 @@ export async function repairReadClaim(store,record,a,base,readings,marks,check){
  const repair=structuredClone({
   claim_id:claim.id,before:claim,label_id:label.id,source_ref:mark.ref,source_sha256:record.source.sha256,
   checked_revision:record.revision,mark,...source,evidence_key:claimKey(record,map,claim,label,source.view_id),
+  ...(graphics&&{graphics_question_id:graphics.id,operator_confirmed:true}),
  });
  const coverage={...map,claim_repairs:[...(map.claim_repairs??[]),repair]};
  try{

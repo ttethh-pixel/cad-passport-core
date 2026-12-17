@@ -1,5 +1,5 @@
 import {isDeepStrictEqual} from 'node:util';
-import {effectiveReadings} from '../reading-source.mjs';
+import {effectiveReadings,numericGraphicsDispositions} from '../reading-source.mjs';
 import {dimensionArrowEvidence} from './service-review144.mjs';
 
 const overlaps=([x,y,w,h],[u,v,a,b])=>x<u+a&&u<x+w&&y<v+b&&v<y+h;
@@ -16,7 +16,7 @@ function sourceView(record,reading,viewId){
   isDeepStrictEqual(p.source_box,reading.box)))?view:null;
 }
 export function calloutDispositions(record,map=record.ocr?.managed_reading?.coverage){
- const dispositions=new Map();
+ const dispositions=numericGraphicsDispositions(record,map);
  if(!map?.graphics_dispositions?.length||map.sha256!==record.source.sha256)return dispositions;
  const readings=effectiveReadings(record);
  const labels=new Map(map.labels.map(l=>[l.id,l]));
