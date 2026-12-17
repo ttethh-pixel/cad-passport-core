@@ -5,7 +5,7 @@ import {repairReadClaim} from './claim-repair.mjs';
 import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports,ledger,zoneFeatureKindHint,semantic} from './coverage.mjs';
 import {humanReview,answerDimensionBatch,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews,selectReading,
  openSupportQuestions,showSupportQuestions} from './human-review.mjs';
-import {checkRevision} from './passport-core/v1.mjs';
+import {checkRevision,sameSupportEvidence} from './passport-core/v1.mjs';
 import {passportScope} from './passport-context.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mapRows,pages,compactReading,renderBatch,rotatedReadingFrame} from './batch.mjs';
@@ -73,7 +73,8 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
     readingSession.coverage=mapSheet(record,src,await labels(context),await drawing(context));
    record={...record,ocr:{...record.ocr,managed_reading:readingSession}};
   }
-  const issued=await openSupportQuestions(store,record,a.candidate_ids,evidence,src,scope,a.include_image!==false);
+  const bindings=questionBindings(record,evidence.support_options??[],a.parameter);
+  const issued=await openSupportQuestions(store,record,a.candidate_ids,evidence,src,scope,a.include_image!==false,bindings);
   if(issued.resume_token)scopes.set(store,{id:record.drawing_id});
   return issued;
  }
@@ -155,7 +156,7 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
    if(latest.revision!==response.revision)return {...response,status:'REFRESH_CURRENT_REVISION'};
    const evidence=await run('tflex_shape_catalogue',{drawing_id:ref.drawing_id,revision:latest.revision,support_only:true});
    const review=await openSupportQuestions(store,latest,[response.readback.ref],evidence,context.src,
-    {...base,revision:latest.revision},a.include_image!==false);
+    {...base,revision:latest.revision},a.include_image!==false,questionBindings(latest,evidence.support_options??[]));
    if(['HUMAN_DIMENSION_REQUIRED','HUMAN_DIMENSION_UNRESOLVED'].includes(review.status))return {...review,readback:response.readback};
   }
   const observation=response.reading_observation;
@@ -215,7 +216,10 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   return applyCatalogueSupport(store,record,a,base,run,local);
  }
  const human=async checked=>{
-  const response=await humanReview(store,record,a,base,{source,run,local,repair:async(latest,parameter,ref,checked)=>{
+  const response=await humanReview(store,record,a,base,{source,run,local,
+   bindSupport:question=>scanning||needsZones?{...base,status:'READING_NOT_COMPLETE',fragments:[]}:
+    applyCatalogueSupport(store,record,{...passportScope(record),parameter:question.support_review.binding.parameter},base,run,local,question),
+   repair:async(latest,parameter,ref,checked)=>{
    const ctx={...base,revision:latest.revision};
    const ticket=await repairBinding(store,latest,{parameter},ctx,run,source,checked,a.action==='answer_dimension'?local:undefined);
    if(!ticket.binding_ticket)return ticket;
@@ -440,6 +444,23 @@ function applicableCatalogueSupports(r,options){
  });
 }
 
+function questionBindings(r,options,parameter){
+ const stock=r.body.passport.engineering?.construction?.[0];
+ if(!stock||!r.ocr.managed_reading||review(r).pending.length||
+    r.ocr.managed_reading.coverage&&!r.ocr.managed_reading.coverage.complete)return [];
+ const fields=stock.type==='block'?stock.size:[stock.height];
+ return (fields??[]).filter(field=>field&&(!parameter||parameter===field)).flatMap(field=>{
+  const p=stockParameter(r,field)?.p;
+  const ref=p?.source_ref??(p?.candidate_ids?.length===1?p.candidate_ids[0]:undefined);
+  if(!ref)return [];
+  const pairs=options.filter(o=>o.ref===ref).map(o=>supportTarget(r,field,o.id,options))
+   .filter(t=>t?.support.outer_support?.contacts?.length===2&&(t.view?.reviewed||t.inspected));
+  if(pairs.length!==1)return [];
+  const {id,...proof}=pairs[0].support;
+  return [{parameter:field,support:proof}];
+ }).filter((candidate,_,all)=>all.filter(other=>other.support.ref===candidate.support.ref).length===1);
+}
+
 function answeredDraftQuestion(q,record,mark,support){
  const target={X:'x',Y:'y',Z:'thickness'}[support.axis];
  const decision=q.decisions?.at(-1);
@@ -453,7 +474,7 @@ function answeredDraftQuestion(q,record,mark,support){
   q.options.some(o=>o.ref===mark.ref&&JSON.stringify(o.box)===JSON.stringify(mark.box));
 }
 
-async function applyCatalogueSupport(store,r,a,base,run,local){
+async function applyCatalogueSupport(store,r,a,base,run,local,question){
  const fail=status=>({...base,status,fragments:[]});
  if(!checkRevision(passportScope(r),a).ok)
   return fail('SUPPORT_CONTEXT_STALE');
@@ -461,15 +482,28 @@ async function applyCatalogueSupport(store,r,a,base,run,local){
  const ref={drawing_id:r.drawing_id,revision:r.revision};
  try{
   const data=await run('tflex_shape_catalogue',{...ref,support_only:true});
-  const picked=supportTarget(r,a.parameter,a.support_id,data.support_options??[]);
+  const options=data.support_options??[];
+  const pair=question?.support_review.binding;
+  const verified=pair&&questionBindings(r,options,a.parameter).find(candidate=>sameSupportEvidence(pair.support,candidate.support));
+  if(pair&&!verified)return fail('SUPPORT_NOT_PROVED');
+  const option=verified&&options.find(o=>sameSupportEvidence(verified.support,o));
+  const picked=supportTarget(r,a.parameter,option?.id??a.support_id,options);
   if(!picked)return fail('SUPPORT_SELECTION_MISMATCH');
   const {p,support,mark,view,inspected}=picked;
   if(!view?.reviewed&&!inspected)return fail('SUPPORT_VIEW_UNREVIEWED');
+  const state=r.ocr.managed_reading;
+  const prior=(state.questions??[]).filter(q=>answeredDraftQuestion(q,r,mark,support));
+  const validated=(state.questions??[]).map(item=>{
+   const operatorChoice=item.id===question?.id;
+   if(!operatorChoice&&!(prior.length===1&&prior[0]===item))return item;
+   const decisions=operatorChoice?[...item.decisions,{revision:r.revision+1,question_id:item.id,parameter:a.parameter,
+    actor:'human',scope:'binding',ref:mark.ref,value:mark.value,unit:mark.unit,confirmation:'selected_support_pair',
+    approval_verified:true}]:item.decisions;
+   return {...item,decisions,resolved:true,validated_revision:r.revision,validated_parameter:a.parameter,validated_support:support.id};
+  });
   if(p.status==='confirmed'){
    if(p.source_ref!==mark.ref)return {...fail('SUPPORT_ALREADY_CONFIRMED'),parameter:a.parameter};
-   const state=r.ocr.managed_reading;
-   const pending=(state.questions??[]).filter(q=>answeredDraftQuestion(q,r,mark,support));
-   if(pending.length!==1)return {...fail('SUPPORT_ALREADY_APPLIED'),parameter:a.parameter};
+   if(!question&&prior.length!==1)return {...fail('SUPPORT_ALREADY_APPLIED'),parameter:a.parameter};
    const savedProof=(state.support_applications??[]).find(proof=>proof.parameter===a.parameter&&proof.source_sha256===r.source.sha256&&
     ['ref','view_id','projection_view_id','axis','kind','anchors_px','extension_ids','outer_support'].every(key=>
      JSON.stringify(proof[key])===JSON.stringify(support[key])));
@@ -479,22 +513,19 @@ async function applyCatalogueSupport(store,r,a,base,run,local){
    // Require its saved structured proof to be independently reproduced by the current catalogue.
    const check=plainStock&&savedProof?{issues:[]}:await local(r.revision,a.parameter);
    if(check.issues.length)return {...fail('SUPPORT_NOT_PROVED'),issues:check.issues,parameter:a.parameter};
-   const [q]=pending;
-   const questions=state.questions.map(item=>item.id===q.id?{...item,resolved:true,validated_revision:r.revision,
-    validated_parameter:a.parameter,validated_support:support.id}:item);
-   const saved=await store.addModelReadings(r.drawing_id,r.revision,[],{readingSession:{...state,questions}});
+   const saved=await store.addModelReadings(r.drawing_id,r.revision,[],{readingSession:{...state,questions:validated}});
    const checked=await run('tflex_verify_passport',{...ref,revision:saved.revision});
-   return {...base,...checked,status:'DRAFT_SUPPORT_VALIDATED',question_id:q.id,parameter:a.parameter,source_ref:mark.ref,fragments:[]};
+   return {...base,...checked,status:question?'BINDING_VALIDATED':'DRAFT_SUPPORT_VALIDATED',question_id:(question??prior[0]).id,
+    parameter:a.parameter,source_ref:mark.ref,fragments:[]};
   }
   const body=revisedBinding(r,a.parameter,mark,supportLocator(support));
   if(!body)return fail('SUPPORT_PARAMETER_MISMATCH');
   if(inspected)body.passport.views.find(v=>v.id===view.id).reviewed=true;
-  const state=r.ocr.managed_reading;
-  const readingSession={...state,support_applications:[...(state.support_applications??[]),
+  const readingSession={...state,...(question&&{questions:validated}),support_applications:[...(state.support_applications??[]),
    {...support,parameter:a.parameter,revision:r.revision,source_sha256:r.source.sha256}]};
   const saved=await store.save({...body,drawing_id:r.drawing_id,expected_revision:r.revision},undefined,{readingSession});
   const checked=await run('tflex_verify_passport',{...ref,revision:saved.revision});
-  return {...base,...checked,status:'SUPPORT_APPLIED',parameter:a.parameter,source_ref:mark.ref,fragments:[],
+  return {...base,...checked,status:question?'BINDING_VALIDATED':'SUPPORT_APPLIED',parameter:a.parameter,source_ref:mark.ref,fragments:[],
    continuation:checked.ready_for_construction?{stop:'PASSPORT_VERIFIED'}:
     readingRequest({action:'verify',revision:saved.revision,resume_token:state.token})};
  }catch(error){

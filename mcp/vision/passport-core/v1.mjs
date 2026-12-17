@@ -1,4 +1,6 @@
-export const version='1.0.0';
+import {isDeepStrictEqual} from 'node:util';
+
+export const version='1.1.0';
 
 const approved=Object.freeze({ok:true});
 const reject=reason=>({ok:false,reason});
@@ -36,4 +38,10 @@ export function checkClarification(current,request,question,currentEvidenceKey){
  if(question.drawing_id!==current.drawing_id||question.source_sha256!==current.source_sha256)return reject('QUESTION_SCOPE_MISMATCH');
  if(!question.evidence_key||question.evidence_key!==currentEvidenceKey)return reject('QUESTION_EVIDENCE_CHANGED');
  return approved;
+}
+
+export function sameSupportEvidence(saved,current){
+ if(!saved||!current||current.status!=='candidate')return false;
+ return ['ref','view_id','projection_view_id','axis','kind','anchors_px','supports','extension_ids','outer_support','shaft_segments']
+  .every(key=>isDeepStrictEqual(saved[key],current[key]));
 }

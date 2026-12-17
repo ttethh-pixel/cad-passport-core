@@ -2,6 +2,19 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {humanReview,openSupportQuestions,showSupportQuestions} from '../mcp/vision/human-review.mjs';
 import {passportScope} from '../mcp/vision/passport-context.mjs';
+import {sameSupportEvidence} from '../mcp/vision/passport-core/v1.mjs';
+
+test('the support pair survives a new ID only while the geometric evidence is unchanged',()=>{
+ const pair={id:'rev-1',status:'candidate',ref:'m1',view_id:'V2',projection_view_id:'p2',axis:'X',kind:'overall',
+  anchors_px:[[21,90],[74,90]],extension_ids:['left','right'],outer_support:{contacts:[[21,70],[74,70]]}};
+ assert(sameSupportEvidence(pair,{...pair,id:'rev-2'}));
+ assert(!sameSupportEvidence(pair,{...pair,view_id:'V3'}));
+ assert(!sameSupportEvidence(pair,{...pair,axis:'Y'}));
+ assert(!sameSupportEvidence(pair,{...pair,ref:'same-value-other-readout'}));
+ assert(!sameSupportEvidence(pair,{...pair,status:'review'}));
+ assert(!sameSupportEvidence(pair,{...pair,extension_ids:['left','inner']}));
+ assert(!sameSupportEvidence(pair,{...pair,outer_support:{contacts:[[21,70],[64,70]]}}));
+});
 
 test('an addressed question preserves the reading and never proves the geometry by itself',async()=>{
  const src={width:720,height:480};
