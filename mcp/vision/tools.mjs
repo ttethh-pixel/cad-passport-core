@@ -1,3 +1,4 @@
+import {effectiveReadings} from '../reading-source.mjs';
 import {threadSources} from './scenario-trace.mjs';
 import {catalogueOffsetConflicts} from './offset-reading-review.mjs';
 import {semantic,coverageWindow} from './coverage.mjs';
@@ -248,8 +249,8 @@ const specs={...analysisTools,
 };
 specs.tflex_read_and_continue=['Сохрани rows предыдущей пачки и сразу верни следующую. Поля как у tflex_read_batch. Начни без полей пачки.',specs.tflex_read_batch[1]];
 export function registerVision(tool,ref){
-  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку, submit принимает ticket и rows по порядку. frame возвращает только выбранную строку. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз. При ZONE_REQUIRED осмотри изображение и вызови zone_submit с ticket, zone_id, outcome, observation, visible. zone_detail только для спорного label_id. inventory сохраняет признаки и происхождение величин. Для спорного размера до оформления геометрии вызови ask_dimension с revision, resume_token, target и candidate_ids, при необходимости view_box. После HUMAN_DIMENSION_REQUIRED покажи user_message человеку и дождись ответа. Только затем answer_dimension с revision, question_id, choice (буква из choices или «По чертежу не определить») либо decision (unknown, value или binding), value и unit для числа, ref только при явном выборе источника.',{
-    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory']},
+  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку, submit принимает ticket и rows по порядку. frame возвращает только выбранную строку. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз. При ZONE_REQUIRED осмотри изображение и вызови zone_submit с ticket, zone_id, outcome, observation, visible. zone_detail только для спорного label_id. После zone_resolve вызови select_reading с drawing_id, source_sha256, revision, question_id, label_id и ref из вопроса и досверки. Выбор не заменяет verify. inventory сохраняет признаки и происхождение величин. Для спорного размера до оформления геометрии вызови ask_dimension с revision, resume_token, target и candidate_ids, при необходимости view_box. После HUMAN_DIMENSION_REQUIRED покажи user_message человеку и дождись ответа. Только затем answer_dimension с revision, question_id, choice (буква из choices или «По чертежу не определить») либо decision (unknown, value или binding), value и unit для числа, ref только при явном выборе источника.',{
+    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory']},
     zone_review_ticket:str,reports:list(obj({zone_id:str,outcome:{type:'string',enum:['read','unreadable','excluded']},observation:str,empty:{type:'boolean'},visible:list(obj({kind:str,box}),32)},['zone_id','outcome','observation','visible']),32),
     zone_id:str,empty:{type:'boolean'},label_id:str,outcome:{type:'string',enum:['read','unreadable','excluded']},
     visible:list(obj({kind:str,box}),32),entries:list(obj({id:str,status:str,reason:str,feature_id:str},['id','status','reason']),64),
@@ -323,7 +324,7 @@ function pageOf(arr,a,images=false){
   return {total:arr.length,next_offset:offset+limit<arr.length?offset+limit:null,items:arr.slice(offset,offset+limit)};
 }
 function linked(r,l){
-  return r.ocr.candidates.filter(c=>contains(l.box,center(c.box))&&contains(c.box,center(l.box)));
+  return effectiveReadings(r).filter(c=>contains(l.box,center(c.box))&&contains(c.box,center(l.box)));
 }
 export async function resolveLabels(store,a){
   if(a.readings?.some(t=>'verifiedBox' in t))throw Error('Unsupported reading field');

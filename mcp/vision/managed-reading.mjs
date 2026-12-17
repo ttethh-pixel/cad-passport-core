@@ -1,7 +1,7 @@
 import {dimensionGraph} from './graph.mjs';
 import {verifyDimensionBindings} from './dimension-bindings.mjs';
 import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports} from './coverage.mjs';
-import {humanReview,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews} from './human-review.mjs';
+import {humanReview,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews,selectReading} from './human-review.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mapRows,pages,renderBatch} from './batch.mjs';
 import {review} from '../vision-sweep.mjs';
@@ -21,7 +21,7 @@ export function selectReadingSource(store,id){
 }
 
 export async function managedReading(store,a,{source,labels,drawing,run}){
- if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory'].includes(a.action))
+ if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory'].includes(a.action))
   return stateCode('READING_ACTION_REQUIRED','Укажи действие для текущего сеанса.');
  let state=scopes.get(store);
  const explicit=a.action==='open'||a.action==='resume';
@@ -61,10 +61,14 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
  const scanning=review(record).pending.length>0;
  const needsZones=session.coverage&&!session.coverage.complete;
  if(['coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory'].includes(a.action)||
-    needsZones&&!scanning&&!['submit','ask_dimension','answer_dimension'].includes(a.action)){
+    needsZones&&!scanning&&!['submit','ask_dimension','answer_dimension','select_reading'].includes(a.action)){
   if(scanning)return {...base,status:'READING_NOT_COMPLETE',fragments:[],instruction:'Заверши надписи через next.'};
   const context=await source(store,record);
   return zones(store,record,a,base,context.src,await labels(context),session.coverage?null:await drawing(context));
+ }
+ if(a.action==='select_reading'){
+  if(scanning)return {...base,status:'READING_NOT_COMPLETE',fragments:[]};
+  return selectReading(store,record,a,base,()=>run('tflex_shape_catalogue',ref),()=>source(store,record));
  }
  const local=async(revision,parameter)=>{
   const current=await store.get(record.drawing_id);

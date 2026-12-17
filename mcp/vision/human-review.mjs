@@ -5,6 +5,7 @@ import {writeFile,readFile} from 'node:fs/promises';
 import {randomUUID,createHash} from 'node:crypto';
 import {PNG} from 'pngjs';
 import {isDeepStrictEqual} from 'node:util';
+import {readingSelection} from '../reading-source.mjs';
 import {clip,valid,center,contains} from './regions.mjs';
 import {catalogue} from './shape.mjs';
 
@@ -37,7 +38,8 @@ const getParam=(r,key)=>{
 };
 function active(r){
  const s=r.ocr?.managed_reading;
- return (s?.questions??(s?.human?[s.human]:[])).filter(item=>!item.resolved);
+ return (s?.questions??(s?.human?[s.human]:[])).filter(item=>!item.resolved||item.reading_selection&&
+  !readingSelection(r,s.reading_selections?.find(choice=>choice.question_id===item.id)));
 }
 export function unresolved(r){
  return active(r)[0]??null;
@@ -101,6 +103,68 @@ export function operatorBindingReviews(r,conflicts,items){
   }}];
  });
 }
+export async function selectReading(store,r,a,base,recheck,checkSource){
+ const session=r.ocr.managed_reading;
+ const fail=(status)=>({...base,status,fragments:[]});
+ if(a.drawing_id!==r.drawing_id||a.source_sha256!==r.source.sha256||a.revision!==r.revision)
+  return fail('READING_SELECTION_STALE');
+ const q=session.questions?.find(q=>q.id===a.question_id&&q.drawing_id===r.drawing_id&&q.source_sha256===r.source.sha256);
+ const proof=q?.operator_review;
+ if(!proof||a.ref!==proof.ref)return fail('ANSWER_SUPPORT_MISMATCH');
+ const prior=session.reading_selections?.find(x=>x.question_id===q.id);
+ if(prior){
+  if(a.label_id!==prior.label_id)return fail('ANSWER_SUPPORT_MISMATCH');
+  const valid=readingSelection(r,prior);
+  if(!valid)return fail('SUPPORT_REVIEW_REQUIRED');
+  await checkSource?.();
+  return {...fail('READING_SELECTED'),candidate_id:valid.candidate.id,cached:true};
+ }
+ const decision=q.decisions.at(-1);
+ if(!decision||decision.scope!=='source_observation'||decision.confirmation!=='operator_reported'||
+    decision.ref!==proof.ref||!Number.isFinite(decision.value)||decision.unit!=='mm')
+  return fail('OPERATOR_READING_REQUIRED');
+ const coverage=session.coverage;
+ if(!coverage?.complete)return fail('SUPPORT_REVIEW_REQUIRED');
+ const detail=coverage.responses?.[a.label_id];
+ if(!detail?.review_only||detail.question_id!==q.id||detail.source_ref!==proof.ref||
+    detail.source_sha256!==r.source.sha256||detail.view_id!==proof.view_id||
+    !isDeepStrictEqual(detail.box,proof.source_box))
+  return fail('INDEPENDENT_READING_REQUIRED');
+ const rawAtBox=r.ocr.candidates.filter(c=>isDeepStrictEqual(c.box,detail.box));
+ const original=rawAtBox[0];
+ if(rawAtBox.length!==1||original.id!==proof.ref||original.kind!==detail.kind||
+    original.role!==detail.role||!['size','location'].includes(detail.role)||detail.kind!=='linear')
+  return fail('READING_SOURCES_CONFLICT');
+ const plain=/^[0-9]+(?:[.,][0-9]+)?(?:[ ]*(?:mm|мм))?$/iu;
+ if(!plain.test(detail.text)||Number.parseFloat(detail.text.replace(',','.'))!==decision.value)
+  return fail('READING_SOURCES_CONFLICT');
+ const {reading_conflicts=[],items}=await recheck();
+ const reviews=operatorBindingReviews(r,reading_conflicts,items);
+ const check=reviews.find(review=>review.question_id===q.id);
+ if(check?.status!=='SOURCE_READING_CONFLICT'||check.proposed_source.label_id!==a.label_id)
+  return fail('SUPPORT_REVIEW_REQUIRED');
+ const zone=coverage.zones.find(z=>z.view_id===proof.view_id&&z.status==='read');
+ const candidate={id:'reading-'+q.id,text:detail.text,kind:detail.kind,role:detail.role,
+  box:detail.box,source:'reconciled_observation',supersedes:original.id};
+ const selection={question_id:q.id,label_id:a.label_id,source_sha256:r.source.sha256,view_id:proof.view_id,
+  view_box:zone?.raw_box,original,candidate,checked_revision:r.revision,selected_revision:r.revision+1,
+  support:check.proposed_source,scale_readings:proof.scale_sources.map(id=>r.ocr.candidates.find(c=>c.id===id)),
+  sources:{operator:decision,addressed_readback:detail}};
+ const body={...r.body,candidate_ids:[...r.body.candidate_ids,candidate.id]};
+ const readingSession={...session,reading_selections:[...(session.reading_selections??[]),selection],
+  questions:session.questions.map(x=>x===q?{...x,resolved:true,reading_selection:candidate.id}:x)};
+ if(!readingSelection({...r,body,ocr:{...r.ocr,managed_reading:readingSession}},selection))
+  return fail('SUPPORT_REVIEW_REQUIRED');
+ try{
+  const saved=await store.save({...body,drawing_id:r.drawing_id,expected_revision:r.revision},undefined,{readingSession});
+  return {...fail('READING_SELECTED'),revision:saved.revision,candidate_id:candidate.id,source_ref:original.id,cached:false,
+   instruction:'Чтение выбрано для справочника. Перезапроси catalogue, проверь привязку в черновике и выполни verify.'};
+ }catch(error){
+  if(error.code==='PASSPORT_REVISION_MISMATCH'||/^Passport revision changed/i.test(error.message))return fail('READING_SELECTION_STALE');
+  throw error;
+ }
+}
+
 export function hold(q){
  return {status:'HUMAN_DIMENSION_UNRESOLVED',ready_for_construction:false,fragments:[],cached:true,
    issues:[{code:'HUMAN_DIMENSION_UNRESOLVED',question_id:q.id,parameter:q.parameter,question:q.text,area:q.fallback}],

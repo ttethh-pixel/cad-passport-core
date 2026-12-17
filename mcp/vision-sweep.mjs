@@ -1,3 +1,4 @@
+import {effectiveReadings} from './reading-source.mjs';
 // A deterministic sampling plan. Coverage means reported inspection, never recognition accuracy.
 export function tiles({width,height}) {
   const axis=n=>{
@@ -21,7 +22,7 @@ function overlaps([x,y,w,h],[u,v,a,b]){
 
 export function review(record) {
   const {features,passport:p,ignored_ids=[]}=record.body;
-  const {sweep={},candidates=[]}=record.ocr;
+  const {sweep={}}=record.ocr,candidates=effectiveReadings(record);
   const plan=tiles(record.source), pending=[], questions=[], issues=[];
   plan.forEach((box,i)=>{
     const row=sweep[i+1];

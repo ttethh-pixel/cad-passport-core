@@ -7,6 +7,7 @@ import {initialPassportStage} from './passport-initial-stage.mjs';
 import {inspectC2cadPassport} from './c2cad-passport-rules.mjs';
 import {analyzePassportDrawing, drawingFragment, readDrawingDimensionCandidates, readDrawingRegion, readDrawingStrokes, readDrawingRadialTraces, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
+import {effectiveReadings} from './reading-source.mjs';
 import {review as inspectSweep} from './vision-sweep.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
@@ -188,8 +189,12 @@ function preserveParameterEvidence(sheet,body,previous) {
 
 export function auditPassport(sheet, {candidate_ids, features, ignored_ids, passport, allow_assumptions}, ocr) {
   if (!passport) throw Error('Provide views, steps and gaps for the passport.');
-  const audit = reviewDrawing(candidate_ids,features,ignored_ids,passport,allow_assumptions);
-  const mismatches=ocrValueIssues(features,ocr?.candidates??[]);
+  const evidenceRecord={source:sheet,ocr,body:{features,passport,candidate_ids,ignored_ids}};
+  const readings=effectiveReadings(evidenceRecord);
+  const superseded=new Set(readings.filter(c=>c.supersedes).map(c=>c.supersedes));
+  const activeIds=superseded.size?candidate_ids.filter(id=>!superseded.has(id)):candidate_ids;
+  const audit = reviewDrawing(activeIds,features,ignored_ids,passport,allow_assumptions);
+  const mismatches=ocrValueIssues(features,readings);
   if (mismatches.length) {
     audit.issues.push(...mismatches);
     audit.needs_review=true;
@@ -232,7 +237,7 @@ export function auditPassport(sheet, {candidate_ids, features, ignored_ids, pass
       ' Размеры детали и координаты отверстий в мм указывай только в параметрах.'+remaining);
   }
   if(ocr?.sweep){
-    const report=inspectSweep({source:sheet,ocr,body:{features,passport,ignored_ids:ignored_ids??[]}});
+    const report=inspectSweep(evidenceRecord);
     if(report.pending.length)audit.issues.push({code:'UNREAD_TILES',tiles:report.pending});
     if(report.questions.length)audit.issues.push({code:'OPEN_TILE_QUESTIONS',questions:report.questions});
     audit.issues.push(...report.issues.filter(item=>item.code==='READING_CONFLICT'));

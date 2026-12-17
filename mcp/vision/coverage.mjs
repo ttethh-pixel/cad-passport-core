@@ -1,3 +1,4 @@
+import {effectiveReadings} from '../reading-source.mjs';
 import {PNG} from 'pngjs';
 import {createHash} from 'node:crypto';
 import {tiles} from '../vision-sweep.mjs';
@@ -97,7 +98,7 @@ export function statement(c){
 }
 export function ledger(r,m){
  const byBox=new Map();
- for(const c of r.ocr.candidates){
+ for(const c of effectiveReadings(r)){
   const k=key(c.box);if(!byBox.has(k))byBox.set(k,[]);byBox.get(k).push(statement(c));
  }
  return m.labels.map(l=>{

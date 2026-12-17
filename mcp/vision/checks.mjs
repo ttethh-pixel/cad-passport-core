@@ -1,3 +1,4 @@
+import {effectiveReadings} from '../reading-source.mjs';
 import {review} from '../vision-sweep.mjs';
 import {contains} from './regions.mjs';
 
@@ -80,7 +81,7 @@ export function verify(record,{pairs=[],rules=[],sections=[]},profiles,unread){
     f.id===s.feature_id&&Object.values(f.parameters).some(v=>v.requirement_ids?.includes(s.id)))).map(s=>s.id));
   if(!record.body.features.length||!p.source_requirements?.length||!p.steps.length||!record.audit.complete_for_listed_features)
     issues.push({code:'INCOMPLETE_PASSPORT'});
-  for(const c of record.ocr.candidates){
+  for(const c of effectiveReadings(record)){
     if(record.body.ignored_ids?.includes(c.id))continue;
     if(/^[?？]+$/.test(c.text))issues.push({code:'UNREAD_TEXT',id:c.id});
     if(c.kind==='diameter'&&!/^\s*(?:\d+\s*(?:отв\.?|holes?|[xх×])\s*)?[Ø⌀øФΦ]/iu.test(c.text))issues.push({code:'CHECK_DIAMETER_PREFIX',id:c.id});
