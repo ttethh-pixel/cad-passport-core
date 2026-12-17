@@ -1,7 +1,7 @@
 import {dimensionGraph} from './graph.mjs';
 import {verifyDimensionBindings} from './dimension-bindings.mjs';
 import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports} from './coverage.mjs';
-import {humanReview,unresolved,cachedQuestion,operatorReadingQuestion} from './human-review.mjs';
+import {humanReview,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews} from './human-review.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mapRows,pages,renderBatch} from './batch.mjs';
 import {review} from '../vision-sweep.mjs';
@@ -92,10 +92,17 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
   if(['assess','commit'].includes(a.action)&&a.draft_ticket!==draftTicket)
    return {...base,status:'DRAFT_CONTEXT_CHANGED',instruction:'Запроси catalogue и проверь черновик по текущему листу. Запись не выполнена.'};
   const result=await run(actions[a.action],{...ref,...(a.draft!==undefined&&{draft:a.draft})});
-  if(a.action==='catalogue'&&result.reading_conflicts?.length){
-   const {src}=await source(store,record);
-   const question=await operatorReadingQuestion(store,record,result.reading_conflicts[0],src,base,a.include_image!==false);
-   if(question)return question;
+  if(a.action==='catalogue'){
+   const conflicts=result.reading_conflicts??[];
+   const operator_reviews=operatorBindingReviews(record,conflicts,result.items);
+   const pending=conflicts.find(c=>!operator_reviews.some(review=>review.ref===c.ref&&review.status!=='SUPPORT_REVIEW_REQUIRED'));
+   if(pending){
+    const {src}=await source(store,record);
+    const question=await operatorReadingQuestion(store,record,pending,src,base,a.include_image!==false);
+    if(question)return question;
+   }
+   if(operator_reviews.length)return {...base,...result,draft_ticket:draftTicket,operator_reviews,
+    instruction:'Используй proposed_source только для проверки опор. При конфликте перепроверь исходную надпись. Наблюдение не меняет каталог, черновик и допуск.'};
   }
   if(a.action==='verify'){
    if(result.compilation?.scenario?.issues?.length)return {...base,...result,status:'SCENARIO_BLOCKED',ready_for_construction:false,fragments:[],

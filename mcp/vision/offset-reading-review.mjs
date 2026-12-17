@@ -53,7 +53,7 @@ export function offsetReadingConflicts(graph,geometry,marks,views,src){
   questions.push({code:'OFFSET_READING_SUPPORT_CONFLICT',review_only:true,view_id:view.id,axis:offset.line.axis,
    ref:offset.id,near_tip_refs:companions.map(e=>e.id),source_box:offset.box,crop,
    endpoints_px:points,extensions:offset.line.extensions,datum_endpoint_px:points[side],centre_endpoint_px:points[other],
-   scale_sources:outer.map(e=>e.id),
+   scale_sources:outer.map(e=>e.id),px_per_mm:scale,
    question:'Перечитай надпись у размерной линии от внешней кромки до оси отверстия. Значок на конце линии может быть стрелкой. Если число не удаётся прочитать, запроси уточнение по вырезке.'});
  }
  return questions;

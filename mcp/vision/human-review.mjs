@@ -4,6 +4,7 @@ import path from 'node:path';
 import {writeFile,readFile} from 'node:fs/promises';
 import {randomUUID,createHash} from 'node:crypto';
 import {PNG} from 'pngjs';
+import {isDeepStrictEqual} from 'node:util';
 import {clip,valid,center,contains} from './regions.mjs';
 import {catalogue} from './shape.mjs';
 
@@ -69,6 +70,33 @@ export function evidenceKey(r,q){
 export function cachedQuestion(r){
  const q=unresolved(r);
  return q&&active(r).every(item=>item.evidence_key===evidenceKey(r,item))?q:null;
+}
+export function operatorBindingReviews(r,conflicts,items){
+ return active(r).flatMap(q=>{
+  const decision=q.decisions.at(-1),original=q.operator_review;
+  if(!original||!decision)return [];
+  const base={question_id:q.id,parameter:q.parameter,ref:original.ref,view_id:q.view_id,
+   revision:r.revision,review_only:true};
+  const conflict=conflicts.find(c=>c.ref===original.ref);
+  const supportKeys=['view_id','axis','source_box','datum_endpoint_px','centre_endpoint_px','extensions','scale_sources'];
+  if(q.evidence_key!==evidenceKey(r,q)||!conflict||supportKeys.some(key=>!isDeepStrictEqual(conflict[key],original[key])))
+   return [{...base,status:'SUPPORT_REVIEW_REQUIRED'}];
+  if(decision.scope==='unknown')return [{...base,status:'OPERATOR_UNDETERMINED'}];
+  if(decision.value===undefined)return [{...base,status:'OPERATOR_VALUE_REQUIRED'}];
+  const mark=items.find(m=>m.ref===conflict.ref&&m.kind==='linear'&&m.field==='value'&&m.unit===decision.unit);
+  if(decision.ref!==conflict.ref||!mark||!Number.isFinite(conflict.px_per_mm)||conflict.px_per_mm<=0)
+   return [{...base,status:'SUPPORT_REVIEW_REQUIRED'}];
+  const reading={catalogue_value:mark.value,observed_value:decision.value,unit:mark.unit};
+  const axis=conflict.axis==='x'?0:1;
+  const length=Math.abs(conflict.datum_endpoint_px[axis]-conflict.centre_endpoint_px[axis]);
+  if(Math.abs(length-decision.value*conflict.px_per_mm)>Math.max(5,.08*length))
+   return [{...base,...reading,status:'OBSERVATION_SUPPORT_MISMATCH'}];
+  return [{...base,...reading,status:'SOURCE_READING_CONFLICT',proposed_source:{
+   ref:mark.ref,field:mark.field,source_box:mark.box,view_id:conflict.view_id,axis:conflict.axis,
+   datum_endpoint_px:conflict.datum_endpoint_px,centre_endpoint_px:conflict.centre_endpoint_px,
+   extensions:conflict.extensions,scale_sources:conflict.scale_sources,px_per_mm:conflict.px_per_mm,
+  }}];
+ });
 }
 export function hold(q){
  return {status:'HUMAN_DIMENSION_UNRESOLVED',ready_for_construction:false,fragments:[],cached:true,
@@ -291,7 +319,7 @@ export async function humanReview(store,r,a,base,{source,run,repair,local},check
     const updated={...q,decisions:[decision]};
     const {revision}=await save(updated);
     return {...base,...hold(updated),revision,cached:false,status:'HUMAN_DECISION_RECORDED',
-     instruction:'Сохранено наблюдение оператора для этой опоры. Допуск требует отдельной проверки паспорта.'};
+     instruction:'Сохранено наблюдение оператора для этой опоры. Запроси catalogue для проверки надписи, вида и опор. Допуск требует отдельной проверки паспорта.'};
    }
    if(a.observed_value!==undefined)return fail('ANSWER_INVALID');
    if(!a.decision)return fail('ANSWER_REQUIRED');
