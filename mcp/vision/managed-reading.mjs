@@ -1,7 +1,8 @@
 import {dimensionGraph} from './graph.mjs';
 import {verifyDimensionBindings,dimensionBindingEvidence} from './dimension-bindings.mjs';
 import {repairInventoryCircle} from './inventory-repair.mjs';
-import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports} from './coverage.mjs';
+import {repairReadClaim} from './claim-repair.mjs';
+import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports,ledger} from './coverage.mjs';
 import {humanReview,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews,selectReading} from './human-review.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mapRows,pages,renderBatch} from './batch.mjs';
@@ -22,7 +23,7 @@ export function selectReadingSource(store,id){
 }
 
 export async function managedReading(store,a,{source,labels,drawing,run}){
- if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','repair_inventory'].includes(a.action))
+ if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','repair_inventory','repair_claim'].includes(a.action))
   return stateCode('READING_ACTION_REQUIRED','Укажи действие для текущего сеанса.');
  let state=scopes.get(store);
  const explicit=a.action==='open'||a.action==='resume';
@@ -62,18 +63,20 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
  const scanning=review(record).pending.length>0;
  const needsZones=session.coverage&&!session.coverage.complete;
  if(['coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics'].includes(a.action)||
-    needsZones&&!scanning&&!['submit','ask_dimension','answer_dimension','select_reading','repair_inventory'].includes(a.action)){
+    needsZones&&!scanning&&!['submit','ask_dimension','answer_dimension','select_reading','repair_inventory','repair_claim'].includes(a.action)){
   if(scanning)return {...base,status:'READING_NOT_COMPLETE',fragments:[],instruction:'Заверши надписи через next.'};
   const context=await source(store,record);
   return zones(store,record,a,base,context.src,await labels(context),a.action==='review_graphics'||!session.coverage?await drawing(context):null);
  }
- if(a.action==='repair_inventory'){
+ if(['repair_inventory','repair_claim'].includes(a.action)){
   if(scanning)return {...base,status:'READING_NOT_COMPLETE',fragments:[]};
-  const {src}=await source(store,record);
-  return repairInventoryCircle(store,record,a,base,src,async()=>{
-   const context=await source(store,record),g=await drawing(context);
-   return dimensionBindingEvidence(record,dimensionGraph(record,src,g),g,catalogue(record),src);
-  });
+  const context=await source(store,record),{src}=context,marks=catalogue(record);
+  const check=async()=>{
+   const g=await drawing(context),analysis=dimensionGraph(record,src,g);
+   return {...dimensionBindingEvidence(record,analysis,g,marks,src),analysis};
+  };
+  if(a.action==='repair_inventory')return repairInventoryCircle(store,record,a,base,src,check);
+  return repairReadClaim(store,record,a,base,session.coverage?ledger(record,session.coverage):[],marks,check);
  }
  if(a.action==='select_reading'){
   if(scanning)return {...base,status:'READING_NOT_COMPLETE',fragments:[]};

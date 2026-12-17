@@ -3,8 +3,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {effectiveReadings} from '../reading-source.mjs';
 import {clip} from './regions.mjs';
 
-function linkEvidenceKey(record,map,observation){
- const zone=map.zones.find(z=>z.id===observation.zone);
+export function bindingContextKey(record,anchor){
  const {passport,features}=record.body;
  const {construction,coordinate_system,size_mm,frames}=passport.engineering??{};
  const inputs=new Set(features.flatMap(f=>Object.values(f.parameters).flatMap(p=>p.candidate_ids??[])));
@@ -13,10 +12,15 @@ function linkEvidenceKey(record,map,observation){
  const bindings=features.map(f=>[f.id,f.view_ids,Object.entries(f.parameters).map(([key,p])=>
   [key,p.status,p.value,p.unit,p.candidate_ids,p.source_ref,p.source_box])]);
  return createHash('sha256').update(JSON.stringify([
-  record.drawing_id,record.source.sha256,observation.id,observation.kind,observation.box,observation.center,observation.radius,
-  zone?.view_id,zone?.status,zone?.raw_box,zone?.inspection?.source_sha256,views,
+  record.drawing_id,record.source.sha256,...anchor,views,
   bindings,construction,coordinate_system,size_mm,frames,readings,record.body.ignored_ids?.filter(id=>inputs.has(id)),
  ])).digest('hex');
+}
+
+function linkEvidenceKey(record,map,observation){
+ const zone=map.zones.find(z=>z.id===observation.zone);
+ return bindingContextKey(record,[observation.id,observation.kind,observation.box,observation.center,observation.radius,
+  zone?.view_id,zone?.status,zone?.raw_box,zone?.inspection?.source_sha256]);
 }
 
 export function inventoryRepairIsCurrent(record,map,observation){

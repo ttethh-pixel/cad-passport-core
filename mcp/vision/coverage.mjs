@@ -11,6 +11,7 @@ import {evidenceKey} from './human-review.mjs';
 import {dimensionGraph} from './graph.mjs';
 import {calloutDispositions,detectArrowDispositions} from './callout-dispositions.mjs';
 import {inventoryRepairIsCurrent} from './inventory-repair.mjs';
+import {repairedClaim} from './claim-repair.mjs';
 
 const key=b=>b.join(',');
 const inside=([x,y,w,h],b)=>contains(b,[x,y])&&contains(b,[x+w-1,y+h-1]);
@@ -123,7 +124,8 @@ export function semantic(r,m=r.ocr?.managed_reading?.coverage){
  const issues=[],marks=catalogue(r);
  if(!m.complete||m.zones.some(z=>z.status==='pending'))issues.push({code:'ZONE_SWEEP_PENDING'});
  for(const z of m.zones)if(z.status==='unreadable'||z.status==='excluded'&&!z.reason?.trim())issues.push({code:'ZONE_UNRESOLVED',zone:z.id});
- for(const l of ledger(r,m)){
+ const callouts=ledger(r,m);
+ for(const l of callouts){
   if(l.readings.some(t=>t.thread)){
    if(!r.body.features.some(f=>f.thread?.source_ref===l.readings[0].source))issues.push({code:'THREAD_SOURCE_UNBOUND',id:l.id,zone:l.zone});
   }
@@ -150,7 +152,14 @@ export function semantic(r,m=r.ocr?.managed_reading?.coverage){
   if(e.status!=='linked'||!f||!current||!f.view_ids.some(id=>r.body.passport.views.some(v=>v.reviewed&&v.id===id&&contains(v.box,center(e.box)))))
    issues.push({code:'UNACCOUNTED_FEATURE',id:e.id,zone:e.zone,status:e.status,...(!current&&{reason:'FEATURE_LINK_STALE'})});
  }
- for(const claim of m.claims){
+ const labels=new Map(callouts.map(l=>[l.id,l]));
+ for(const original of m.claims){
+  const repaired=repairedClaim(r,m,original,labels,marks);
+  if(!repaired&&m.claim_repairs?.some(row=>row.claim_id===original.id)){
+   issues.push({code:'UNPROVED_CLAIM',id:original.id,reason:'CLAIM_PROOF_CHANGED'});
+   continue;
+  }
+  const claim=repaired??original;
   const inputs=claim.refs.map(ref=>marks.find(m=>m.ref===ref));
   if(!inputs.length||inputs.some(v=>!v)||claim.origin==='unknown')issues.push({code:'UNPROVED_CLAIM',id:claim.id});
   else if(claim.origin==='computed'){
