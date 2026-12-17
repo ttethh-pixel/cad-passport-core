@@ -229,7 +229,7 @@ async function display(store,q,src,base,images=true){
  const legend=options.map(o=>o.letter+' — «'+o.text+'» ['+o.id+', x='+o.box[0]+', y='+o.box[1]+']').join(' · ');
  const multi=!q.operator_review&&options.some((o,i)=>options.slice(i+1).some(p=>p.value===o.value));
  q={...q,choices:options,answer_revision:base.revision,
-    fallback:(legend?legend+'. Ответьте буквой. '+(multi?'Одинаковые наблюдения можно отметить несколькими буквами. ':''):'')+q.fallback};
+    fallback:(legend?legend+'. '+(q.support_review?'':('Ответьте буквой. '+(multi?'Одинаковые наблюдения можно отметить несколькими буквами. ':''))):'')+q.fallback};
  let image_path;
  const fragments=[];
  if(images){
@@ -249,8 +249,10 @@ async function display(store,q,src,base,images=true){
    }
   }
  }
- return {...base,status:'HUMAN_DIMENSION_REQUIRED',ready_for_construction:false,question:q,image_path,
-  user_message:q.text+(q.operator_review?' Ответьте буквой, при возможности сообщите прочитанное число. Допустимо «По чертежу не определить». ':' Можно указать другую надпись или ответить «По чертежу не определить». ')+q.fallback,
+ const answer_choices=q.support_review?['Да','Нет','По чертежу не определить']:undefined;
+ return {...base,status:'HUMAN_DIMENSION_REQUIRED',ready_for_construction:false,question:{...q,...(answer_choices&&{answer_choices})},image_path,
+  user_message:q.text+(answer_choices?' Ответьте «Да», «Нет» или «По чертежу не определить». ':
+   q.operator_review?' Ответьте буквой, при возможности сообщите прочитанное число. Допустимо «По чертежу не определить». ':' Можно указать другую надпись или ответить «По чертежу не определить». ')+q.fallback,
   instruction:'Покажи человеку вырезку, если интерфейс позволяет, и задай один вопрос. При отсутствии изображения передай координаты. Дождись ответа. Не отвечай за человека.',fragments};
 }
 async function packet(store,r,src,base,images,cached){
@@ -270,6 +272,66 @@ async function packet(store,r,src,base,images,cached){
   instruction:open.length===1&&open[0].operator_review
    ?'Покажи оператору одну вырезку и вопрос. После его ответа вызови answer_dimension с question_id, текущей revision, choice и operator_confirmed=true только после явного ответа человека. В observed_value передавай число только со слов оператора.'
    :'Покажи весь пакет один раз. По каждому пункту приложи свою вырезку либо координаты. Полученные ответы передай в answer_dimensions с answer_scope, operator_confirmed=true и answers по ID.'};
+}
+
+export async function openSupportQuestions(store,r,refs,evidence,src,base,images){
+ const fail=status=>({...base,status,ready_for_construction:false,fragments:[]});
+ if(!Array.isArray(refs)||!refs.length||refs.length>8||new Set(refs).size!==refs.length)return fail('QUESTION_CONTEXT_REQUIRED');
+ const catalog=catalogue(r);
+ const marks=refs.map(ref=>catalog.find(m=>m.ref===ref&&m.candidate_id===ref&&m.field==='value'&&m.unit==='mm'));
+ if(marks.some(m=>!m))return fail('QUESTION_SOURCE_NOT_FOUND');
+ try{for(const mark of marks)valid(mark.box,src);}
+ catch{return fail('QUESTION_SOURCE_BOX_INVALID');}
+ const session=r.ocr.managed_reading??{token:r.drawing_id+'/'+randomUUID(),phase:'human_review',queue:[],retry:[],binding_attempts:[],source_questions_only:true};
+ const before=session.questions??[];
+ const next=marks.flatMap(mark=>{
+  const parameter='draft.support.'+mark.ref;
+  if(before.some(q=>q.parameter===parameter&&!q.resolved&&q.evidence_key===evidenceKey(r,q)))return [];
+  const options=(evidence.support_options??[]).filter(o=>o.ref===mark.ref);
+  const views=[...new Set(options.map(o=>o.view_id).filter(Boolean))];
+  const readback=Object.values(session.coverage?.addressed_readbacks??{}).flatMap(rows=>rows.slice(-1))
+   .find(row=>row.ref===mark.ref&&row.source_sha256===r.source.sha256&&row.original===mark.text);
+  const label=readback&&session.coverage?.labels?.find(row=>row.id===readback.label_id);
+  const [x,y,w,h]=mark.box,pad=Math.max(80,Math.min(260,Math.max(w,h)*3));
+  const box=label?.context??clip(x-pad,y-pad,x+w+pad,y+h+pad,src);
+  const quantity=catalog.find(m=>m.ref===mark.ref+'.count')?.value;
+  const view_id=views.length===1?views[0]:readback?.view_id??null;
+  const text=(view_id?'Вид '+view_id+'. ':'Вид выноски не установлен однозначно. ')+
+   (mark.kind==='diameter'&&quantity>1?`Видна ли на вырезке связь выноски «${mark.text}» с группой из ${quantity} отверстий?`:
+    `Можно ли по вырезке однозначно связать надпись «${mark.text}» с элементом и опорами?`);
+  const source={ref:mark.ref,raw:mark.text,quantity,box:mark.box,view_id,label_id:label?.id,
+   geometry:'unverified',candidates:options};
+  const q={id:randomUUID(),drawing_id:r.drawing_id,source_sha256:r.source.sha256,source_revision:r.revision,
+   issued_revision:r.revision+1,parameter,kind:mark.kind,unit:mark.unit,view_id,view_ids:views,
+   box,options:[{id:mark.candidate_id,ref:mark.ref,text:mark.text,box:mark.box,value:mark.value,unit:mark.unit}],
+   text,fallback:`Выноска ${mark.ref}, рамка [${mark.box.join(', ')}], вырезка [${box.join(', ')}].`,
+   reason:'SUPPORT_NOT_ESTABLISHED',support_review:source,decisions:[]};
+  q.evidence_key=evidenceKey(r,q);
+  return [q];
+ });
+ if(!next.length)return showSupportQuestions(store,r,src,base,images);
+ const changed=new Set(next.map(q=>q.parameter));
+ const readingSession={...session,questions:[...before.filter(q=>!changed.has(q.parameter)||q.resolved),...next],
+  history:[...(session.history??[]),...before.filter(q=>changed.has(q.parameter)&&!q.resolved)]};
+ try{
+  const saved=await store.addModelReadings(r.drawing_id,r.revision,[],{readingSession});
+  const latest=await store.get(r.drawing_id);
+  if(latest.revision!==saved.revision)return fail('QUESTION_STALE');
+  return showSupportQuestions(store,latest,src,{...base,revision:saved.revision,resume_token:session.token},images,false);
+ }catch(error){
+  if(error.code==='PASSPORT_REVISION_MISMATCH'||/^Passport revision changed/.test(error.message))return fail('QUESTION_STALE');
+  throw error;
+ }
+}
+
+export async function showSupportQuestions(store,r,src,base,images,cached=true){
+ const session=r.ocr.managed_reading;
+ const pending=active(r).filter(q=>q.support_review);
+ if(!pending.length)return {...base,status:'QUESTION_CONTEXT_REQUIRED',fragments:[]};
+ const stale=pending.filter(q=>q.evidence_key!==evidenceKey(r,q));
+ if(stale.length)return {...base,status:'QUESTION_STALE',fragments:[],ready_for_construction:false,
+  continuation:{action:'ask_support',...passportScope(r),candidate_ids:stale.map(q=>q.support_review.ref)}};
+ return packet(store,r,src,{...base,resume_token:session.token},images,cached);
 }
 
 export async function answerDimensionBatch(store,r,a,base,{answer,verify}){
@@ -383,6 +445,26 @@ export async function humanReview(store,r,a,base,{source,run,repair,local},check
   return store.addModelReadings(r.drawing_id,revision,[],{readingSession:{...s,phase,questions}});
  };
  try{
+  const asked=a.action==='answer_dimension'&&active(r).find(item=>item.id===a.question_id&&item.support_review);
+  if(asked){
+   const scope=passportScope(r);
+   const request={...a,source_sha256:a.source_sha256??scope.source_sha256};
+   if(!checkClarification(scope,request,asked,evidenceKey(r,asked)).ok)return fail('QUESTION_STALE');
+   if(a.operator_confirmed!==true)return fail('OPERATOR_CONFIRMATION_REQUIRED');
+   if(['decision','value','unit','ref','observed_value'].some(key=>a[key]!==undefined))return fail('ANSWER_INVALID');
+   const choice=typeof a.choice==='string'?a.choice.trim().toLowerCase():'';
+   const observation=({'да':'applies','нет':'does_not_apply','по чертежу не определить':'unknown'})[choice];
+   if(typeof observation!=='string')return fail('CHOICE_INVALID');
+   const previous=asked.decisions.at(-1);
+   if(previous)return previous.observation===observation?{...base,...hold(asked)}:fail('QUESTION_ALREADY_ANSWERED');
+   const decision={revision:r.revision+1,question_id:asked.id,parameter:asked.parameter,actor:'human',
+    scope:observation==='unknown'?'unknown':'source_observation',observation,ref:asked.support_review.ref,
+    confirmation:'operator_reported',approval_verified:false,check:'SUPPORT_NOT_PROVED'};
+   const updated={...asked,decisions:[decision]};
+   const {revision}=await save(updated);
+   return {...base,...hold(updated),revision,cached:false,status:'HUMAN_DECISION_RECORDED',
+    instruction:'Решение сохранено для этой выноски. Геометрические опоры остаются непроверенными.'};
+  }
   if(a.action==='ask_dimension'&&(a.revision!==r.revision||a.resume_token!==session.token))return fail('QUESTION_STALE');
   const pending=review(r).pending;
   if(pending.length||session.coverage&&!session.coverage.complete){
