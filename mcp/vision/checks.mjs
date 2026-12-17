@@ -61,7 +61,7 @@ export function geometry(record,rules=[]){
   return {checks,existing_rules:record.audit.c2cad_rules??[],audit_issues:record.audit.issues??[]};
 }
 
-export function verify(record,{pairs=[],rules=[],sections=[]},profiles,unread){
+export function verify(record,{pairs=[],rules=[],sections=[]},profiles,unread,boundGraphics=new Set()){
   const r=review(record),p=record.body.passport,issues=[...r.issues,...record.audit.issues];
   if(!record.ocr?.geometry_review)issues.push({code:'LEGACY_PASSPORT_USE_EXISTING_REVIEW'});
   const matching=pairs.map(pair=>{
@@ -75,7 +75,9 @@ export function verify(record,{pairs=[],rules=[],sections=[]},profiles,unread){
   const block=(code,items)=>{if(items?.length)issues.push({code,items});};
   block('UNREAD_TILES',r.pending);block('UNREAD_LABELS',unread);block('QUESTIONS',r.questions);
   block('UNBOUND',r.unbound);block('GAPS',p.gaps);block('MISSING',record.audit.missing);
-  block('UNCERTAIN',record.audit.uncertain);block('UNASSIGNED',record.audit.unassigned_candidate_ids);
+  block('UNCERTAIN',record.audit.uncertain);
+  const graphicsIds=new Set(effectiveReadings(record).filter(c=>boundGraphics.has(c.box.join(','))).map(c=>c.id));
+  block('UNASSIGNED',record.audit.unassigned_candidate_ids?.filter(id=>!graphicsIds.has(id)));
   block('UNREVIEWED',p.views.filter(v=>!v.reviewed).map(v=>v.id));
   block('REQUIREMENT_NOT_LINKED',(p.source_requirements??[]).filter(s=>!record.body.features.some(f=>
     f.id===s.feature_id&&Object.values(f.parameters).some(v=>v.requirement_ids?.includes(s.id)))).map(s=>s.id));
@@ -83,7 +85,7 @@ export function verify(record,{pairs=[],rules=[],sections=[]},profiles,unread){
     issues.push({code:'INCOMPLETE_PASSPORT'});
   for(const c of effectiveReadings(record)){
     if(record.body.ignored_ids?.includes(c.id))continue;
-    if(/^[?？]+$/.test(c.text))issues.push({code:'UNREAD_TEXT',id:c.id});
+    if(/^[?？]+$/.test(c.text)&&!boundGraphics.has(c.box.join(',')))issues.push({code:'UNREAD_TEXT',id:c.id});
     if(c.kind==='diameter'&&!/^\s*(?:\d+\s*(?:отв\.?|holes?|[xх×])\s*)?[Ø⌀øФΦ]/iu.test(c.text))issues.push({code:'CHECK_DIAMETER_PREFIX',id:c.id});
   }
   for(const [i,s] of sections.entries()){

@@ -2,6 +2,7 @@ import {effectiveReadings} from '../reading-source.mjs';
 import {threadSources} from './scenario-trace.mjs';
 import {catalogueOffsetConflicts} from './offset-reading-review.mjs';
 import {semantic,coverageWindow} from './coverage.mjs';
+import {calloutDispositions} from './callout-dispositions.mjs';
 import {plateCrossCheck} from './plate-cross.mjs';
 import {unitRegions144} from './unit-regions144.mjs';
 import {saveReadingCheckpoint144,readReadingCheckpoints144,saveUnitCheckpoint144,readUnitCheckpoint144} from './reading-checkpoint144.mjs';
@@ -249,8 +250,8 @@ const specs={...analysisTools,
 };
 specs.tflex_read_and_continue=['Сохрани rows предыдущей пачки и сразу верни следующую. Поля как у tflex_read_batch. Начни без полей пачки.',specs.tflex_read_batch[1]];
 export function registerVision(tool,ref){
-  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку, submit принимает ticket и rows по порядку. frame возвращает только выбранную строку. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз. При ZONE_REQUIRED осмотри изображение и вызови zone_submit с ticket, zone_id, outcome, observation, visible. zone_detail только для спорного label_id. После zone_resolve вызови select_reading с drawing_id, source_sha256, revision, question_id, label_id и ref из вопроса и досверки. Выбор не заменяет verify. inventory сохраняет признаки и происхождение величин. Для спорного размера до оформления геометрии вызови ask_dimension с revision, resume_token, target и candidate_ids, при необходимости view_box. После HUMAN_DIMENSION_REQUIRED покажи user_message человеку и дождись ответа. Только затем answer_dimension с revision, question_id, choice (буква из choices или «По чертежу не определить») либо decision (unknown, value или binding), value и unit для числа, ref только при явном выборе источника.',{
-    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory']},
+  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку, submit принимает ticket и rows по порядку. frame возвращает только выбранную строку. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз. При ZONE_REQUIRED осмотри изображение и вызови zone_submit с ticket, zone_id, outcome, observation, visible. zone_detail только для спорного label_id. После zone_resolve вызови select_reading с drawing_id, source_sha256, revision, question_id, label_id и ref из вопроса и досверки. Выбор не заменяет verify. review_graphics с ticket из coverage сохраняет доказанные стрелки отдельными записями. inventory сохраняет признаки и происхождение величин. Для спорного размера до оформления геометрии вызови ask_dimension с revision, resume_token, target и candidate_ids, при необходимости view_box. После HUMAN_DIMENSION_REQUIRED покажи user_message человеку и дождись ответа. Только затем answer_dimension с revision, question_id, choice (буква из choices или «По чертежу не определить») либо decision (unknown, value или binding), value и unit для числа, ref только при явном выборе источника.',{
+    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics']},
     zone_review_ticket:str,reports:list(obj({zone_id:str,outcome:{type:'string',enum:['read','unreadable','excluded']},observation:str,empty:{type:'boolean'},visible:list(obj({kind:str,box}),32)},['zone_id','outcome','observation','visible']),32),
     zone_id:str,empty:{type:'boolean'},label_id:str,outcome:{type:'string',enum:['read','unreadable','excluded']},
     visible:list(obj({kind:str,box}),32),entries:list(obj({id:str,status:str,reason:str,feature_id:str},['id','status','reason']),64),
@@ -1040,8 +1041,10 @@ export async function runVision(store,name,a,preview,answerCheck=false){
     if(ir)a={...a,...additions};
     if((a.sections?.length??0)>24)throw Error('Limit 24 section probes per verification');
     const ignoredZones=r.body.passport.views.filter(v=>v.reviewed&&['title','notes'].includes(v.kind));
-    const unread=found.filter(l=>!linked(r,l).length&&!ignoredZones.some(v=>contains(v.box,center(l.box)))).map(l=>l.id);
-    const result=verify(checkedRecord,a,(a.sections??[]).map(s=>material(c.src,s)),unread);
+    const boundGraphics=new Set([...calloutDispositions(r).values()].map(d=>d.box.join(',')));
+    const unread=found.filter(l=>!boundGraphics.has(l.box.join(','))&&!linked(r,l).length&&
+      !ignoredZones.some(v=>contains(v.box,center(l.box)))).map(l=>l.id);
+    const result=verify(checkedRecord,a,(a.sections??[]).map(s=>material(c.src,s)),unread,boundGraphics);
     if(proofs.coordinate_locations?.length)result.coordinate_location_bindings=proofs.coordinate_locations;
     if(ruleReview.rejected.length){
       result.issues.push({code:'INVALID_RULES',...ruleReview});
@@ -1056,7 +1059,7 @@ export async function runVision(store,name,a,preview,answerCheck=false){
         if(r.body.ignored_ids?.includes(t.id)&&(t.role!=='note'||!t.confirmed_service&&!['grid','view','scale'].includes(t.kind)&&
            !r.ocr.candidates.find(c=>c.id===t.id)?.service144))
           result.issues.push({code:'CHECK_EXCLUDED_LABEL',id:t.id,kind:t.kind});
-        if(!r.body.ignored_ids?.includes(t.id)&&t.severity==='unknown'&&t.role!=='size')
+        if(!r.body.ignored_ids?.includes(t.id)&&!boundGraphics.has(t.box.join(','))&&t.severity==='unknown'&&t.role!=='size')
           result.issues.push({code:'UNKNOWN_LABEL',id:t.id});
       }
       if(result.issues.length)result.ready_for_construction=false;
@@ -1080,6 +1083,7 @@ export async function runVision(store,name,a,preview,answerCheck=false){
       const conflicts=new Set([...analysis.conflicts.flatMap(t=>t.ids),...suspect.map(e=>e.id)]);
       const queue=[];
       for(const [i,list] of pages(c.src,found).entries())for(const [offset,l] of list.entries()){
+        if(boundGraphics.has(l.box.join(',')))continue;
         const t=byBox.get(l.box.join(','));
         if(missing.has(l.id)||t&&(t.text==='?'||doubtful.has(t.id)||conflicts.has(t.id))){
           const tip=checkpoint144()&&t?.text==='?'&&nearbyDimensionTip(l.box,analysis.edges);

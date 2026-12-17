@@ -8,6 +8,8 @@ import {center,contains,clip,cropTransform,labelCrop,valid} from './regions.mjs'
 import {parseMark,mapRows} from './batch.mjs';
 import {catalogue} from './shape.mjs';
 import {evidenceKey} from './human-review.mjs';
+import {dimensionGraph} from './graph.mjs';
+import {calloutDispositions,detectArrowDispositions} from './callout-dispositions.mjs';
 
 const key=b=>b.join(',');
 const inside=([x,y,w,h],b)=>contains(b,[x,y])&&contains(b,[x+w-1,y+h-1]);
@@ -101,6 +103,7 @@ export function ledger(r,m){
  for(const c of effectiveReadings(r)){
   const k=key(c.box);if(!byBox.has(k))byBox.set(k,[]);byBox.get(k).push(statement(c));
  }
+ const dispositions=calloutDispositions(r,m);
  return m.labels.map(l=>{
   const readings=byBox.get(key(l.box))??[];
   // Keep nearby continuation lines as evidence only. Never infer a binding from proximity.
@@ -109,7 +112,9 @@ export function ledger(r,m){
    Math.abs(c.box[0]-x)<h&&c.box[1]>=y+h&&c.box[1]<=y+2.5*h&&c.box[2]<=w+h&&
    /^(?:EQUALLY SPACED|РАВНОМЕРНО)$/iu.test(c.text.trim())):[];
   const continuation=notes.map(c=>({source:c.id,raw:c.text,box:c.box,status:'candidate'}));
-  return {id:l.id,zone:l.zone,box:l.box,readings,...(continuation.length&&{continuation}),status:readings.length===1?readings[0].status:'disputed'};
+  const disposition=dispositions.get(l.id);
+  return {id:l.id,zone:l.zone,box:l.box,readings,...(continuation.length&&{continuation}),...(disposition&&{disposition}),
+   status:disposition?'not_dimension':readings.length===1?readings[0].status:'disputed'};
  });
 }
 export function semantic(r,m=r.ocr?.managed_reading?.coverage){
@@ -274,7 +279,7 @@ export async function zones(store,r,a,base,src,found,g){
  if(m.sha256!==r.source.sha256)return fail('COVERAGE_SOURCE_CHANGED');
  const ticket=createHash('sha256').update(JSON.stringify([session.token,r.revision,m.sha256,'zones'])).digest('hex').slice(0,24);
  const frame=process.env.TFLEX_ZONE_BATCH!=='0'&&coverageFrame(src,m.zones);
- const writing=['zone_batch','zone_submit','zone_detail','zone_resolve','inventory'].includes(a.action);
+ const writing=['zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics'].includes(a.action);
  const currentProgress=async()=>{
   const latest=await store.get(r.drawing_id);
   return zones(store,latest,{action:'coverage'},{...base,revision:latest.revision},src,found,g);
@@ -285,7 +290,16 @@ export async function zones(store,r,a,base,src,found,g){
  };
  if(writing&&a.ticket!==ticket)return staleProgress();
  let zoneResult;
+ let graphics;
  let recovered=[];
+ if(a.action==='review_graphics'){
+  if(!m.complete||m.zones.some(z=>z.status==='pending'))return fail('ZONE_SWEEP_PENDING');
+  if(a.label_id!==undefined&&!m.labels.some(label=>label.id===a.label_id))return fail('CALLOUT_NOT_FOUND');
+  const edges=dimensionGraph(r,src,g,{includeLocations:true});
+  graphics=detectArrowDispositions(r,m,src,edges,a.label_id);
+  if(!graphics.length)return {...await currentProgress(),status:'NO_GRAPHICS_DISPOSITION',graphics:[]};
+  m.graphics_dispositions=[...(m.graphics_dispositions??[]),...graphics];
+ }
  const conflict=(entry)=>entry&&session.questions?.find(q=>{
   const proof=q.operator_review,decision=q.decisions.at(-1);
   return !q.resolved&&proof&&q.drawing_id===r.drawing_id&&q.source_sha256===r.source.sha256&&
@@ -355,6 +369,7 @@ export async function zones(store,r,a,base,src,found,g){
   if(saved.revision!==current.revision)return staleProgress();
   const response=await zones(store,current,{action:'coverage'}, {...base,revision:saved.revision},src,found,g);
   if(a.action==='zone_detail')return {...response,status:'ZONE_DETAIL',fragments:contextual(src,found,m,a.label_id)};
+  if(graphics)return {...response,status:'GRAPHICS_REVIEWED',graphics};
   return zoneResult?{...response,zone_accepted:zoneResult.accepted,zone_errors:zoneResult.errors}:response;
  }
  const common={...base,ticket,zone_count:m.zones.length,remaining:m.zones.filter(z=>z.status==='pending').length};
