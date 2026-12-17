@@ -1982,7 +1982,7 @@ async function dispatch(name,a={}){
       if(mode!=='auto'){
         vision.selectReadingSource(drawingPassports,result.drawing_id);
         result.reading_action='tflex_passport_reading';
-        result.model_task.instruction='Для нового листа используй tflex_passport_reading с action=next. После чтения вызывай submit только с ticket и rows. После READING_COMPLETE вызывай catalogue, assess, commit и verify через тот же инструмент. '+result.model_task.instruction;
+        result.model_task.instruction='Для нового листа вызови tflex_passport_reading с action=next. Чтение отправляй через submit с ticket и readings по выданным label_id. После READING_COMPLETE вызывай catalogue, assess, commit и verify через тот же инструмент. '+result.model_task.instruction;
       }
       result.model_task.next_tools.unshift('tflex_start_analysis','tflex_read_and_continue','tflex_shape_catalogue','tflex_next_analysis_step','tflex_detect_views','tflex_vision_sweep','tflex_read_batch');
       if(result.reading_action)result.model_task.next_tools.unshift(result.reading_action);
