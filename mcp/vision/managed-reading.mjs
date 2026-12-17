@@ -2,7 +2,7 @@ import {dimensionGraph} from './graph.mjs';
 import {verifyDimensionBindings,dimensionBindingEvidence} from './dimension-bindings.mjs';
 import {repairInventoryCircle} from './inventory-repair.mjs';
 import {repairReadClaim} from './claim-repair.mjs';
-import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports,ledger} from './coverage.mjs';
+import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports,ledger,zoneFeatureKindHint} from './coverage.mjs';
 import {humanReview,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews,selectReading} from './human-review.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mapRows,pages,parseMark,renderBatch} from './batch.mjs';
@@ -298,7 +298,7 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  if(a.action!=='submit'&&packet.length){
   const show=a.action==='next'&&!retries.length;
   return {...form,status:retries.length?'READING_REPAIR_ROW':'READING_ROWS',fragments:show?(offer?.images()??(state.coverage?packetFrames(src,found,state.coverage,packet):renderBatch(src,packet))):[],
-   ...(offer&&show&&{zone_review:{ticket:reviewTicket,zones:offer.selected,instructions:'Осмотри зоны на общем кадре. Для осмотренных зон верни zone_review_ticket и reports: zone_id, outcome, observation (кратко, до 600 знаков), visible с рамками внутри зоны. Для пустой зоны укажи empty=true и причину. Размеры записывай отдельно через readings по выданным ID.'}}),
+   ...(offer&&show&&{zone_review:{ticket:reviewTicket,zones:offer.selected,instructions:'Осмотри зоны на общем кадре. Для осмотренных зон верни zone_review_ticket и reports: zone_id, outcome, observation (кратко, до 600 знаков), visible с рамками внутри зоны. Для пустой зоны укажи empty=true и причину. Размеры записывай отдельно через readings по выданным ID. '+zoneFeatureKindHint}}),
    instruction:explicit?'Контекст восстановлен. Запроси next или frame для нужной строки.':'Сразу отправь submit с ticket и readings: [label_id, текст с вырезки]. Для неразборчивого текста передай "?". Можно сохранить часть пачки. Опоры и объяснения на этом шаге не нужны.'};
  }
  const compact=a.readings!==undefined;

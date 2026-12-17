@@ -15,6 +15,9 @@ import {repairedClaim} from './claim-repair.mjs';
 import {numericArrowProof,numericGraphicsQuestion,classifyNumericGraphics} from './numeric-graphics-review.mjs';
 import {confirmedMetadata,confirmMetadata} from './sheet-metadata.mjs';
 
+const zoneFeatureKinds=['cavity','section','profile','hole','other'];
+export const zoneFeatureKindHint='Допустимые visible.kind: '+zoneFeatureKinds.join(', ')+'. Рамку листа и вспомогательную графику описывай в observation.';
+
 const key=b=>b.join(',');
 const inside=([x,y,w,h],b)=>contains(b,[x,y])&&contains(b,[x+w-1,y+h-1]);
 function bounds(src,boxes,pad){
@@ -253,8 +256,8 @@ function zoneReportError(r,m,src,zone,report,{inspect,early}){
   let box;
   try{box=valid(item?.box,src)}catch{return {code:'INVALID_FEATURE_REGION',field:'visible.box',item_index:i}};
   if(!inside(box,zone.box))return {code:'INVALID_FEATURE_REGION',field:'visible.box',item_index:i,box,zone_box:zone.box};
-  if(!['cavity','section','profile','hole','other'].includes(item.kind))
-   return {code:'INVALID_FEATURE_KIND',field:'visible.kind',item_index:i};
+  if(!zoneFeatureKinds.includes(item.kind))
+   return {code:'INVALID_FEATURE_KIND',field:'visible.kind',item_index:i,allowed:zoneFeatureKinds};
   const previous=byBox.get(key(box));
   if(previous&&previous!==item.kind)return {code:'ZONE_FEATURE_CONFLICT',field:'visible.kind',item_index:i,box};
   byBox.set(key(box),item.kind);
@@ -435,9 +438,9 @@ export async function zones(store,r,a,base,src,found,g){
  if(next&&frame)return {...common,status:'ZONE_BATCH_REQUIRED',
   zones:frame.selected.map(z=>({...z,evidence:m.evidence.filter(e=>e.zone===z.id)})),
   fragments:[{purpose:'zone_overview',zones:frame.selected.map(z=>z.id),...window(src,frame.box,1800)}],
-  instruction:'Осмотри указанные зоны на общем кадре по координатам. Вызови zone_batch с ticket и reports. Для каждой осмотренной зоны укажи zone_id, outcome, observation до 600 символов и visible (признаки с рамками внутри этой зоны). Пустой visible для read требует empty=true и описания осмотренной зоны. Уточняй только зоны из zone_errors по новому ticket. Нечитаемое отметь unreadable. Ответы о надписях не закрывают зоны.'};
+  instruction:'Осмотри указанные зоны на общем кадре по координатам. Вызови zone_batch с ticket и reports. Для каждой осмотренной зоны укажи zone_id, outcome, observation до 600 символов и visible (признаки с рамками внутри этой зоны). Пустой visible для read требует empty=true и описания осмотренной зоны. Уточняй только зоны из zone_errors по новому ticket. Нечитаемое отметь unreadable. Ответы о надписях не закрывают зоны. '+zoneFeatureKindHint};
  if(next)return {...common,status:'ZONE_REQUIRED',zone:next,evidence:m.evidence.filter(e=>e.zone===next.id),fragments:[{zone:next.id,...window(src,next.box)}],
-  instruction:'Осмотри всю область, включая пропущенные выноски и полости. zone_submit с ticket, zone_id, outcome, observation и visible.'};
+  instruction:'Осмотри всю область, включая пропущенные выноски и полости. zone_submit с ticket, zone_id, outcome, observation и visible. '+zoneFeatureKindHint};
  return {...common,status:'COVERAGE_RECORDED',fragments:[],evidence:m.evidence,disputed:ledger(r,m).filter(l=>needsDetail(l)&&!m.retries.includes(l.id)).map(l=>l.id),awaiting_response:m.retries.filter(id=>!m.responses?.[id]),
   issues:semantic(r,m),instruction:'Обход учтён. Это не подтверждение геометрии. inventory для признаков, next для очереди.'};
 }
