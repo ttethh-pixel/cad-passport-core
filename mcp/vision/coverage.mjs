@@ -13,6 +13,7 @@ import {calloutDispositions,detectArrowDispositions} from './callout-disposition
 import {inventoryRepairIsCurrent} from './inventory-repair.mjs';
 import {repairedClaim} from './claim-repair.mjs';
 import {numericArrowProof,numericGraphicsQuestion,classifyNumericGraphics} from './numeric-graphics-review.mjs';
+import {confirmedMetadata,confirmMetadata} from './sheet-metadata.mjs';
 
 const key=b=>b.join(',');
 const inside=([x,y,w,h],b)=>contains(b,[x,y])&&contains(b,[x+w-1,y+h-1]);
@@ -106,7 +107,7 @@ export function ledger(r,m){
  for(const c of effectiveReadings(r)){
   const k=key(c.box);if(!byBox.has(k))byBox.set(k,[]);byBox.get(k).push(statement(c));
  }
- const dispositions=calloutDispositions(r,m);
+ const dispositions=calloutDispositions(r,m),metadata=confirmedMetadata(r,m);
  return m.labels.map(l=>{
   const readings=byBox.get(key(l.box))??[];
   // Keep nearby continuation lines as evidence only. Never infer a binding from proximity.
@@ -115,7 +116,7 @@ export function ledger(r,m){
    Math.abs(c.box[0]-x)<h&&c.box[1]>=y+h&&c.box[1]<=y+2.5*h&&c.box[2]<=w+h&&
    /^(?:EQUALLY SPACED|РАВНОМЕРНО)$/iu.test(c.text.trim())):[];
   const continuation=notes.map(c=>({source:c.id,raw:c.text,box:c.box,status:'candidate'}));
-  const disposition=dispositions.get(l.id);
+  const disposition=dispositions.get(l.id)??metadata.get(l.id);
   return {id:l.id,zone:l.zone,box:l.box,readings,...(continuation.length&&{continuation}),...(disposition&&{disposition}),
    status:disposition?'not_dimension':readings.length===1?readings[0].status:'disputed'};
  });
@@ -153,6 +154,13 @@ export function semantic(r,m=r.ocr?.managed_reading?.coverage){
   if(e.status!=='linked'||!f||!current||!f.view_ids.some(id=>r.body.passport.views.some(v=>v.reviewed&&v.id===id&&contains(v.box,center(e.box)))))
    issues.push({code:'UNACCOUNTED_FEATURE',id:e.id,zone:e.zone,status:e.status,...(!current&&{reason:'FEATURE_LINK_STALE'})});
  }
+ const metadata=confirmedMetadata(r,m);
+ for(const id of new Set(m.metadata_dispositions?.map(note=>note.label_id)??[])){
+  if(!metadata.has(id))issues.push({code:'METADATA_PROOF_CHANGED',id});
+ }
+ const units=[...new Set([...metadata.values()].filter(note=>note.kind==='sheet_unit').map(note=>note.unit))];
+ if(units.length>1)issues.push({code:'SHEET_UNIT_CONFLICT',units});
+ else if(units.length===1&&units[0]!=='mm')issues.push({code:'SHEET_UNIT_UNSUPPORTED',unit:units[0]});
  const numericGraphics=numericGraphicsDispositions(r,m);
  for(const q of m.numeric_graphics_questions??[]){
   const row=callouts.find(l=>l.id===q.label_id);
@@ -298,7 +306,7 @@ export async function zones(store,r,a,base,src,found,g){
  if(m.sha256!==r.source.sha256)return fail('COVERAGE_SOURCE_CHANGED');
  const ticket=createHash('sha256').update(JSON.stringify([session.token,r.revision,m.sha256,'zones'])).digest('hex').slice(0,24);
  const frame=process.env.TFLEX_ZONE_BATCH!=='0'&&coverageFrame(src,m.zones);
- const writing=['zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics'].includes(a.action);
+ const writing=['zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','confirm_metadata'].includes(a.action);
  const currentProgress=async()=>{
   const latest=await store.get(r.drawing_id);
   return zones(store,latest,{action:'coverage'},{...base,revision:latest.revision},src,found,g);
@@ -309,8 +317,12 @@ export async function zones(store,r,a,base,src,found,g){
  };
  if(writing&&a.ticket!==ticket)return staleProgress();
  let zoneResult;
- let graphics,numeric;
+ let graphics,numeric,metadata;
  let recovered=[];
+ if(a.action==='confirm_metadata'){
+  metadata=confirmMetadata(r,m,src,a);
+  if(metadata.status!=='METADATA_CONFIRMED'||metadata.cached)return {...base,ticket,...metadata,fragments:[]};
+ }
  if((a.action==='review_graphics'||a.action==='answer_graphics')&&a.label_id!==undefined){
   const label=m.labels.find(l=>l.id===a.label_id);
   if(!label)return fail('CALLOUT_NOT_FOUND');
@@ -348,7 +360,9 @@ export async function zones(store,r,a,base,src,found,g){
   try{[row]=mapRows([entry],a.rows)}catch{return fail('INVALID_DETAIL_ROW')}
   m.responses??={};
   const q=conflict(entry);
-  m.responses[entry.id]={before:entry.readings,text:row.text,role:row.role,revision:r.revision,
+  const frame=m.detail_frames?.[entry.id];
+  m.responses[entry.id]={before:entry.readings,text:row.text,role:row.role,revision:r.revision,kind:row.kind,
+   ...(frame&&{label_id:entry.id,source_sha256:r.source.sha256,box:entry.box,frame_revision:frame.revision}),
    ...(q&&{question_id:q.id,source_ref:q.operator_review.ref,kind:row.kind,source_sha256:r.source.sha256,
     view_id:q.view_id,box:entry.box,review_only:true})};
   if(entry.readings.length===1&&entry.readings[0].raw==='?'&&row.mark?.value_mm>0&&['size','location'].includes(row.role)&&!r.body.ignored_ids?.includes(entry.readings[0].source)){
@@ -363,6 +377,10 @@ export async function zones(store,r,a,base,src,found,g){
   const entry=ledger(r,m).find(l=>l.id===a.label_id);
   if(!needsDetail(entry)||m.retries.includes(a.label_id))return fail('RECHECK_NOT_REQUIRED');
   m.retries.push(a.label_id);
+  if(found.some(l=>l.id===entry.id&&key(l.box)===key(entry.box))){
+   const label=m.labels.find(l=>l.id===entry.id);
+   (m.detail_frames??={})[entry.id]={revision:r.revision+1,source_sha256:r.source.sha256,box:label.box,context:label.context};
+  }
  }
  if(['zone_submit','zone_batch'].includes(a.action)){
   const batch=a.action==='zone_batch';
@@ -409,6 +427,7 @@ export async function zones(store,r,a,base,src,found,g){
   const response=await zones(store,current,{action:'coverage'}, {...base,revision:saved.revision},src,found,g);
   if(a.action==='zone_detail')return {...response,status:'ZONE_DETAIL',fragments:contextual(src,found,m,a.label_id)};
   if(graphics)return {...response,status:'GRAPHICS_REVIEWED',graphics};
+  if(metadata)return {...response,...metadata};
   if(numeric)return graphicsQuestionResponse(response,response.ticket,numeric,src,a.include_image);
   return zoneResult?{...response,zone_accepted:zoneResult.accepted,zone_errors:zoneResult.errors}:response;
  }

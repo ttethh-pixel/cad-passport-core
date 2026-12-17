@@ -23,7 +23,7 @@ export function selectReadingSource(store,id){
 }
 
 export async function managedReading(store,a,{source,labels,drawing,run}){
- if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim'].includes(a.action))
+ if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata'].includes(a.action))
   return stateCode('READING_ACTION_REQUIRED','Укажи действие для текущего сеанса.');
  let state=scopes.get(store);
  const explicit=a.action==='open'||a.action==='resume';
@@ -62,7 +62,7 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
  const session=record.ocr.managed_reading;
  const scanning=review(record).pending.length>0;
  const needsZones=session.coverage&&!session.coverage.complete;
- if(['coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics'].includes(a.action)||
+ if(['coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','confirm_metadata'].includes(a.action)||
     needsZones&&!scanning&&!['submit','ask_dimension','answer_dimension','select_reading','repair_inventory','repair_claim'].includes(a.action)){
   if(scanning)return {...base,status:'READING_NOT_COMPLETE',fragments:[],instruction:'Заверши надписи через next.'};
   const context=await source(store,record);
