@@ -126,6 +126,7 @@ import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
 import {dimensionBindingEvidence} from './dimension-bindings.mjs';
 import {targets,unresolved,cachedQuestion,hold} from './human-review.mjs';
 import {managedReading,selectReadingSource} from './managed-reading.mjs';
+import {passportOutcome} from './passport-core/outcome.mjs';
 export {selectReadingSource};
 import {reviewEvidence} from './crosscheck.mjs';
 import {stage} from './stage.mjs';
@@ -352,7 +353,7 @@ export async function resolveLabels(store,a){
 export async function runVision(store,name,a,preview,answerCheck=false,reviewNominals=false,compactPrimary=false){
   if(name==='tflex_passport_reading'){
     const result=await managedReading(store,a,{source,labels,drawing,compactPrimary,run:(tool,args,review=false)=>runVision(store,tool,args,preview,a.action==='answer_dimension',review)});
-    return {fragments:[],...result};
+    return {fragments:[],...result,...passportOutcome(result,a.action)};
   }
   const r=await store.get(a.drawing_id);
   if(r.revision!==a.revision)throw Error('Passport revision changed. Current revision: '+r.revision);
@@ -898,7 +899,8 @@ export async function runVision(store,name,a,preview,answerCheck=false,reviewNom
         .map(view=>({purpose:'geometry_view',view_id:view.id,...coverageWindow(c.src,view.box)})):[];
       const continuation=review(r).pending.length?readingRequest({action:'next'}):nextGeometryStep(r,items,evidence);
       return {...base,status:'GEOMETRY_PREVIEW',...evidence,view_candidates:scopedViews,views:geometry.views,continuation,
-        datum_candidates,fragments,scope:'Виды, оси и опоры являются кандидатами. Проверяй обе опоры на исходнике. Размеры в пикселях не задают номинал.'};
+        ...passportOutcome({continuation},'shape_evidence'),datum_candidates,fragments,
+        scope:'Виды, оси и опоры являются кандидатами. Проверяй обе опоры на исходнике. Размеры в пикселях не задают номинал.'};
     }
     if(a.support_only===true)return {...base,...evidence};
     const reading_conflicts=items.length&&r.ocr.candidates.length<=500?catalogueOffsetConflicts(r,c.src,geometry,items):[];
@@ -927,7 +929,7 @@ export async function runVision(store,name,a,preview,answerCheck=false,reviewNom
       question:'Уточни обе опоры параметра на исходном виде или оставь его спорным.'}:checked.issues.length?
       {stop:'DRAFT_EVIDENCE_CONFLICT',issue:checked.issues[0]}:r.ocr?.managed_reading?
       readingRequest({action:'assess',draft_ticket:draftTicket(r)},['draft']):undefined;
-    return {...base,...checked,...(continuation&&{continuation})};
+    return {...base,...checked,...(continuation&&{continuation}),...passportOutcome({continuation},'shape_evidence')};
   }
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
     let sleeve;

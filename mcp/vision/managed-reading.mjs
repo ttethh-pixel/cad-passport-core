@@ -16,7 +16,7 @@ import {humanEvidence,resumePassportAttempt,runPassportAttempt} from './passport
 import {supportForParameter,supportLocator} from './support-options.mjs';
 
 const scopes=new WeakMap();
-const roles=['size','location','reference','note','unknown'];
+const roles=['size','location','reference','note','unknown','count'];
 const kinds=['linear','diameter','radius','angle','chamfer','thread','hole'];
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0,20);
 const stateCode=(status,instruction,detail={})=>({status,ready_for_construction:false,instruction,...detail});
@@ -150,10 +150,17 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
  }
  if(a.action==='answer_dimensions'){
   if(scanning||needsZones)return {...base,status:'READING_NOT_COMPLETE',fragments:[]};
-  return answerDimensionBatch(store,record,a,base,{
+  const result=await answerDimensionBatch(store,record,a,base,{
    answer:async args=>managedReading(store,{...args,action:'answer_dimension'},{source,labels,drawing,run,compactPrimary}),
    verify:async revision=>run('tflex_verify_passport',{drawing_id:record.drawing_id,revision}),
   });
+  if(result.status==='ANSWERS_SAVED'&&result.remaining.some(row=>!row.decision)){
+   const next=await managedReading(store,{action:'resume',resume_token:session.token,include_image:a.include_image},
+    {source,labels,drawing,run,compactPrimary});
+   if(next.questions?.length)return {...result,revision:next.revision,questions:next.questions,answer_scope:next.answer_scope,
+    fragments:next.fragments,user_message:next.user_message,instruction:next.instruction,continuation:next.continuation};
+  }
+  return result;
  }
  const local=async(revision,parameter)=>{
   const current=await store.get(record.drawing_id);
@@ -198,8 +205,16 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   }
   const reviewNominals=a.action==='verify'&&a.revision===record.revision&&a.resume_token===session.token&&
    (a.drawing_id===undefined||a.drawing_id===record.drawing_id);
-  const execute=()=>run(actions[a.action],{...ref,...(a.draft!==undefined&&{draft:a.draft})},reviewNominals);
+  const execute=async()=>{
+   try{return await run(actions[a.action],{...ref,...(a.draft!==undefined&&{draft:a.draft})},reviewNominals);}
+   catch(error){
+    if(a.action!=='assess'&&a.action!=='commit'||revisionConflict(error)||!/^UNKNOWN_COMMAND|^ARITY |^evidence\[|^SUPPORT_(?:SELECTION|PARAMETER)/u.test(error.message))throw error;
+    return {...base,status:'DRAFT_INPUT_ERROR',error:{code:'DRAFT_INPUT_ERROR',message:error.message},fragments:[],
+     continuation:readingRequest({action:a.action,draft_ticket},['draft'])};
+   }
+  };
   const finish=async result=>{
+  if(result.status==='DRAFT_INPUT_ERROR')return result;
   if(a.action==='catalogue'){
    const conflicts=result.reading_conflicts??[];
    const operator_reviews=operatorBindingReviews(record,conflicts,result.items);

@@ -1,14 +1,17 @@
 import {isDeepStrictEqual} from 'node:util';
 import {parseMark} from './batch.mjs';
+import {readTypedObservation} from './passport-core/observations.mjs';
 
 // Typed references are deliberately separate from the scalar mm catalogue.
 export function threadSources(record){
  return (record.ocr?.candidates??[]).filter(c=>c.kind==='thread'||/^[МM]\s*\d/iu.test(c.text??'')).map(c=>{
   const raw=c.text.trim();
-  const m=/^[MМ]\s*(\d+(?:[.,]\d+)?)\s*[xX×хХ]\s*(\d+(?:[.,]\d+)?)\s*[-−]\s*(\d+[A-Z])\s+((?:ISO|DIN|ГОСТ)\s*[\d.:-]+)$/u.exec(raw);
+  const m=readTypedObservation(raw);
   const item={source_ref:c.id,raw,box:c.box};
-  if(!m||record.body.ignored_ids?.includes(c.id)||c.role!=='size')return {...item,unsupported:true};
-  return {...item,type:'metric',nominal_diameter_mm:Number(m[1].replace(',','.')),pitch_mm:Number(m[2].replace(',','.')),fit:m[3],standard:m[4],side:'internal'};
+  if(m?.kind!=='thread'||!m.pitch_mm||!/^[0-9]+[A-Z]$/u.test(m.fit??'')||!m.standard||
+     record.body.ignored_ids?.includes(c.id)||c.role!=='size')return {...item,unsupported:true};
+  const {kind,...thread}=m;
+  return {...item,...thread,side:'internal'};
  });
 }
 const fields=['source_ref','type','standard','nominal_diameter_mm','pitch_mm','fit','side','feature_id'];
