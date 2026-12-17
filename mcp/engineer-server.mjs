@@ -25,7 +25,7 @@ import {checkFlangeSectionTrace} from './flange-section-trace.mjs';
 import {selectEskdProfile} from './eskd-normative-profile.mjs';
 import {checkDrawingRequirements} from './drawing-requirements.mjs';
 import {checkDrawingLayout,suggestDrawingLayout,reconcileDrawingLayout} from './drawing-layout.mjs';
-import {describeDrawingConflicts,drawingInkClearance,repairRenderedDrawing,tryDrawingView} from './drawing-presentation.mjs';
+import {describeDrawingConflicts,drawingInkClearance,repairRenderedDrawing,selectSavedDrawingPage,tryDrawingView} from './drawing-presentation.mjs';
 import {planDrawingViews} from './drawing-view-plan.mjs';
 import {prepareDrawingBatch,prepareAxialBushingDrawing,compileDrawingAnnotations,prepareChannelJunction,planSideBoreViews} from './drawing-batch.mjs';
 import {checkDimensionBoundsOverlaps} from './dimension-bounds-overlaps.mjs';
@@ -305,7 +305,7 @@ const tools=[
     document_id:text,expected_revision:{type:'integer',minimum:0},view_id:text,dimension_id:text,
     model_axis:{type:'string',enum:['X','Y','Z','ALL'],description:'ALL проверяет X, Y и Z за одно чтение. Не указывайте view_id и dimension_id.'},
   },['document_id','expected_revision','model_axis']),
-  tool('tflex_open_drawing_view','Открыть указанную страницу закреплённого документа в окне T-FLEX.',{page_name:text},['page_name']),
+  tool('tflex_open_drawing_view','Показать существующий 2D-лист закреплённого GRB без построения. Если page_name не указан, выбрать единственный найденный лист.',{page_name:text,document_id:text,expected_revision:{type:'integer',minimum:0}}),
   ...toolDefinitions,
   tool('tflex_describe_operations','Получить схемы 1–8 выбранных операций одним запросом. Передайте уникальные ID из карточки или цепочки поиска. Ответ сохраняет порядок ID.',{ids:{type:'array',items:text,minItems:1,maxItems:8,uniqueItems:true}},['ids']),
   ...threadToolDefinitions,
@@ -1616,7 +1616,7 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
         if(countersinkFeatures?.length)parent.drawing.countersink_features=countersinkFeatures;
         if(threadFeatures?.length)parent.drawing.thread_features=threadFeatures;
         if(unresolvedContours?.length)parent.drawing.unresolved_contours=unresolvedContours;
-        const opened=await tryDrawingView(()=>post({action:'open_drawing_view',page_name:result.page_name}));
+        const opened=await openSavedDrawingView({page_name:result.page_name,document_id,expected_revision:document.revision});
         parent.drawing.visible=opened.displayed;
         parent.drawing.display={status:opened.status,...(opened.error&&{error:opened.error})};
         if(opened.context?.document?.document_id===document_id)parent.context={document:opened.context.document};
@@ -1780,18 +1780,38 @@ async function repairDrawingAnnotations({operation_id,document_id,expected_revis
 }
 
 async function openSavedDrawingView(a){
-  const opened=await tryDrawingView(()=>post({...a,action:'open_drawing_view'}));
-  if(opened.displayed)return opened;
+  const {document}=await post({action:'context'});
   let file={status:'unknown'};
   try{
-    const {document}=await post({action:'context'});
     const location=document?.file_name;
     if(typeof location==='string'&&path.isAbsolute(location)&&/\.grb$/iu.test(location)){
       const info=await stat(location);
       if(info.isFile())file={status:'on_disk',path:location,bytes:info.size};
     }
   }catch{ /* The saved file's availability could not be established. */ }
-  return {...opened,page_name:a.page_name,file,png:{status:'not_requested'}};
+  const fail=(message,details={})=>({status:'failed',displayed:false,error:{message},file,png:{status:'not_requested'},...details});
+  if(!document?.document_id)return fail('DRAWING_DOCUMENT_NOT_BOUND');
+  const matches=doc=>doc?.document_id===document.document_id&&doc.revision===document.revision;
+  if(a.document_id!==undefined&&a.document_id!==document.document_id||
+     a.expected_revision!==undefined&&a.expected_revision!==document.revision)return fail('DRAWING_DOCUMENT_CHANGED');
+  const inventory=async()=>{
+    const result=await post({action:'documents'});
+    return result.documents?.find(d=>d.document_id===document.document_id);
+  };
+  const listed=await inventory();
+  if(!matches(listed))return fail('DRAWING_DOCUMENT_CHANGED');
+  const selected=selectSavedDrawingPage(listed.drawing_pages,a.page_name);
+  if(selected.error)return fail(selected.error,{page_name:a.page_name,candidate_pages:selected.pages});
+  const {page_name,pages}=selected;
+  if(!matches((await post({action:'context'})).document))return fail('DRAWING_DOCUMENT_CHANGED',{page_name});
+  const opened=await tryDrawingView(()=>post({action:'open_drawing_view',page_name}));
+  const readback=await inventory();
+  if(!matches(readback)||listed.changed!==readback.changed||!Array.isArray(readback.drawing_pages)||
+     JSON.stringify([...new Set(readback.drawing_pages)].sort())!==JSON.stringify([...pages].sort()))
+    return fail('DRAWING_INVENTORY_CHANGED_DURING_DISPLAY',{page_name,candidate_pages:pages});
+  if(opened.displayed&&opened.page_name!==page_name)return fail('DRAWING_DISPLAY_PAGE_NOT_CONFIRMED',{page_name});
+  return {...opened,page_name,file,png:{status:'not_requested'},document_id:document.document_id,
+    revision:document.revision,existing_pages:pages,document_unchanged:true};
 }
 const pdm=router({data,store:drawingPassports,post,status,execute:executePackage,run});
 let activeSheet,activePackage,packageReference,lastModelMeasure;
@@ -2047,7 +2067,9 @@ async function dispatch(name,a={}){
     if(a.model_axis==='ALL')return verifyDrawingAxes(a,model,layout);
     return explicit?verifyDrawingProjection(a,model,layout):verifyDrawingAxis(a,model,layout);
   }
-  if(name==='tflex_open_drawing_view')return openSavedDrawingView(a);
+  if(name==='tflex_open_drawing_view'){
+    const next=mutationQueue.then(()=>openSavedDrawingView(a));mutationQueue=next.catch(()=>{});return next;
+  }
   if(name==='tflex_get_eskd_training')return getEskdTraining(a.topic);
   if(name==='tflex_check_eskd_flange')return checkEskdFlange(a);
   if(name==='tflex_reconcile_drawing_layout')return reconcileDrawingLayout(a);

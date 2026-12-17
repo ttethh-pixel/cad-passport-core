@@ -40,6 +40,16 @@ export async function tryDrawingView(open) {
   }
 }
 
+export function selectSavedDrawingPage(drawingPages, requested) {
+  if (!Array.isArray(drawingPages))
+    return {error:'DRAWING_SHEET_INVENTORY_UNAVAILABLE'};
+  const pages=[...new Set(drawingPages.filter(page=>typeof page==='string'&&page.trim()))];
+  if (requested!==undefined) return pages.includes(requested)
+    ?{page_name:requested,pages}:{error:'DRAWING_PAGE_NOT_FOUND',pages};
+  if (pages.length===1)return {page_name:pages[0],pages};
+  return {error:pages.length?'DRAWING_PAGE_AMBIGUOUS':'DRAWING_PAGE_NOT_FOUND',pages};
+}
+
 export async function repairRenderedDrawing(initial, move, offsets=new Map(), viewScale=1) {
   let result=initial;
   const repairs=[];

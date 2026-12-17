@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {describeDrawingConflicts,drawingInkClearance,repairRenderedDrawing,tryDrawingView} from '../mcp/drawing-presentation.mjs';
+import {describeDrawingConflicts,drawingInkClearance,repairRenderedDrawing,selectSavedDrawingPage,tryDrawingView} from '../mcp/drawing-presentation.mjs';
 
 const pair=(kind,shared_pixels)=>({kind,shared_pixels,object_ids:['width','bore'],bounds_mm:[10,20,11,20]});
 function layout(overlaps){
@@ -43,4 +43,12 @@ test('keeps the native display failure separate from materialization of the draw
   const failed=await tryDrawingView(async()=>{throw Error('DRAWING_2D_VIEW_OPEN_FAILED: T-FLEX returned no view');});
   assert.deepEqual(failed,{status:'failed',displayed:false,error:{message:'DRAWING_2D_VIEW_OPEN_FAILED: T-FLEX returned no view'}});
   assert.equal((await tryDrawingView(async()=>({status:'succeeded'}))).displayed,true);
+});
+
+test('selects an existing sheet only by its name or unique inventory entry',()=>{
+  assert.deepEqual(selectSavedDrawingPage(['Лист 1']),{page_name:'Лист 1',pages:['Лист 1']});
+  assert.deepEqual(selectSavedDrawingPage(['Лист 1','Лист 2'],'Лист 2'),{page_name:'Лист 2',pages:['Лист 1','Лист 2']});
+  assert.equal(selectSavedDrawingPage(['Лист 1','Лист 2']).error,'DRAWING_PAGE_AMBIGUOUS');
+  assert.equal(selectSavedDrawingPage(['Лист 1'],'Лист 3').error,'DRAWING_PAGE_NOT_FOUND');
+  assert.equal(selectSavedDrawingPage(undefined,'Лист 1').error,'DRAWING_SHEET_INVENTORY_UNAVAILABLE');
 });
