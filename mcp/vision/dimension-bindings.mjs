@@ -1,5 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {holeDatum144} from './hole-datum144.mjs';
+import {dimensionGraph} from './graph.mjs';
 import {ringArrayProof144} from './ring-array-proof144.mjs';
 import {sleeveStations144,steppedSleeve144} from './stepped-sleeve144.mjs';
 
@@ -28,7 +29,39 @@ function sourceField(key){
  return 'value';
 }
 
-export function verifyDimensionBindings(record,graph,geometry,marks,src){
+function centredDatum(ir,stock,view,coordinates){
+ const {origin,axes}=ir.coordinate_system??{};
+ const namedCentre=/^(?:центр (?:прямоугольной )?заготовки|cent(?:er|re) of (?:the )?(?:rectangular )?stock)$/iu;
+ if(typeof origin!=='string'||!namedCentre.test(origin.trim())||
+    stock.center!==undefined&&!isDeepStrictEqual(stock.center,[0,0,0])||typeof axes!=='string')return false;
+ const directions=axes.split(',').map(s=>s.trim());
+ if(directions.length!==3||!/^X=(?:вправо|right)(?: на основном виде| in (?:the )?main view)?$/iu.test(directions[0])||
+    !/^Y=(?:вверх|up)(?: на основном виде| in (?:the )?main view)?$/iu.test(directions[1])||
+    !/^Z=(?:вдоль оси|по оси|along (?:the )?axis of) (?:цилиндрического отверстия|отверстия|(?:the )?(?:through )?hole)$/iu.test(directions[2]))return false;
+ if(ir.frames!==undefined&&!Array.isArray(ir.frames))return false;
+ const frames=(ir.frames??[]).filter(f=>f?.view_id===view);
+ if(frames.length>1)return false;
+ const [frame]=frames;
+ if(!frame)return true;
+ const centre=coordinates.map(({axis,supports})=>{
+  const i=axis==='x'?0:1;
+  return (supports.overall[0][i]+supports.overall[1][i])/2;
+ });
+ return isDeepStrictEqual(frame.axes,['X','Y'])&&(frame.origin_px===undefined||
+  Array.isArray(frame.origin_px)&&frame.origin_px.length===2&&frame.origin_px.every((v,i)=>Math.abs(v-centre[i])<=5));
+}
+
+export function dimensionBindingEvidence(record,analysis,geometry,marks,src){
+ const ir=record.body.passport.engineering,proofs={};
+ const locationIds=new Set(record.audit.issues.filter(i=>i.code==='DIM_ROLE_NOT_SIZE'&&i.role==='location').map(i=>i.candidate_id));
+ const [stock,cut]=Array.isArray(ir?.construction)?ir.construction:[];
+ const locationGraph=stock?.type==='block'&&cut?.type==='hole'&&cut.axis==='Z'&&cut.through===true&&
+  ir.construction.length===2&&locationIds.size&&analysis.edges.length+locationIds.size<=500
+  ?dimensionGraph(record,src,geometry,{includeLocations:true,locationIds}):undefined;
+ return {proofs,bindings:ir?verifyDimensionBindings(record,analysis,geometry,marks,src,proofs,undefined,locationGraph):[]};
+}
+
+export function verifyDimensionBindings(record,graph,geometry,marks,src,proofs={},only,locationGraph){
  const {passport,features}=record.body,ir=passport.engineering;
  if(!record.ocr?.geometry_review||!ir)return [];
  const parameters=new Map(features.flatMap(f=>Object.entries(f.parameters).map(([key,p])=>[f.id+'.'+key,{p,f}])));
@@ -45,6 +78,7 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src){
  };
  const refs=new Map();
  for(const [key,{p}] of parameters){
+  if(only&&key!==only)continue;
   const ids=p.candidate_ids??[];
   if(ids.length!==1){
    if(ids.length>1)issue(key,'AMBIGUOUS_SOURCE',ids);
@@ -62,8 +96,12 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src){
  const convert=value=>Array.isArray(value)?[value[0],...value.slice(1).map(convert)]:
   typeof value==='string'?refs.get(value)??null:value;
  const leaves=value=>Array.isArray(value)?value.slice(1).flatMap(leaves):typeof value==='string'?[value]:[];
+ const uses=(value,ref)=>value===ref?1:value&&typeof value==='object'?
+  Object.values(value).reduce((n,part)=>n+uses(part,ref),0):0;
  const names=(value,fallback)=>[...new Set(leaves(value))].join(', ')||fallback;
  function check(value,expected,fallback,reason){
+  if(only&&!leaves(value).includes(only)&&fallback!==only)return;
+  if(only)proofs.evaluated=true;
   const actual=convert(value);
   if(expected!==undefined&&isDeepStrictEqual(actual,expected))return;
   if(Array.isArray(value)&&Array.isArray(expected)&&value[0]===expected[0]&&value.length===expected.length){
@@ -82,7 +120,25 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src){
  const views=passport.views;
  const envelope=Array.isArray(size)&&size.length===3&&size.every(n=>Number.isFinite(n)&&n>0);
  if(ops.length===2&&stock.type==='block'&&cut.type==='hole'&&cut.axis==='Z'&&cut.through===true){
-  const proof=envelope&&holeDatum144({size_mm:size,ops:[['block'],['hole']]},graph,geometry,marks,views,src);
+  const draft={size_mm:size,ops:[['block'],['hole']]};
+  let proof=envelope&&holeDatum144(draft,graph,geometry,marks,views,src);
+  const located=envelope&&locationGraph&&holeDatum144(draft,locationGraph,geometry,marks,views,src);
+  if(located?.leader&&centredDatum(ir,stock,located.view_id,located.coordinates)){
+   const checked=located.coordinates.flatMap((axis,i)=>{
+    const expression=cut.center?.[i];
+    if(!isDeepStrictEqual(convert(expression),axis.expression))return [];
+    const edge=locationGraph.edges.find(e=>e.id===axis.offset_ref);
+    const key=leaves(expression).find(k=>refs.get(k)===axis.offset_ref);
+    const owner=parameters.get(key)?.f;
+    if(edge?.role!=='location'||edge.view_id!==located.view_id||!edge.line.arrow_evidence?.some(Boolean)||
+       !owner?.view_ids.includes(located.view_id)||owner.id!==cut.feature_id||uses(ops,key)!==1)return [];
+    return [{parameter:key,candidate_id:edge.id,view_id:located.view_id,axis:axis.axis.toUpperCase(),
+     from:axis.from,supports:axis.supports,expression:axis.expression}];
+   });
+   if(checked.length){proof=located;proofs.coordinate_locations=checked;}
+  }
+  proofs.plate=proof;
+  if(proof&&centredDatum(ir,stock,proof.view_id,proof.coordinates))proofs.plate_basis_verified=true;
   const [x,y]=proof?.coordinates??[];
   for(const [i,axis] of ['X','Y','Z'].entries()){
    const expected=[x?.overall_ref,y?.overall_ref,proof?.stock_projection?.thickness_ref][i];

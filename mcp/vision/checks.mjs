@@ -1,26 +1,11 @@
+import {effectiveReadings} from '../reading-source.mjs';
 import {review} from '../vision-sweep.mjs';
 import {contains} from './regions.mjs';
+import {measureProjection} from './projection.mjs';
+import {inventoryProjectionRecord} from './inventory-repair.mjs';
 
 export function projection(record,p){
-  const f=record.body.features.find(f=>f.id===p.feature_id);
-  if(!f||!['X','Y','Z'].includes(p.axis)||!p.first||!p.second||p.first.view_id===p.second.view_id)
-    throw Error('Specify one feature, a common model axis and two distinct saved views');
-  function measure(side){
-    const view=record.body.passport.views.find(v=>v.id===side.view_id);
-    if(!view?.reviewed||!f.view_ids?.includes(view.id)||!['view','section','detail'].includes(view.kind))
-      throw Error('Expected reviewed orthographic views linked to '+f.id);
-    if(![side.origin,side.target].every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(Number.isFinite)&&contains(view.box,pt))||
-      !['x','y'].includes(side.direction)||!Number.isFinite(side.px_per_mm)||side.px_per_mm<=0)
-      throw Error('Check landmarks, direction and scale');
-    const i=side.direction==='x'?0:1;
-    const delta=side.target[i]-side.origin[i];
-    if(Math.abs(delta)<3)throw Error('Landmarks too close');
-    return {view_id:view.id,mm:delta*(side.reverse?-1:1)/side.px_per_mm,px_per_mm:side.px_per_mm};
-  }
-  const a=measure(p.first),b=measure(p.second);
-  const residual=Math.abs(a.mm-b.mm),tolerance=2/a.px_per_mm+2/b.px_per_mm;
-  return {feature_id:f.id,axis:p.axis,first:a,second:b,residual_mm:residual,tolerance_mm:tolerance,
-    status:residual>tolerance?'conflict':tolerance>.15*Math.max(Math.abs(a.mm),Math.abs(b.mm))?'review':'consistent_candidate'};
+  return measureProjection(inventoryProjectionRecord(record,p),p);
 }
 
 export function geometry(record,rules=[]){
@@ -60,22 +45,33 @@ export function geometry(record,rules=[]){
   return {checks,existing_rules:record.audit.c2cad_rules??[],audit_issues:record.audit.issues??[]};
 }
 
-export function verify(record,{pairs=[],rules=[],sections=[]},profiles,unread){
+export function verify(record,{pairs=[],rules=[],sections=[]},profiles,unread,boundGraphics=new Set()){
   const r=review(record),p=record.body.passport,issues=[...r.issues,...record.audit.issues];
   if(!record.ocr?.geometry_review)issues.push({code:'LEGACY_PASSPORT_USE_EXISTING_REVIEW'});
-  const matching=pairs.map(pair=>projection(record,pair)),math=geometry(record,rules);
+  const matching=pairs.map(pair=>{
+    try{return projection(record,pair)}
+    catch(error){
+      const code=error.message==='UNPROVED_PROJECTION_PAIR'?'UNPROVED_PROJECTION_PAIR':
+        error.message.startsWith('Expected reviewed orthographic views linked to ')?'UNREVIEWED_PROJECTION':null;
+      if(!code)throw error;
+      issues.push({code,feature_id:pair.feature_id,axis:pair.axis});
+      return {status:'review',feature_id:pair.feature_id,axis:pair.axis};
+    }
+  }),math=geometry(record,rules);
   const block=(code,items)=>{if(items?.length)issues.push({code,items});};
   block('UNREAD_TILES',r.pending);block('UNREAD_LABELS',unread);block('QUESTIONS',r.questions);
   block('UNBOUND',r.unbound);block('GAPS',p.gaps);block('MISSING',record.audit.missing);
-  block('UNCERTAIN',record.audit.uncertain);block('UNASSIGNED',record.audit.unassigned_candidate_ids);
+  block('UNCERTAIN',record.audit.uncertain);
+  const graphicsIds=new Set(effectiveReadings(record).filter(c=>boundGraphics.has(c.box.join(','))).map(c=>c.id));
+  block('UNASSIGNED',record.audit.unassigned_candidate_ids?.filter(id=>!graphicsIds.has(id)));
   block('UNREVIEWED',p.views.filter(v=>!v.reviewed).map(v=>v.id));
   block('REQUIREMENT_NOT_LINKED',(p.source_requirements??[]).filter(s=>!record.body.features.some(f=>
     f.id===s.feature_id&&Object.values(f.parameters).some(v=>v.requirement_ids?.includes(s.id)))).map(s=>s.id));
   if(!record.body.features.length||!p.source_requirements?.length||!p.steps.length||!record.audit.complete_for_listed_features)
     issues.push({code:'INCOMPLETE_PASSPORT'});
-  for(const c of record.ocr.candidates){
+  for(const c of effectiveReadings(record)){
     if(record.body.ignored_ids?.includes(c.id))continue;
-    if(/^[?？]+$/.test(c.text))issues.push({code:'UNREAD_TEXT',id:c.id});
+    if(/^[?？]+$/.test(c.text)&&!boundGraphics.has(c.box.join(',')))issues.push({code:'UNREAD_TEXT',id:c.id});
     if(c.kind==='diameter'&&!/^\s*(?:\d+\s*(?:отв\.?|holes?|[xх×])\s*)?[Ø⌀øФΦ]/iu.test(c.text))issues.push({code:'CHECK_DIAMETER_PREFIX',id:c.id});
   }
   for(const [i,s] of sections.entries()){

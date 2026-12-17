@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -24,6 +24,44 @@ test('overlapping original-scale tiles cover edges and preserve coordinates',()=
     }
   }
   assert.throws(()=>project([0,0,99,99],[10,10,8,9]));
+});
+
+test('Addressed readings save unambiguous rows, preserve small text and reject stale tickets',async t=>{
+  const dir=await mkdtemp(path.join(os.tmpdir(),'tflex-addressed-'));
+  const client=new McpClient(fileURLToPath(new URL('../mcp/engineer-server.mjs',import.meta.url)),
+    {env:{TFLEX_ASSISTANT_DATA:dir,TFLEX_BRIDGE_DATA:dir,TFLEX_EARLY_ZONES:'0'},args:['--dsh-vision']});
+  t.after(async()=>{client.close();await rm(dir,{recursive:true,force:true});});
+  await client.initialize();
+  const image=new PNG({width:440,height:240});image.data.fill(255);
+  const glyph=['01110','11011','00011','00110','01100','11000','11111'];
+  for(const [left,scale] of [[45,4],[120,4],[195,4],[270,3],[345,4]]){
+    for(let y=0;y<glyph.length*scale;y++)for(let x=0;x<glyph[0].length*scale;x++)
+      if(glyph[Math.floor(y/scale)][Math.floor(x/scale)]==='1')image.data.fill(0,((62+y)*image.width+left+x)*4,((62+y)*image.width+left+x)*4+3);
+  }
+  const image_path=path.join(dir,'synthetic.png');
+  await writeFile(image_path,PNG.sync.write(image));
+  const fresh=await client.tool('tflex_prepare_drawing_passport',{image_path,passport_mode:'fresh',ocr_engine:'model',user_request:'Составь паспорт с нуля'});
+  const call=(action,args)=>client.tool('tflex_passport_reading',{action,...args});
+  const first=await call('next');
+  assert.equal(first.items.length,4);
+  const [a,b,c,d]=first.items.map(item=>item.label_id);
+  const mixed=await call('submit',{ticket:first.ticket,readings:[[d,'2'],[b,'8'],[b,'9'],[a,'2']]});
+  assert.equal(mixed.saved_rows,2);
+  assert.deepEqual(mixed.submission_errors.map(e=>[e.label_id,e.reason]),[[b,'DUPLICATE_LABEL']]);
+  assert.equal(mixed.items[0].label_id,b);
+  const saved=JSON.parse(await readFile(path.join(dir,'drawing-passports',fresh.drawing_id,'revision-'+mixed.revision+'.json'),'utf8'));
+  assert.deepEqual(saved.ocr.candidates.map(({text,box,role})=>({text,box,role})),
+    [a,d].map(id=>({text:'2',box:first.items.find(item=>item.label_id===id).box,role:'size'})));
+  const repeated=await call('submit',{ticket:first.ticket,readings:[[c,'11']]});
+  assert.equal(repeated.status,'READING_ALREADY_SAVED');
+  assert.equal(repeated.revision,mixed.revision);
+  assert((await call('frame',{ticket:mixed.ticket,label_id:b})).fragments.length>0);
+  const legacy=await call('submit',{ticket:mixed.ticket,rows:[{text:'2',role:'size'}]});
+  assert.equal(legacy.saved_rows,1);
+  assert(legacy.items.some(item=>item.label_id===c));
+  assert.equal(legacy.ready_for_construction,false);
+  const status=await client.tool('tflex_analysis_status',{drawing_id:fresh.drawing_id,revision:legacy.revision});
+  assert(status.pending.length>0);
 });
 
 test('Harness stdio returns actual images, records revisions, keeps conflicts and never starts CAD',async t=>{

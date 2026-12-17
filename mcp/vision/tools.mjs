@@ -1,3 +1,10 @@
+import {effectiveReadings} from '../reading-source.mjs';
+import {threadSources} from './scenario-trace.mjs';
+import {catalogueOffsetConflicts} from './offset-reading-review.mjs';
+import {semantic,coverageWindow} from './coverage.mjs';
+import {calloutDispositions} from './callout-dispositions.mjs';
+import {confirmedMetadata} from './sheet-metadata.mjs';
+import {plateCrossCheck} from './plate-cross.mjs';
 import {unitRegions144} from './unit-regions144.mjs';
 import {saveReadingCheckpoint144,readReadingCheckpoints144,saveUnitCheckpoint144,readUnitCheckpoint144} from './reading-checkpoint144.mjs';
 import {leaderReading143} from './leader-reading143.mjs';
@@ -114,7 +121,8 @@ import {enabled113,lost113,select113} from './select113.mjs';
 import {link113} from './link113.mjs';
 import {pattern113} from './pattern113.mjs';
 import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
-import {verifyDimensionBindings} from './dimension-bindings.mjs';
+import {dimensionBindingEvidence} from './dimension-bindings.mjs';
+import {targets,unresolved,cachedQuestion,hold} from './human-review.mjs';
 import {managedReading,selectReadingSource} from './managed-reading.mjs';
 export {selectReadingSource};
 import {reviewEvidence} from './crosscheck.mjs';
@@ -202,7 +210,7 @@ const specs={...analysisTools,
     {draft:{type:'object'},nominal_answer:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
   tflex_projection_hypotheses:['Сопоставить виды и пары стенок на исходном листе. size_mm для сверки пропорций. px_per_mm только при независимом общем масштабе.',
     {size_mm:list(num,3,3),px_per_mm:{type:'number',exclusiveMinimum:0}}],
-  tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли.',{}],
+  tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли. Резьбы из thread_sources связывай через draft.threads с feature_id отверстия и source_ref. Не заменяй резьбу сверлением.',{}],
   tflex_shape_evidence:['Для черновика покажи возможные опоры, ссылки и противоречия с независимым чтением листа. Только проверка без записи.',
     {draft:{type:'object'},offset:page.offset,limit:{type:'integer',minimum:1,maximum:16},
      include_datum_views:{type:'boolean'},reading:obj({size_mm:list(num,3,3),through_bore:{type:'boolean'},stepped:{type:'boolean'},nonrectangular_outline:{type:'boolean'}},[])},['draft']],
@@ -243,10 +251,17 @@ const specs={...analysisTools,
 };
 specs.tflex_read_and_continue=['Сохрани rows предыдущей пачки и сразу верни следующую. Поля как у tflex_read_batch. Начни без полей пачки.',specs.tflex_read_batch[1]];
 export function registerVision(tool,ref){
-  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку, submit принимает ticket и rows по порядку. frame возвращает только выбранную строку. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз.',{
-    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding']},
+  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку. В submit отправь ticket и readings по label_id, пары [label_id, текст] или [label_id, текст, роль]. Можно отправить часть пачки. Старые rows по порядку тоже принимаются. frame возвращает одну вырезку по label_id или row. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз. При ZONE_REQUIRED осмотри изображение и вызови zone_submit с ticket, zone_id, outcome, observation, visible. zone_detail для спорного label_id. После zone_resolve подтверждай подпись вида, название или единицы через confirm_metadata с label_id, metadata_kind и свежим контекстом. Для подписи укажи view_id, отметку operator_confirmed передавай только после явного ответа. После zone_resolve вызови select_reading с drawing_id, source_sha256, revision, question_id, label_id и ref из вопроса и досверки. Выбор не заменяет verify. review_graphics с ticket из coverage сохраняет доказанные стрелки. При числовом конфликте покажи вырезку, дождись явного ответа и передай его в answer_graphics вместе с label_id, question_id, ref, ticket, drawing_id, revision, source_sha256 и operator_confirmed. inventory сохраняет признаки и происхождение величин. bind_inventory с evidence_id и feature_id проверяет первичную связь окружности на двух видах. repair_inventory восстанавливает отдельную ссылку на доказанную окружность по evidence_id, drawing_id, revision и source_sha256. repair_claim с claim_id и тем же контекстом сверяет прочитанную надпись с текущим каталогом и опорами. Для спорного размера до оформления геометрии вызови ask_dimension с revision, resume_token, target и candidate_ids, при необходимости view_box. После HUMAN_DIMENSION_REQUIRED покажи user_message человеку и дождись ответа. Только затем answer_dimension с revision, question_id, choice (буква из choices или «По чертежу не определить») либо decision (unknown, value или binding), value и unit для числа, ref только при явном выборе источника.',{
+    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory']},
+    zone_review_ticket:str,reports:list(obj({zone_id:str,outcome:{type:'string',enum:['read','unreadable','excluded']},observation:str,empty:{type:'boolean'},visible:list(obj({kind:str,box}),32)},['zone_id','outcome','observation','visible']),32),
+    zone_id:str,empty:{type:'boolean'},label_id:str,evidence_id:str,claim_id:str,feature_id:str,view_id:str,metadata_kind:{type:'string',enum:['view_caption','sheet_title','sheet_unit']},outcome:{type:'string',enum:['read','unreadable','excluded']},
+    visible:list(obj({kind:str,box}),32),entries:list(obj({id:str,status:str,reason:str,feature_id:str},['id','status','reason']),64),
+    claims:list(obj({id:str,refs:list(str,12),value:num,kind:str,origin:str,formula:str},['id','refs','value','kind','origin']),32),
+    revision:{type:'integer',minimum:1},question_id:{type:'string'},include_image:{type:'boolean'},
+    choice:{type:'string',maxLength:64},operator_confirmed:{type:'boolean',description:'Передайте true только после явного ответа оператора. Это заявление клиента, а не подтверждение паспорта.'},observed_value:{type:'number',description:'Число, прочитанное оператором на отмеченной опоре. Записывается только как наблюдение.'},decision:{type:'string',enum:['value','binding','unknown']},value:{type:'number'},unit:{type:'string'},
+    target:{type:'string',enum:Object.keys(targets)},candidate_ids:{type:'array',items:{type:'string'},maxItems:8},view_box:box,
     drawing_id:{type:'string'},source_sha256:{type:'string'},resume_token:{type:'string'},ticket:{type:'string'},
-    rows:{type:'array',maxItems:4,items:{type:'object',properties:{text:{type:'string'},role:{type:'string'},kind:{type:'string'}}}},row:{type:'integer',minimum:1,maximum:4},observation:{type:'string'},datum:{type:'string'},
+    readings:list(list(str,3,2),4),rows:{type:'array',maxItems:4,items:{type:'object',properties:{text:{type:'string'},role:{type:'string'},kind:{type:'string'}}}},row:{type:'integer',minimum:1,maximum:4},observation:{type:'string'},datum:{type:'string'},
     draft:{type:'object'},draft_ticket:{type:'string',description:'Идентификатор черновика из последнего catalogue для assess и commit.'},parameter:{type:'string'},binding_ticket:{type:'string'},ref:{type:'string'},frame:{type:'boolean'},candidate_id:{type:'string'}
   },['action'],false);
   return [managed,...Object.entries(specs).map(([name,[description,props,required=[]]])=>
@@ -256,6 +271,9 @@ export const isVision=name=>name==='tflex_passport_reading'||Object.hasOwn(specs
 let cached;
 const approved=new Map();
 export function requireVerified(r){
+  if(semantic(r).length)throw Error('INCOMPLETE_SHEET_REVIEW');
+  if(r.ocr?.managed_reading?.queue?.length)throw Error('DIMENSION_QUEUE_PENDING');
+  if(unresolved(r))throw Error('HUMAN_DIMENSION_UNRESOLVED: '+unresolved(r).parameter);
   if(!r.ocr?.geometry_review)throw Error('PASSPORT_REVIEW_REQUIRED: import legacy evidence with tflex_fork_passport');
   if(approved.get(r.drawing_id)!==r.revision)
     throw Error('PASSPORT_REVIEW_REQUIRED: tflex_verify_passport for current revision');
@@ -308,7 +326,7 @@ function pageOf(arr,a,images=false){
   return {total:arr.length,next_offset:offset+limit<arr.length?offset+limit:null,items:arr.slice(offset,offset+limit)};
 }
 function linked(r,l){
-  return r.ocr.candidates.filter(c=>contains(l.box,center(c.box))&&contains(c.box,center(l.box)));
+  return effectiveReadings(r).filter(c=>contains(l.box,center(c.box))&&contains(c.box,center(l.box)));
 }
 export async function resolveLabels(store,a){
   if(a.readings?.some(t=>'verifiedBox' in t))throw Error('Unsupported reading field');
@@ -323,9 +341,9 @@ export async function resolveLabels(store,a){
     return {...t,verifiedBox:l.box};
   })};
 }
-export async function runVision(store,name,a,preview){
+export async function runVision(store,name,a,preview,answerCheck=false){
   if(name==='tflex_passport_reading'){
-    const result=await managedReading(store,a,{source,labels,run:(tool,args)=>runVision(store,tool,args,preview)});
+    const result=await managedReading(store,a,{source,labels,drawing,run:(tool,args)=>runVision(store,tool,args,preview,a.action==='answer_dimension')});
     return {fragments:[],...result};
   }
   const r=await store.get(a.drawing_id);
@@ -338,7 +356,10 @@ export async function runVision(store,name,a,preview){
     if(enabled114('compact')&&a.phase==='initial'&&f.action==='retry')f.compact_instruction=compactInstruction;
     return {...base,...f};
   }
-  if(name==='tflex_verify_passport')approved.delete(r.drawing_id);
+  if(name==='tflex_verify_passport'){
+    approved.delete(r.drawing_id);
+    if(!answerCheck&&cachedQuestion(r)&&!a.pairs?.length&&!a.sections?.length&&!a.rules?.length)return {...base,...hold(cachedQuestion(r))};
+  }
   if(name==='tflex_review_bindings')return {...base,...draftBindings(r,a.rows)};
   if(name==='tflex_review_rules')return {...base,...checkRules(r,a.rules)};
   if(name==='tflex_review_candidate_plan')return {...base,...examine(r,a)};
@@ -841,7 +862,13 @@ export async function runVision(store,name,a,preview){
     const {status:projection_status,...details}=report;
     return {...base,...details,projection_status,...(a.size_mm!==undefined&&{comparison:checkProportions(report,a.size_mm,a.px_per_mm)})};
   }
-  if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),views:(await drawing(c)).views};
+  if(name==='tflex_shape_catalogue'){
+    const items=catalogue(r),geometry=await drawing(c);
+    const reading_conflicts=items.length&&r.ocr.candidates.length<=500?catalogueOffsetConflicts(r,c.src,geometry,items):[];
+    return {...base,items,thread_sources:threadSources(r),views:geometry.views,
+      ...(reading_conflicts.length&&{reading_conflicts,
+        fragments:reading_conflicts.map(q=>({purpose:'offset_reading_review',ref:q.ref,...coverageWindow(c.src,q.crop)}))})};
+  }
   if(['tflex_shape_evidence','tflex_assess_shape','tflex_commit_shape'].includes(name)
     &&a.draft?.size_mm&&typeof a.draft.size_mm==='object'&&!Array.isArray(a.draft.size_mm)){
     base.normalized_size_mm=namedDimensions(a.draft.size_mm);
@@ -993,12 +1020,27 @@ export async function runVision(store,name,a,preview){
     const ruleReview=checkRules(r,[...(r.body.passport.interpretation?.rules??[]),...(a.rules??[])]);
     a={...a,rules:ruleReview.valid};
     const ir=r.body.passport.engineering;
-    const additions=ir&&automatic(r,await graph(),await drawing(c),c.src,a);
+    const analysis=await graph();
+    const geometry=ir&&await drawing(c);
+    const marks=ir&&catalogue(r);
+    const {proofs,bindings}=dimensionBindingEvidence(r,analysis,geometry,marks,c.src);
+    let checkedRecord=r;
+    if(proofs.coordinate_locations?.length){
+      const issues=r.audit.issues.filter(i=>!(i.code==='DIM_ROLE_NOT_SIZE'&&i.role==='location'&&
+        proofs.coordinate_locations.some(p=>p.parameter===i.feature_id+'.'+i.parameter&&p.candidate_id===i.candidate_id)));
+      const complete=r.audit.complete_for_listed_features||!issues.length&&r.body.features.length>0&&
+        !r.audit.missing.length&&!r.audit.uncertain.length;
+      checkedRecord={...r,audit:{...r.audit,issues,complete_for_listed_features:complete}};
+    }
+    const additions=ir&&automatic(r,analysis,geometry,c.src,a);
     if(ir)a={...a,...additions};
     if((a.sections?.length??0)>24)throw Error('Limit 24 section probes per verification');
     const ignoredZones=r.body.passport.views.filter(v=>v.reviewed&&['title','notes'].includes(v.kind));
-    const unread=found.filter(l=>!linked(r,l).length&&!ignoredZones.some(v=>contains(v.box,center(l.box)))).map(l=>l.id);
-    const result=verify(r,a,(a.sections??[]).map(s=>material(c.src,s)),unread);
+    const boundGraphics=new Set([...calloutDispositions(r).values(),...confirmedMetadata(r).values()].map(d=>d.box.join(',')));
+    const unread=found.filter(l=>!boundGraphics.has(l.box.join(','))&&!linked(r,l).length&&
+      !ignoredZones.some(v=>contains(v.box,center(l.box)))).map(l=>l.id);
+    const result=verify(checkedRecord,a,(a.sections??[]).map(s=>material(c.src,s)),unread,boundGraphics);
+    if(proofs.coordinate_locations?.length)result.coordinate_location_bindings=proofs.coordinate_locations;
     if(ruleReview.rejected.length){
       result.issues.push({code:'INVALID_RULES',...ruleReview});
       result.ready_for_construction=false;
@@ -1012,14 +1054,19 @@ export async function runVision(store,name,a,preview){
         if(r.body.ignored_ids?.includes(t.id)&&(t.role!=='note'||!t.confirmed_service&&!['grid','view','scale'].includes(t.kind)&&
            !r.ocr.candidates.find(c=>c.id===t.id)?.service144))
           result.issues.push({code:'CHECK_EXCLUDED_LABEL',id:t.id,kind:t.kind});
-        if(!r.body.ignored_ids?.includes(t.id)&&t.severity==='unknown'&&t.role!=='size')
+        if(!r.body.ignored_ids?.includes(t.id)&&!boundGraphics.has(t.box.join(','))&&t.severity==='unknown'&&t.role!=='size')
           result.issues.push({code:'UNKNOWN_LABEL',id:t.id});
       }
       if(result.issues.length)result.ready_for_construction=false;
     }
-    const analysis=await graph();
     if(ir){
-      const bindings=verifyDimensionBindings(r,analysis,await drawing(c),catalogue(r),c.src);
+      result.cross_view=plateCrossCheck(r,analysis,geometry,marks,c.src,proofs.plate);
+      if(result.cross_view&&!result.cross_view.verified&&['SOURCE_OR_AXIS_CONFLICT','SECOND_SPAN_CONFLICT','AMBIGUOUS_SECOND_SPAN','PROJECTED_SIZE_CONFLICT'].includes(result.cross_view.reason)&&
+        !bindings.some(i=>i.parameter===result.cross_view.parameter)){
+        const x=result.cross_view;
+        bindings.push({code:'DIMENSION_BINDING',parameter:x.parameter,reason:x.reason,views:x.view_ids,
+          candidates:[{id:x.ref,view_id:x.pair.first.view_id}],expected_refs:[]});
+      }
       result.issues.push(...bindings);
       if(bindings.length)result.ready_for_construction=false;
     }
@@ -1031,6 +1078,7 @@ export async function runVision(store,name,a,preview){
       const conflicts=new Set([...analysis.conflicts.flatMap(t=>t.ids),...suspect.map(e=>e.id)]);
       const queue=[];
       for(const [i,list] of pages(c.src,found).entries())for(const [offset,l] of list.entries()){
+        if(boundGraphics.has(l.box.join(',')))continue;
         const t=byBox.get(l.box.join(','));
         if(missing.has(l.id)||t&&(t.text==='?'||doubtful.has(t.id)||conflicts.has(t.id))){
           const tip=checkpoint144()&&t?.text==='?'&&nearbyDimensionTip(l.box,analysis.edges);
@@ -1068,6 +1116,18 @@ export async function runVision(store,name,a,preview){
       if(result.solver.status!=='consistent_candidate'){
         result.issues.push({code:'SOLVER_REVIEW'});result.ready_for_construction=false;
       }
+    }
+    const gaps=semantic(r);
+    if(gaps.length){result.issues.push(...gaps);result.ready_for_construction=false}
+    if(r.ocr?.managed_reading?.queue?.length){
+      result.ready_for_construction=false;
+      result.issues.push({code:'DIMENSION_QUEUE_PENDING'});
+    }
+    const pending=unresolved(r);
+    if(pending){
+      result.ready_for_construction=false;
+      result.issues.push({code:'HUMAN_DIMENSION_UNRESOLVED',question_id:pending.id,parameter:pending.parameter,
+        question:pending.text,area:pending.fallback,decision:pending.decisions.at(-1)?.scope});
     }
     if(result.ready_for_construction&&(await store.get(r.drawing_id)).revision===r.revision)approved.set(r.drawing_id,r.revision);
     else {

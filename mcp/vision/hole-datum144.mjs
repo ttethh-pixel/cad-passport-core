@@ -9,7 +9,7 @@ const usable=edge=>edge.line?.extensions.every(Boolean)&&edge.mm>0&&edge.kind===
 
 function bindAxis(edges,axis,size,view,point){
  const same=edges.filter(e=>e.view_id===view&&e.line?.axis===axis&&usable(e));
- const outer=same.filter(e=>e.mm===size);
+ const outer=same.filter(e=>e.role!=='location'&&e.mm===size);
  if(outer.length!==1)return null;
  const [span]=outer;
  const [min,max]=span.line.span;
@@ -61,7 +61,7 @@ export function projectedStock144(geometry,views,graph,view,x,width,thickness){
  const sides=[];
  for(const other of views){
   if(other.id===view.id||other.kind!=='view'||!other.reviewed)continue;
-  const dims=graph.edges.filter(e=>e.view_id===other.id&&e.mm===thickness&&e.line?.axis==='y'&&usable(e));
+  const dims=graph.edges.filter(e=>e.role!=='location'&&e.view_id===other.id&&e.mm===thickness&&e.line?.axis==='y'&&usable(e));
   if(dims.length!==1)continue;
   const [dimension]=dims,[top,bottom]=dimension.line.span;
   const inView=t=>contains(other.box,t.a)&&contains(other.box,t.b);

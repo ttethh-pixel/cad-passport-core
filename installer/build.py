@@ -31,5 +31,5 @@ csc=Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 subprocess.run([csc,'/nologo','/optimize+','/target:winexe','/platform:x64','/codepage:65001',
     '/reference:System.Windows.Forms.dll,System.Drawing.dll,System.IO.Compression.dll,System.Web.Extensions.dll',
     '/win32manifest:'+str(root/'Setup.manifest'),'/resource:'+str(payload)+',payload',
-    '/out:'+str(dest),root/'Bridge.cs',root/'Setup.cs'],check=True)
+    '/out:'+str(dest),root/'Bridge.cs',root/'DshProfiles.cs',root/'Setup.cs'],check=True)
 print(dest, dest.stat().st_size, hashlib.sha256(dest.read_bytes()).hexdigest())

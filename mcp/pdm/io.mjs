@@ -27,8 +27,9 @@ export async function checkedPath(s,{mayCreate=false}={}){
   if(fold(await realpath(p))!==fold(p))fail();
   return p;
 }
-const roots={'Проекты':'projects','Архив':'archive','_Стенд/Общие детали':'registry','_Стенд/Паспорта':'passports'};
+const roots={'Проекты':'projects','Архив':'archive','_Стенд/Общие детали':'registry','_Стенд/Паспорта':'passports','_Стенд/T-FLEX-20':'stand'};
 const permitted=(k,sub)=>{
+  if(k==='stand')return /^(?:index|manifest|parts\/S(?:0[1-9]|1[0-9]|20))\.json$|^drawings\/S(?:0[1-9]|1[0-9]|20)\.png$/.test(sub);
   if(k==='registry')return /^Пакеты\/[^/]+\/source\/pdf-page\.png$/u.test(sub)|| /^(Связи деталей\.json|Соответствие файлов\.json|Реестр деталей\.csv|Служебные материалы\/index\.json|Пакеты\/[^/]+\/(?:[\w-]+\/)?[\w.-]+\.(?:md|json|cs))$/u.test(sub);
   if(k==='passports')return /^(pdm-index\.json|passports\/catalog\.json|passports\/[\w-]+\/[\w.-]+\.(?:json|csv|md))$/.test(sub);
   return !sub.split('/').some(x=>fold(x)==='_стенд');
@@ -36,7 +37,7 @@ const permitted=(k,sub)=>{
 export function createIO(config){
   const root=lexical(config.root),entries=Object.entries(roots).map(([rel,key])=>{
     const p=lexical(config[key]??path.join(root,rel));
-    if(inside(path.join(root,'_Стенд'),p)&&(!key.match(/^(registry|passports)$/)||!inside(path.join(root,rel),p)))fail();
+    if(inside(path.join(root,'_Стенд'),p)&&(!key.match(/^(registry|passports|stand)$/)||!inside(path.join(root,rel),p)))fail();
     if(inside(p,root)||path.dirname(p)===path.parse(p).root&&fold(p).endsWith('/_стенд'))fail();
     return {rel,key,p};
   });

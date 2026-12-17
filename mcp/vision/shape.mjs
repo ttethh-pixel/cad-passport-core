@@ -1,3 +1,4 @@
+import {bindThreads} from './scenario-trace.mjs';
 import {parseMark} from './batch.mjs';
 import {semantics} from './layers.mjs';
 import {center,contains} from './regions.mjs';
@@ -237,6 +238,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection){
   steps.push({id:'step_'+id,feature_ids:[id],operation:JSON.stringify(raw),check:'Сверить '+id+' с опорами на видах и проверить материал'});
   construction.push(op);
  }
+ bindThreads(record,features,construction,draft.threads??[]);
  expect(requirements.length<=500,'REQUIREMENT_LIMIT');
  const unresolved=draft.unresolved??[];
  expect(Array.isArray(unresolved)&&unresolved.every(text),'UNRESOLVED_ARRAY');

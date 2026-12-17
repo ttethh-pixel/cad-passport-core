@@ -46,6 +46,10 @@ function arrowProof(src,box,edges,sleeve){
  return hits.length===1?hits[0]:null;
 }
 
+export function dimensionArrowEvidence(src,box,edges){
+ return arrowProof(src,box,edges);
+}
+
 function markedTitle(src,box,views,note){
  if(!note||box[0]<note.crop[0]+note.crop[2]+box[3]||box[1]<.65*src.height)return null;
  const [,y,w,h]=box,left=note.crop[0],right=Math.min(src.width-1,box[0]+w+Math.round(w/2));

@@ -8,6 +8,7 @@ import {vectorWindow133,pageContent133} from './window133.mjs';
 import {strokes133} from './strokes133.mjs';
 import {register135} from './register135.mjs';
 import {vector134} from './vector134.mjs';
+import {isPng,attachmentBytes} from '../pdm/stand.mjs';
 let library;
 export async function renderPdf(bytes,pageNumber,limit=3072,inspect=false){
   if(bytes.length>32*1024*1024)throw Error('PDF over 32 MiB');
@@ -34,6 +35,12 @@ export async function renderPdf(bytes,pageNumber,limit=3072,inspect=false){
 export async function prepareInput(store,a){
   if(!/\.pdf$/i.test(a.image_path)){
     if(a.pdf_page!==undefined)throw Error('pdf_page requires PDF');
+    if(!/\.(png|bmp|jpe?g)$/i.test(a.image_path)){
+      if(!path.isAbsolute(a.image_path)||a.image_path.startsWith('\\\\'))throw Error('Use an absolute local attachment path');
+      const input=await attachmentBytes(a.image_path);
+      if(!isPng(input))throw Error('Неподдерживаемые байты вложения. Прикрепи исходный PNG, JPEG или PDF.');
+      return store.prepare(a.image_path,a.include_fragments,false,false,'model',input);
+    }
     return store.prepare(a.image_path,a.include_fragments,false,false,'model');
   }
   if(!path.isAbsolute(a.image_path)||a.image_path.startsWith('\\\\')||(await stat(a.image_path)).size>32*1024*1024)

@@ -1,3 +1,4 @@
+import {effectiveReadings} from '../reading-source.mjs';
 import {PNG} from 'pngjs';
 import {dimensions,ink} from './graphics.mjs';
 import {center,contains} from './regions.mjs';
@@ -5,7 +6,7 @@ import {classifyRegions} from './evidence.mjs';
 
 export function semantics(record){
  const views=record.body.passport.views;
- return classifyRegions(record.ocr.candidates).map(c=>{
+ return classifyRegions(effectiveReadings(record)).map(c=>{
   const t=c.text.trim(),zone=views.find(v=>v.reviewed&&v.kind==='title'&&contains(v.box,c.box)&&contains(v.box,[c.box[0]+c.box[2]-1,c.box[1]+c.box[3]-1]));
   const kind=[
    ['scale',/^(?:scale|масштаб|\d+\s*:\s*\d+$)/iu],['view',/^[A-ZА-Я]\s*[-–]\s*[A-ZА-Я]$/iu],

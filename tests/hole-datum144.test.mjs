@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {holeDatum144} from '../mcp/vision/hole-datum144.mjs';
+import {verifyDimensionBindings} from '../mcp/vision/dimension-bindings.mjs';
 
 const edge=(id,axis,mm,span,extensions)=>({
  id,mm,kind:'linear',view_id:'view',flags:[],
@@ -89,4 +90,52 @@ test('side projection requires regular hidden strokes at both predicted walls',(
  assert.equal(evaluate(draw=>dash(draw,850)),null);
  assert.equal(evaluate(draw=>{dash(draw,850);for(let y=224;y<=275;y++)draw(890,y);}),null);
  assert.equal(evaluate(draw=>{dash(draw,845);dash(draw,890);}),null);
+});
+
+
+test('a position reading proves only its signed coordinate formula on the reviewed view',()=>{
+ const mark=(ref,value)=>({candidate_id:ref,ref,value,unit:'mm',field:'value'});
+ const marks=[mark('fullx',70),mark('fully',40),mark('offx',20),mark('offy',14),
+  {...mark('bore',8),through:true,box:[415,181,30,18]}];
+ const shape={...geometry,segments:[{id:'rim',axis:'oblique',a:[366,218],b:[416,200],length:53}]};
+ const source={width:500,height:400};
+ const locationEdges=edges.map(e=>e.id.startsWith('off')?{...e,role:'location',
+  line:{...e.line,arrow_evidence:[true,false]}}:e);
+ const param=ref=>({candidate_ids:[ref],source_ref:ref,status:'confirmed',unit:'mm',value:marks.find(m=>m.ref===ref).value});
+ const make=()=>({
+  ocr:{geometry_review:true},body:{features:[
+   {id:'stock',view_ids:['view'],parameters:{x:param('fullx'),y:param('fully')}},
+   {id:'hole',view_ids:['view'],parameters:{x:param('offx'),y:param('offy'),w:param('fullx'),h:param('fully'),dia:param('bore')}},
+  ],passport:{views:structuredClone(views),engineering:{
+   size_mm:[70,40,12],coordinate_system:{origin:'Центр прямоугольной заготовки',axes:'X=вправо, Y=вверх, Z=вдоль оси отверстия'},
+   construction:[{type:'block',feature_id:'stock',size:['stock.x','stock.y',12]},
+    {type:'hole',feature_id:'hole',axis:'Z',through:true,diameter:'hole.dia',
+     center:[['sub',['half','hole.w'],'hole.x'],['sub','hole.y',['half','hole.h']]]}],
+  }}}
+ });
+ const prove=(r,loc=locationEdges)=>{
+  const proofs={};
+  verifyDimensionBindings(r,{edges:edges.slice(0,2)},shape,marks,source,proofs,undefined,{edges:loc});
+  return proofs.coordinate_locations??[];
+ };
+ const approved=prove(make());
+ assert.deepEqual(approved.map(p=>[p.parameter,p.axis,p.from]),[['hole.x','X','max'],['hole.y','Y','min']]);
+ for(const change of [
+  (r,ir,[stock])=>{stock.size[0]='hole.x'},
+  (r,ir,[stock])=>{stock.size[2]='hole.x'},
+  (r,ir,[,hole])=>{hole.diameter='hole.x'},
+  (r,ir,[,hole])=>{hole.center.reverse()},
+  (r,ir,[,hole])=>{hole.center[0]='hole.x'},
+  (r,ir,[,hole])=>{hole.center[0].splice(1,2,'hole.x',['half','hole.w'])},
+  (r,ir)=>{delete ir.coordinate_system.origin},
+  (r,ir)=>{ir.frames=[{view_id:'view',axes:['-X','Y']}]},
+  (r)=>{r.body.passport.views[0].reviewed=false},
+ ]){
+  const r=make(),ir=r.body.passport.engineering;
+  change(r,ir,ir.construction);
+  assert(!prove(r).some(p=>p.parameter==='hole.x'));
+ }
+ const other=[...locationEdges];
+ other[2]={...other[2],line:{...other[2].line,extensions:['centre-x','foreign']}}; // same nominal, wrong datum
+ assert(!prove(make(),other).some(p=>p.parameter==='hole.x'));
 });
