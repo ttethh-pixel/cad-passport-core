@@ -41,12 +41,13 @@ export function inventoryProjectionRecord(record,pair){
  const map=record.ocr?.managed_reading?.coverage;
  if(!map?.feature_repairs?.length||!pair?.first||!pair.second)return record;
  for(const link of map.feature_repairs){
-  if(link.link_kind!=='primary'||link.feature_id!==pair.feature_id||
-     !link.projections?.some(item=>isDeepStrictEqual(item.pair,pair)))continue;
-  if(map.feature_repairs.findLast(row=>row.observation_id===link.observation_id)!==link)continue;
+  if(link.link_kind!=='primary'||map.feature_repairs.findLast(row=>row.observation_id===link.observation_id)!==link)continue;
+  const certified=link.projections?.filter(item=>item.pair.feature_id===pair.feature_id)??[];
+  if(!certified.length)continue;
   const observation=map.evidence.find(e=>e.id===link.observation_id);
-  if(observation?.status==='linked'&&inventoryRepairIsCurrent(record,map,observation))
-   return withSupportingViews(record,pair.feature_id,[pair.first.view_id,pair.second.view_id]);
+  if(observation?.status!=='linked'||!inventoryRepairIsCurrent(record,map,observation))continue;
+  if(!certified.some(item=>isDeepStrictEqual(item.pair,pair)))throw Error('UNPROVED_PROJECTION_PAIR');
+  return withSupportingViews(record,pair.feature_id,[pair.first.view_id,pair.second.view_id]);
  }
  return record;
 }

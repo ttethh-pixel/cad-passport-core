@@ -1061,7 +1061,7 @@ export async function runVision(store,name,a,preview,answerCheck=false){
     }
     if(ir){
       result.cross_view=plateCrossCheck(r,analysis,geometry,marks,c.src,proofs.plate);
-      if(result.cross_view&&!result.cross_view.verified&&['SECOND_SPAN_CONFLICT','AMBIGUOUS_SECOND_SPAN','PROJECTED_SIZE_CONFLICT'].includes(result.cross_view.reason)&&
+      if(result.cross_view&&!result.cross_view.verified&&['SOURCE_OR_AXIS_CONFLICT','SECOND_SPAN_CONFLICT','AMBIGUOUS_SECOND_SPAN','PROJECTED_SIZE_CONFLICT'].includes(result.cross_view.reason)&&
         !bindings.some(i=>i.parameter===result.cross_view.parameter)){
         const x=result.cross_view;
         bindings.push({code:'DIMENSION_BINDING',parameter:x.parameter,reason:x.reason,views:x.view_ids,

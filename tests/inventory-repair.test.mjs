@@ -119,7 +119,11 @@ test('primary circle link authorizes only the exact proved pair without extendin
  const {pair}=linked.repair.projections.find(p=>p.kind==='hole_span');
  assert.equal(projection(r,pair).status,'consistent_candidate');
  const forged=structuredClone(pair);forged.second.target[0]++;
- assert.throws(()=>projection(r,forged),/Expected reviewed orthographic views/);
+ assert.throws(()=>projection(r,forged),/UNPROVED_PROJECTION_PAIR/);
+ const stock=linked.repair.projections.find(p=>p.kind==='stock_span').pair;
+ assert.throws(()=>projection(r,{...stock,axis:'Y'}),/UNPROVED_PROJECTION_PAIR/);
+ const falseStock=structuredClone(stock);falseStock.second.target[0]++;
+ assert.throws(()=>projection(r,falseStock),/UNPROVED_PROJECTION_PAIR/);
  r.body.passport.engineering.construction[1].through=false;
  assert.throws(()=>projection(r,pair),/Expected reviewed orthographic views/);
  assert(semantic(r).some(i=>i.reason==='FEATURE_LINK_STALE'));

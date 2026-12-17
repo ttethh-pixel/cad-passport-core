@@ -51,8 +51,10 @@ export function verify(record,{pairs=[],rules=[],sections=[]},profiles,unread,bo
   const matching=pairs.map(pair=>{
     try{return projection(record,pair)}
     catch(error){
-      if(!error.message.startsWith('Expected reviewed orthographic views linked to '))throw error;
-      issues.push({code:'UNREVIEWED_PROJECTION',feature_id:pair.feature_id,axis:pair.axis});
+      const code=error.message==='UNPROVED_PROJECTION_PAIR'?'UNPROVED_PROJECTION_PAIR':
+        error.message.startsWith('Expected reviewed orthographic views linked to ')?'UNREVIEWED_PROJECTION':null;
+      if(!code)throw error;
+      issues.push({code,feature_id:pair.feature_id,axis:pair.axis});
       return {status:'review',feature_id:pair.feature_id,axis:pair.axis};
     }
   }),math=geometry(record,rules);

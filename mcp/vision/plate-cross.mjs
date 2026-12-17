@@ -48,7 +48,7 @@ function checkExtent(r,graph,g,marks,proof){
  info.source_extensions=edge.line.extensions;
  Object.assign(info,{ref,box:mark?.box,value:mark?.value,pair:{...pair,feature_id:f.id},walls:proof.bore_projection.wall_x_px});
  if(!mark||mark.kind!=='linear'||mark.unit!=='mm'||mark.field!=='value'||!edge||edge.view_id!==pair.first.view_id||
-   edge.line?.axis!=='x'||edge.line.extensions?.length!==2||new Set(edge.line.extensions).size!==2||edge.flags.some(flag=>flag!=='CHECK_ENDPOINTS')||
+   edge.line?.axis!=='x'||edge.line.extensions?.length!==2||new Set(edge.line.extensions).size!==2||edge.flags.some(flag=>!['CHECK_ENDPOINTS','NO_INDEPENDENT_SCALE'].includes(flag))||
    !param||!['mm','мм'].includes(param.unit)||parameter!==f.id+'.'+parameter.split('.')[1]||
    param.value!==mark.value||mark.value!==ir.size_mm[0]||param.candidate_ids?.length!==1||
    param.candidate_ids[0]!==ref||param.source_ref!==undefined&&param.source_ref!==ref)
@@ -63,5 +63,6 @@ function checkExtent(r,graph,g,marks,proof){
  info.match=match;
  if(match.status!=='consistent_candidate'||[match.first,match.second].some(s=>Math.abs(s.mm-mark.value)>match.tolerance_mm))
   return stop('PROJECTED_SIZE_CONFLICT');
+ if(edge.flags.includes('NO_INDEPENDENT_SCALE'))return stop('NO_INDEPENDENT_SCALE');
  return {...info,verified:true,reason:'TWO_VIEW_SUPPORTS'};
 }
