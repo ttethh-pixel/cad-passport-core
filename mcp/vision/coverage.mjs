@@ -354,3 +354,5 @@ export async function zones(store,r,a,base,src,found,g){
  return {...common,status:'COVERAGE_RECORDED',fragments:[],evidence:m.evidence,disputed:ledger(r,m).filter(l=>l.status==='disputed'&&!m.retries.includes(l.id)).map(l=>l.id),awaiting_response:m.retries.filter(id=>!m.responses?.[id]),
   issues:semantic(r,m),instruction:'Обход учтён. Это не подтверждение геометрии. inventory для признаков, next для очереди.'};
 }
+
+export {window as coverageWindow};

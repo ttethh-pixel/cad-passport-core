@@ -35,8 +35,8 @@ function chooseView(views,o,c){
   }).sort((a,b)=>b.n-a.n);
   return candidates[0]?.n&&candidates[0].n!==candidates[1]?.n?candidates[0].id:null;
 }
-export function dimensionGraph(r,src,g){
-  const readings=r.ocr.candidates.filter(c=>!r.body.ignored_ids?.includes(c.id)&&(!c.role||c.role==='size')&&graphNominal(c.text));
+export function dimensionGraph(r,src,g,{includeLocations=false}={}){
+  const readings=r.ocr.candidates.filter(c=>!r.body.ignored_ids?.includes(c.id)&&(!c.role||c.role==='size'||includeLocations&&c.role==='location')&&graphNominal(c.text));
   if(readings.length>500)throw Error('Split a dense drawing into sheets (500 dimensions maximum)');
   const views=orthos(r);
   const ds=dimensions(src,g,readings);

@@ -45,7 +45,7 @@ export function unresolved(r){
 export function evidenceKey(r,q){
  const feature=r.body.features.find(f=>f.id===q.parameter.split('.')[0]);
  const p=getParam(r,q.parameter);
- const ids=new Set([...q.options.map(o=>o.id),...(p?.candidate_ids??[])]);
+ const ids=new Set([...(q.operator_review?.scale_sources??[]),...q.options.map(o=>o.id),...(p?.candidate_ids??[])]);
  const views=r.body.passport.views.filter(v=>v.reviewed&&(!feature||feature.view_ids.includes(v.id)));
  const candidates=r.ocr.candidates.filter(c=>ids.has(c.id)||(['size','location'].includes(c.role)&&
    (views.some(v=>contains(v.box,center(c.box)))||contains(q.box,center(c.box)))))
@@ -60,7 +60,9 @@ export function evidenceKey(r,q){
  }
  for(const op of ir?.construction??[])for(const key of Object.keys(op).sort())collect(op[key],[key],op);
  const frames=(ir?.frames??[]).filter(f=>views.some(v=>v.id===f.view_id)).map(f=>[f.view_id,f.axes,f.px_per_mm,f.origin_px]);
- const evidence=[roles,frames,r.source.sha256,q.parameter,q.box,q.unit,views.map(v=>[v.id,v.kind,v.box]).sort(),
+ const zone=r.ocr.managed_reading?.coverage?.zones?.find(z=>z.view_id===q.view_id);
+ const operatorView=q.operator_review&&[zone?.id,zone?.status,zone?.box,zone?.raw_box];
+ const evidence=[...(operatorView?[operatorView]:[]),roles,frames,r.source.sha256,q.parameter,q.box,q.unit,views.map(v=>[v.id,v.kind,v.box]).sort(),
    candidates,p?.status,p?.value,p?.unit,p?.source_ref,p?.source_box,p?.candidate_ids];
  return createHash('sha256').update(JSON.stringify(evidence)).digest('hex');
 }
@@ -127,7 +129,7 @@ function makeQuestion(r,issue,a,src){
 async function display(store,q,src,base,images=true){
  const original=q,options=choices(q);
  const legend=options.map(o=>o.letter+' — «'+o.text+'» ['+o.id+', x='+o.box[0]+', y='+o.box[1]+']').join(' · ');
- const multi=options.some((o,i)=>options.slice(i+1).some(p=>p.value===o.value));
+ const multi=!q.operator_review&&options.some((o,i)=>options.slice(i+1).some(p=>p.value===o.value));
  q={...q,choices:options,answer_revision:base.revision,
     fallback:(legend?legend+'. Ответьте буквой. '+(multi?'Одинаковые наблюдения можно отметить несколькими буквами. ':''):'')+q.fallback};
  let image_path;
@@ -150,7 +152,7 @@ async function display(store,q,src,base,images=true){
   }
  }
  return {...base,status:'HUMAN_DIMENSION_REQUIRED',ready_for_construction:false,question:q,image_path,
-  user_message:q.text+' Можно указать другую надпись или ответить «По чертежу не определить». '+q.fallback,
+  user_message:q.text+(q.operator_review?' Ответьте буквой, при возможности сообщите прочитанное число. Допустимо «По чертежу не определить». ':' Можно указать другую надпись или ответить «По чертежу не определить». ')+q.fallback,
   instruction:'Покажи человеку вырезку, если интерфейс позволяет, и задай один вопрос. При отсутствии изображения передай координаты. Дождись ответа. Не отвечай за человека.',fragments};
 }
 async function packet(store,r,src,base,images,cached){
@@ -160,13 +162,57 @@ async function packet(store,r,src,base,images,cached){
  for(const q of open)parts.push(await display(store,q,src,base,images));
  const groups={};
  for(const q of open){
-  const reason=q.cross_view.reason==='NO_SECOND_REVIEWED_VIEW'?q.cross_view.reason:q.reason;
+  const reason=q.cross_view?.reason==='NO_SECOND_REVIEWED_VIEW'?q.cross_view.reason:q.reason;
   (groups[reason]??=[]).push(q.id);
  }
  return {...parts[0],phase:'human_review',cached,groups,
   questions:parts.map(p=>({...p.question,image_path:p.image_path})),
   fragments:parts.flatMap(p=>p.fragments),user_message:parts.map(p=>p.user_message).join('\n'),
-  instruction:'Покажи весь пакет один раз. По каждому пункту приложи свою вырезку либо координаты. Дождись ответов человека. Передай их отдельно по ID с текущей ревизией.'};
+  instruction:open.length===1&&open[0].operator_review
+   ?'Покажи оператору одну вырезку и вопрос. После его ответа вызови answer_dimension с question_id, текущей revision, choice и operator_confirmed=true только после явного ответа человека. В observed_value передавай число только со слов оператора.'
+   :'Покажи весь пакет один раз. По каждому пункту приложи свою вырезку либо координаты. Дождись ответов человека. Передай их отдельно по ID с текущей ревизией.'};
+}
+// An operator may identify the reading on the marked supports. This is an
+// observation on the draft, not a new nominal or a verified CAD binding.
+export async function operatorReadingQuestion(store,r,conflict,src,base,includeImage){
+ const session=r.ocr.managed_reading;
+ const existing=active(r);
+ const current=existing.find(q=>q.operator_review?.ref===conflict.ref&&q.evidence_key===evidenceKey(r,q));
+ if(current)return packet(store,{...r,ocr:{...r.ocr,managed_reading:{...session,questions:[current]}}},src,base,includeImage,true);
+ const ids=[conflict.ref,...conflict.near_tip_refs].slice(0,8);
+ const items=catalogue(r);
+ const options=ids.flatMap((id,i)=>{
+  const reading=r.ocr.candidates.find(c=>c.id===id);
+  const mark=items.find(e=>e.ref===id&&e.unit==='mm');
+  if(!reading||!mark||!contains(conflict.crop,center(reading.box)))return [];
+  return [{id,box:reading.box,text:i===0?'Рамка надписи':'Рамка у конца размерной линии',
+   ref:mark.ref,value:mark.value,unit:mark.unit}];
+ });
+ if(options[0]?.id!==conflict.ref)return null;
+ const axis=conflict.axis==='y'?'вертикальное':'горизонтальное';
+ const supports=[conflict.datum_endpoint_px,conflict.centre_endpoint_px];
+ const q={id:randomUUID(),drawing_id:r.drawing_id,source_sha256:r.source.sha256,source_revision:r.revision,
+  issued_revision:r.revision+1,parameter:'draft.offset.'+conflict.ref,kind:conflict.axis==='y'?'cy':'cx',unit:'mm',
+  view_id:conflict.view_id,box:valid(conflict.crop,src),options,operator_review:conflict,
+  text:'Вид '+conflict.view_id+'. Какая рамка задаёт '+axis+' расстояние от внешней кромки до оси отверстия и какое число в ней напечатано?',
+  fallback:'Исходный лист, координаты от левого верхнего угла, опора у кромки ('+supports[0].join(', ')+
+   '), опора у оси ('+supports[1].join(', ')+'). Вырезка ['+conflict.crop.join(', ')+'].',
+  reason:conflict.code,decisions:[]};
+ q.evidence_key=evidenceKey(r,q);
+ const old=existing.filter(item=>item.operator_review?.ref===conflict.ref);
+ const readingSession={...session,phase:'human_review',questions:[...existing.filter(item=>!old.includes(item)),q],
+  history:[...(session.history??[]),...old]};
+ try{
+  const saved=await store.addModelReadings(r.drawing_id,r.revision,[],{readingSession});
+  const latest=await store.get(r.drawing_id);
+  if(latest.revision!==saved.revision)return {...base,revision:latest.revision,status:'QUESTION_STALE',ready_for_construction:false,fragments:[]};
+  return packet(store,{...latest,ocr:{...latest.ocr,managed_reading:{...readingSession,questions:[q]}}},src,
+   {...base,revision:saved.revision},includeImage,false);
+ }catch(e){
+  if(e.code==='PASSPORT_REVISION_MISMATCH'||/^Passport revision changed/.test(e.message))
+   return {...base,status:'QUESTION_STALE',ready_for_construction:false,fragments:[]};
+  throw e;
+ }
 }
 function draftSpec(a){
  if(!Object.hasOwn(targets,a.target))return;
@@ -217,7 +263,8 @@ export async function humanReview(store,r,a,base,{source,run,repair,local},check
   }
   const q=a.action==='answer_dimension'?active(r).find(item=>item.id===a.question_id):unresolved(r);
   if(a.action==='answer_dimension'){
-   if(!q||q.id!==a.question_id||a.revision!==r.revision||q.source_sha256!==r.source.sha256||
+   if(!q||q.id!==a.question_id||q.drawing_id&&q.drawing_id!==r.drawing_id||
+    a.drawing_id!==undefined&&a.drawing_id!==r.drawing_id||a.revision!==r.revision||q.source_sha256!==r.source.sha256||
     q.evidence_key!==evidenceKey(r,q))return fail('QUESTION_STALE');
    let selected;
    if(a.choice!==undefined){
@@ -226,6 +273,27 @@ export async function humanReview(store,r,a,base,{source,run,repair,local},check
     if(!selected)return fail('CHOICE_INVALID');
     a={...a,...selected};
    }
+   if(q.operator_review){
+    if(a.operator_confirmed!==true)return fail('OPERATOR_CONFIRMATION_REQUIRED');
+    const unknown=a.decision==='unknown'&&a.value===undefined&&a.ref===undefined&&a.unit===undefined&&a.observed_value===undefined;
+    if(!unknown&&(!selected||selected.decision!=='binding'||selected.ref!==q.operator_review.ref))return fail('ANSWER_SUPPORT_MISMATCH');
+    const value=a.observed_value;
+    if(value!==undefined&&(!Number.isFinite(value)||value<=0||value>1e6))return fail('ANSWER_VALUE_OR_UNIT');
+    const decision={revision:r.revision+1,question_id:q.id,parameter:q.parameter,actor:'human',
+     scope:unknown?'unknown':'source_observation',confirmation:'operator_reported',approval_verified:false,check:unknown?'UNDETERMINED':'OBSERVATION_ONLY',
+     ...(!unknown&&{ref:selected.ref,letters:selected.letters}),
+     ...(value!==undefined&&{value,unit:q.unit})};
+    const previous=q.decisions.at(-1);
+    if(previous){
+     if(previous.scope===decision.scope&&previous.ref===decision.ref&&previous.value===decision.value)return {...base,...hold(q)};
+     return fail('QUESTION_ALREADY_ANSWERED');
+    }
+    const updated={...q,decisions:[decision]};
+    const {revision}=await save(updated);
+    return {...base,...hold(updated),revision,cached:false,status:'HUMAN_DECISION_RECORDED',
+     instruction:'Сохранено наблюдение оператора для этой опоры. Допуск требует отдельной проверки паспорта.'};
+   }
+   if(a.observed_value!==undefined)return fail('ANSWER_INVALID');
    if(!a.decision)return fail('ANSWER_REQUIRED');
    const decision={revision:r.revision+1,question_id:q.id,parameter:q.parameter,actor:'human',scope:a.decision,letters:selected?.letters,observations:selected?.observations};
    if(a.decision==='unknown'){
@@ -280,7 +348,7 @@ export async function humanReview(store,r,a,base,{source,run,repair,local},check
   const drafts=[...(session.queue??[])];
   if(!r.body.passport.engineering){
    if(a.target&&draftSpec(a))drafts.push(draftSpec(a));
-   for(const old of active(r))if(old.parameter.startsWith('draft.'))drafts.push({target:old.kind,candidate_ids:old.options.map(o=>o.id),view_box:old.view_box});
+   for(const old of active(r))if(!old.operator_review&&old.parameter.startsWith('draft.'))drafts.push({target:old.kind,candidate_ids:old.options.map(o=>o.id),view_box:old.view_box});
   }
   const jobs=issues.map(issue=>({issue,spec:{}}));
   for(const spec of drafts)if(!jobs.some(j=>j.spec.target===spec.target))jobs.push({spec});

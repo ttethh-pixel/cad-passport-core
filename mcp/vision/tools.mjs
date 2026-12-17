@@ -1,5 +1,6 @@
 import {threadSources} from './scenario-trace.mjs';
-import {semantic} from './coverage.mjs';
+import {catalogueOffsetConflicts} from './offset-reading-review.mjs';
+import {semantic,coverageWindow} from './coverage.mjs';
 import {plateCrossCheck} from './plate-cross.mjs';
 import {unitRegions144} from './unit-regions144.mjs';
 import {saveReadingCheckpoint144,readReadingCheckpoints144,saveUnitCheckpoint144,readUnitCheckpoint144} from './reading-checkpoint144.mjs';
@@ -254,7 +255,7 @@ export function registerVision(tool,ref){
     visible:list(obj({kind:str,box}),32),entries:list(obj({id:str,status:str,reason:str,feature_id:str},['id','status','reason']),64),
     claims:list(obj({id:str,refs:list(str,12),value:num,kind:str,origin:str,formula:str},['id','refs','value','kind','origin']),32),
     revision:{type:'integer',minimum:1},question_id:{type:'string'},include_image:{type:'boolean'},
-    choice:{type:'string',maxLength:64},decision:{type:'string',enum:['value','binding','unknown']},value:{type:'number'},unit:{type:'string'},
+    choice:{type:'string',maxLength:64},operator_confirmed:{type:'boolean',description:'Передайте true только после явного ответа оператора. Это заявление клиента, а не подтверждение паспорта.'},observed_value:{type:'number',description:'Число, прочитанное оператором на отмеченной опоре. Записывается только как наблюдение.'},decision:{type:'string',enum:['value','binding','unknown']},value:{type:'number'},unit:{type:'string'},
     target:{type:'string',enum:Object.keys(targets)},candidate_ids:{type:'array',items:{type:'string'},maxItems:8},view_box:box,
     drawing_id:{type:'string'},source_sha256:{type:'string'},resume_token:{type:'string'},ticket:{type:'string'},
     rows:{type:'array',maxItems:4,items:{type:'object',properties:{text:{type:'string'},role:{type:'string'},kind:{type:'string'}}}},row:{type:'integer',minimum:1,maximum:4},observation:{type:'string'},datum:{type:'string'},
@@ -858,7 +859,13 @@ export async function runVision(store,name,a,preview,answerCheck=false){
     const {status:projection_status,...details}=report;
     return {...base,...details,projection_status,...(a.size_mm!==undefined&&{comparison:checkProportions(report,a.size_mm,a.px_per_mm)})};
   }
-  if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),thread_sources:threadSources(r),views:(await drawing(c)).views};
+  if(name==='tflex_shape_catalogue'){
+    const items=catalogue(r),geometry=await drawing(c);
+    const reading_conflicts=items.length&&r.ocr.candidates.length<=500?catalogueOffsetConflicts(r,c.src,geometry,items):[];
+    return {...base,items,thread_sources:threadSources(r),views:geometry.views,
+      ...(reading_conflicts.length&&{reading_conflicts,
+        fragments:reading_conflicts.map(q=>({purpose:'offset_reading_review',ref:q.ref,...coverageWindow(c.src,q.crop)}))})};
+  }
   if(['tflex_shape_evidence','tflex_assess_shape','tflex_commit_shape'].includes(name)
     &&a.draft?.size_mm&&typeof a.draft.size_mm==='object'&&!Array.isArray(a.draft.size_mm)){
     base.normalized_size_mm=namedDimensions(a.draft.size_mm);

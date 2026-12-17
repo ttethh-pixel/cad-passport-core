@@ -76,6 +76,7 @@ const dsh=process.argv.includes('--dsh-vision');
 const vision=dsh?await import('./vision/tools.mjs'):undefined;
 const raster=dsh?await import('./dsh-raster.mjs'):undefined;
 const drawingPassports=new DrawingPassports(path.join(data,'drawing-passports'),undefined,undefined,undefined,raster);
+const optionalOcrDisabled=process.env.TFLEX_DISABLE_OPTIONAL_OCR==='1';
 const disabled=new Set(['tflex_analyze_drawing','tflex_read_drawing_region_ocr','tflex_read_drawing_dimension_candidates',
   'tflex_read_drawing_strokes','tflex_read_drawing_radial_traces','tflex_drawing_fragment']);
 const object={type:'object',additionalProperties:false};
@@ -1919,6 +1920,7 @@ async function dispatch(name,a={}){
       const next=mutationQueue.then(()=>runPackage(a));mutationQueue=next.catch(()=>{});return next;
     }
     if(vision.isVision(name))return vision.runVision(drawingPassports,name,a,previewModel);
+    if(name==='tflex_tesseract_check'&&optionalOcrDisabled)throw Error('OPTIONAL_OCR_DISABLED: используйте вырезку и уточнение оператора');
     if(disabled.has(name))throw Error('Use tflex_vision_sweep in Harness');
     if(name==='tflex_vision_sweep'&&a.action==='detail'){
       const source=await drawingPassports.requestModelOcr(a.drawing_id,a.revision,[a.box]);
@@ -2692,11 +2694,11 @@ async function message(m){
   try{
     if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:serverVersion},instructions};
     else if(m.method==='ping')reply.result={};
-    else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)):tools};
+    else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)&&(!optionalOcrDisabled||t.name!=='tflex_tesseract_check')):tools};
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      if((['tflex_interpret_sheet','tflex_profile_bands','tflex_verify_passport','tflex_read_sheet_unit143','tflex_shape_evidence'].includes(m.params.name)&&result.fragments?.length)||['tflex_passport_reading','tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_dimension_page','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model','tflex_recheck_view'].includes(m.params.name)){
+      if((['tflex_shape_catalogue','tflex_interpret_sheet','tflex_profile_bands','tflex_verify_passport','tflex_read_sheet_unit143','tflex_shape_evidence'].includes(m.params.name)&&result.fragments?.length)||['tflex_passport_reading','tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_dimension_page','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model','tflex_recheck_view'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
           if(png)pictures.push({type:'image',mimeType:'image/png',data:png});
