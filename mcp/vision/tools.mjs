@@ -255,7 +255,7 @@ export function registerVision(tool,ref){
     visible:list(obj({kind:str,box}),32),entries:list(obj({id:str,status:str,reason:str,feature_id:str},['id','status','reason']),64),
     claims:list(obj({id:str,refs:list(str,12),value:num,kind:str,origin:str,formula:str},['id','refs','value','kind','origin']),32),
     revision:{type:'integer',minimum:1},question_id:{type:'string'},include_image:{type:'boolean'},
-    choice:{type:'string',maxLength:64},decision:{type:'string',enum:['value','binding','unknown']},value:{type:'number'},unit:{type:'string'},
+    choice:{type:'string',maxLength:64},observed_value:{type:'number',description:'Число, фактически прочитанное оператором в отмеченной рамке. Только с choice в вопросе о чтении, не подтверждает привязку CAD.'},decision:{type:'string',enum:['value','binding','unknown']},value:{type:'number'},unit:{type:'string'},
     target:{type:'string',enum:Object.keys(targets)},candidate_ids:{type:'array',items:{type:'string'},maxItems:8},view_box:box,
     drawing_id:{type:'string'},source_sha256:{type:'string'},resume_token:{type:'string'},ticket:{type:'string'},
     rows:{type:'array',maxItems:4,items:{type:'object',properties:{text:{type:'string'},role:{type:'string'},kind:{type:'string'}}}},row:{type:'integer',minimum:1,maximum:4},observation:{type:'string'},datum:{type:'string'},

@@ -76,6 +76,7 @@ const dsh=process.argv.includes('--dsh-vision');
 const vision=dsh?await import('./vision/tools.mjs'):undefined;
 const raster=dsh?await import('./dsh-raster.mjs'):undefined;
 const drawingPassports=new DrawingPassports(path.join(data,'drawing-passports'),undefined,undefined,undefined,raster);
+const optionalOcrDisabled=process.env.TFLEX_DISABLE_OPTIONAL_OCR==='1';
 const disabled=new Set(['tflex_analyze_drawing','tflex_read_drawing_region_ocr','tflex_read_drawing_dimension_candidates',
   'tflex_read_drawing_strokes','tflex_read_drawing_radial_traces','tflex_drawing_fragment']);
 const object={type:'object',additionalProperties:false};
@@ -1919,6 +1920,7 @@ async function dispatch(name,a={}){
       const next=mutationQueue.then(()=>runPackage(a));mutationQueue=next.catch(()=>{});return next;
     }
     if(vision.isVision(name))return vision.runVision(drawingPassports,name,a,previewModel);
+    if(name==='tflex_tesseract_check'&&optionalOcrDisabled)throw Error('OPTIONAL_OCR_DISABLED: используйте вырезку и уточнение оператора');
     if(disabled.has(name))throw Error('Use tflex_vision_sweep in Harness');
     if(name==='tflex_vision_sweep'&&a.action==='detail'){
       const source=await drawingPassports.requestModelOcr(a.drawing_id,a.revision,[a.box]);
@@ -2692,7 +2694,7 @@ async function message(m){
   try{
     if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:serverVersion},instructions};
     else if(m.method==='ping')reply.result={};
-    else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)):tools};
+    else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)&&(!optionalOcrDisabled||t.name!=='tflex_tesseract_check')):tools};
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
