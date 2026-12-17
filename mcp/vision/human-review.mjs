@@ -91,8 +91,11 @@ export function operatorBindingReviews(r,conflicts,items){
   const length=Math.abs(conflict.datum_endpoint_px[axis]-conflict.centre_endpoint_px[axis]);
   if(Math.abs(length-decision.value*conflict.px_per_mm)>Math.max(5,.08*length))
    return [{...base,...reading,status:'OBSERVATION_SUPPORT_MISMATCH'}];
+  const coverage=r.ocr.managed_reading?.coverage;
+  const labels=coverage?.labels?.filter(label=>isDeepStrictEqual(label.box,mark.box))??[];
   return [{...base,...reading,status:'SOURCE_READING_CONFLICT',proposed_source:{
    ref:mark.ref,field:mark.field,source_box:mark.box,view_id:conflict.view_id,axis:conflict.axis,
+   ...(labels.length===1&&{label_id:labels[0].id}),
    datum_endpoint_px:conflict.datum_endpoint_px,centre_endpoint_px:conflict.centre_endpoint_px,
    extensions:conflict.extensions,scale_sources:conflict.scale_sources,px_per_mm:conflict.px_per_mm,
   }}];

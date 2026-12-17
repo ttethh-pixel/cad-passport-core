@@ -102,7 +102,7 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
     if(question)return question;
    }
    if(operator_reviews.length)return {...base,...result,draft_ticket:draftTicket,operator_reviews,
-    instruction:'Используй proposed_source только для проверки опор. При конфликте перепроверь исходную надпись. Наблюдение не меняет каталог, черновик и допуск.'};
+    instruction:'Для досверки используй coverage, затем zone_detail с текущим ticket и label_id из proposed_source. Ответ на вырезку сохрани через zone_resolve с новым ticket. Это наблюдение, оно не меняет каталог, черновик и допуск.'};
   }
   if(a.action==='verify'){
    if(result.compilation?.scenario?.issues?.length)return {...base,...result,status:'SCENARIO_BLOCKED',ready_for_construction:false,fragments:[],

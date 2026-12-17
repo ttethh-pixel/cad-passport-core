@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {evidenceKey} from '../mcp/vision/human-review.mjs';
 import {zones,coverageFrame,supportHint,earlyZoneFrame,applyZoneReports} from '../mcp/vision/coverage.mjs';
 const {PNG}=createRequire(new URL('../mcp/package.json',import.meta.url))('pngjs');
 test('Сохранённые строки не закрывают зоны. Подтверждение связано с выданным кадром',async()=>{
@@ -103,4 +104,43 @@ test('При параллельном сохранении ответ испол
  assert.equal(result.next_status,'COVERAGE_RECORDED');
  assert.equal(result.revision,9);
  assert.equal(result.ticket,(await go({action:'coverage'})).ticket);
+});
+
+
+test('Адресная досверка принятого чтения сохраняется отдельно при активном конфликте опор',async()=>{
+ const src=new PNG({width:160,height:120});
+ const box=[40,70,24,12], zoneBox=[0,0,150,110];
+ const label={id:'L1',box,zone:'z1',context:zoneBox};
+ const candidate={id:'m1',box,text:'17',kind:'linear',role:'location'};
+ const coverage={sha256:'sheet',complete:true,labels:[label],zones:[{id:'z1',view_id:'V1',status:'read',box:zoneBox}],evidence:[],claims:[],retries:[]};
+ const q={id:'q',drawing_id:'drawing',source_sha256:'sheet',parameter:'draft.offset.m1',box:zoneBox,view_id:'V1',unit:'mm',
+  operator_review:{ref:'m1',source_box:box},options:[{id:'m1'}],decisions:[{scope:'source_observation',ref:'m1',value:14}]};
+ let r={drawing_id:'drawing',revision:7,source:{sha256:'sheet'},body:{features:[],passport:{views:[]}},
+  ocr:{candidates:[candidate],managed_reading:{coverage,token:'reading',questions:[q]}}};
+ q.evidence_key=evidenceKey(r,q);
+ const store={get:async()=>r,addModelReadings:async(id,revision,rows,{readingSession})=>{
+  assert.equal(id,r.drawing_id);
+  assert.equal(revision,r.revision);
+  assert.deepEqual(rows,[]);
+  r={...r,revision:revision+1,ocr:{...r.ocr,managed_reading:readingSession}};
+  return r;
+ }};
+ const go=a=>zones(store,r,a,{revision:r.revision},src,[label],null);
+ const opened=await go({action:'coverage'});
+ assert.deepEqual(opened.disputed,[label.id]);
+ const detail=await go({action:'zone_detail',ticket:opened.ticket,label_id:label.id});
+ assert.equal(detail.status,'ZONE_DETAIL');
+ assert.equal(detail.fragments[0].purpose,'supports');
+ const submit=ticket=>go({action:'zone_resolve',ticket,label_id:label.id,rows:[{text:'14',kind:'linear',role:'location'}]});
+ assert.equal((await submit(opened.ticket)).status,'COVERAGE_STALE');
+ const saved=await submit(detail.ticket);
+ const state=r.ocr.managed_reading;
+ assert.equal(state.coverage.responses.L1.source_ref,'m1');
+ assert.equal(state.coverage.responses.L1.question_id,'q');
+ assert.equal(state.coverage.responses.L1.review_only,true);
+ assert.equal(state.coverage.responses.L1.text,'14');
+ assert.deepEqual(r.ocr.candidates,[candidate]);
+ assert.equal(state.questions[0].resolved,undefined);
+ assert.equal((await submit(saved.ticket)).status,'RECHECK_NOT_REQUIRED');
+ assert.equal(r.revision,9);
 });

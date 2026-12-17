@@ -6,6 +6,7 @@ import {coverage116} from './recheck116.mjs';
 import {center,contains,clip,cropTransform,labelCrop,valid} from './regions.mjs';
 import {parseMark,mapRows} from './batch.mjs';
 import {catalogue} from './shape.mjs';
+import {evidenceKey} from './human-review.mjs';
 
 const key=b=>b.join(',');
 const inside=([x,y,w,h],b)=>contains(b,[x,y])&&contains(b,[x+w-1,y+h-1]);
@@ -284,13 +285,24 @@ export async function zones(store,r,a,base,src,found,g){
  if(writing&&a.ticket!==ticket)return staleProgress();
  let zoneResult;
  let recovered=[];
+ const conflict=(entry)=>entry&&session.questions?.find(q=>{
+  const proof=q.operator_review,decision=q.decisions.at(-1);
+  return !q.resolved&&proof&&q.drawing_id===r.drawing_id&&q.source_sha256===r.source.sha256&&
+   decision?.scope==='source_observation'&&decision.ref===proof.ref&&
+   key(entry.box)===key(proof.source_box)&&entry.readings.some(row=>row.source===proof.ref)&&
+   q.evidence_key===evidenceKey(r,q);
+ });
+ const needsDetail=entry=>entry?.status==='disputed'||!!conflict(entry);
  if(a.action==='zone_resolve'){
   const entry=ledger(r,m).find(l=>l.id===a.label_id);
-  if(!entry||!m.retries.includes(entry.id)||m.responses?.[entry.id]||entry.status!=='disputed')return fail('RECHECK_NOT_REQUIRED');
+  if(!entry||!m.retries.includes(entry.id)||m.responses?.[entry.id]||!needsDetail(entry))return fail('RECHECK_NOT_REQUIRED');
   let row;
   try{[row]=mapRows([entry],a.rows)}catch{return fail('INVALID_DETAIL_ROW')}
   m.responses??={};
-  m.responses[entry.id]={before:entry.readings,text:row.text,role:row.role,revision:r.revision};
+  const q=conflict(entry);
+  m.responses[entry.id]={before:entry.readings,text:row.text,role:row.role,revision:r.revision,
+   ...(q&&{question_id:q.id,source_ref:q.operator_review.ref,kind:row.kind,source_sha256:r.source.sha256,
+    view_id:q.view_id,box:entry.box,review_only:true})};
   if(entry.readings.length===1&&entry.readings[0].raw==='?'&&row.mark?.value_mm>0&&['size','location'].includes(row.role)&&!r.body.ignored_ids?.includes(entry.readings[0].source)){
    recovered=[{text:row.text,kind:row.kind,role:row.role,detected:true,box:entry.box}];
    const c=r.ocr.candidates.find(c=>c.id===entry.readings[0].source);
@@ -301,7 +313,7 @@ export async function zones(store,r,a,base,src,found,g){
  if(a.action==='zone_detail'){
   if(!m.complete)return fail('ZONE_SWEEP_PENDING');
   const entry=ledger(r,m).find(l=>l.id===a.label_id);
-  if(entry?.status!=='disputed'||m.retries.includes(a.label_id))return fail('RECHECK_NOT_REQUIRED');
+  if(!needsDetail(entry)||m.retries.includes(a.label_id))return fail('RECHECK_NOT_REQUIRED');
   m.retries.push(a.label_id);
  }
  if(['zone_submit','zone_batch'].includes(a.action)){
@@ -351,7 +363,7 @@ export async function zones(store,r,a,base,src,found,g){
   instruction:'Осмотри указанные зоны на общем кадре по координатам. Вызови zone_batch с ticket и reports. Для каждой осмотренной зоны укажи zone_id, outcome, observation до 600 символов и visible (признаки с рамками внутри этой зоны). Пустой visible для read требует empty=true и описания осмотренной зоны. Уточняй только зоны из zone_errors по новому ticket. Нечитаемое отметь unreadable. Ответы о надписях не закрывают зоны.'};
  if(next)return {...common,status:'ZONE_REQUIRED',zone:next,evidence:m.evidence.filter(e=>e.zone===next.id),fragments:[{zone:next.id,...window(src,next.box)}],
   instruction:'Осмотри всю область, включая пропущенные выноски и полости. zone_submit с ticket, zone_id, outcome, observation и visible.'};
- return {...common,status:'COVERAGE_RECORDED',fragments:[],evidence:m.evidence,disputed:ledger(r,m).filter(l=>l.status==='disputed'&&!m.retries.includes(l.id)).map(l=>l.id),awaiting_response:m.retries.filter(id=>!m.responses?.[id]),
+ return {...common,status:'COVERAGE_RECORDED',fragments:[],evidence:m.evidence,disputed:ledger(r,m).filter(l=>needsDetail(l)&&!m.retries.includes(l.id)).map(l=>l.id),awaiting_response:m.retries.filter(id=>!m.responses?.[id]),
   issues:semantic(r,m),instruction:'Обход учтён. Это не подтверждение геометрии. inventory для признаков, next для очереди.'};
 }
 
