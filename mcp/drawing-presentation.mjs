@@ -102,7 +102,9 @@ export async function repairRenderedDrawing(initial, move, offsets=new Map(), vi
       if(pairImproved)break;
       result=await move(target,original);
       // The opposite side can avoid a leader or a section label.
-      for(const opposite of [-sign*6,-sign*12,-sign*18]){
+      const oppositeDistances=[6,12,18];
+      while(oppositeDistances.at(-1)*1.5<=100)oppositeDistances.push(oppositeDistances.at(-1)*1.5);
+      for(const opposite of oppositeDistances.map(distance=>-sign*distance)){
         let observed=await move(target,opposite);
         if(geometryClear(observed,target)){
           if(improvement(observed)){

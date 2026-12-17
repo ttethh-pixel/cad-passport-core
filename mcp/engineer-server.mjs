@@ -1811,7 +1811,8 @@ async function openSavedDrawingView(a){
     return fail('DRAWING_INVENTORY_CHANGED_DURING_DISPLAY',{page_name,candidate_pages:pages});
   if(opened.displayed&&opened.page_name!==page_name)return fail('DRAWING_DISPLAY_PAGE_NOT_CONFIRMED',{page_name});
   return {...opened,page_name,file,png:{status:'not_requested'},document_id:document.document_id,
-    revision:document.revision,existing_pages:pages,document_unchanged:true};
+    revision:document.revision,existing_pages:pages,document_unchanged:true,
+    activation:{before:listed.active??null,after:readback.active??null}};
 }
 const pdm=router({data,store:drawingPassports,post,status,execute:executePackage,run});
 let activeSheet,activePackage,packageReference,lastModelMeasure;
