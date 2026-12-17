@@ -10,6 +10,7 @@ import {catalogue} from './shape.mjs';
 import {evidenceKey} from './human-review.mjs';
 import {dimensionGraph} from './graph.mjs';
 import {calloutDispositions,detectArrowDispositions} from './callout-dispositions.mjs';
+import {inventoryRepairIsCurrent} from './inventory-repair.mjs';
 
 const key=b=>b.join(',');
 const inside=([x,y,w,h],b)=>contains(b,[x,y])&&contains(b,[x+w-1,y+h-1]);
@@ -145,8 +146,9 @@ export function semantic(r,m=r.ocr?.managed_reading?.coverage){
  for(const e of m.evidence){
   if(e.status==='excluded'&&e.reason?.trim())continue;
   const f=r.body.features.find(f=>f.id===e.feature_id);
-  if(e.status!=='linked'||!f||!f.view_ids.some(id=>r.body.passport.views.some(v=>v.reviewed&&v.id===id&&contains(v.box,center(e.box)))))
-   issues.push({code:'UNACCOUNTED_FEATURE',id:e.id,zone:e.zone,status:e.status});
+  const current=inventoryRepairIsCurrent(r,m,e);
+  if(e.status!=='linked'||!f||!current||!f.view_ids.some(id=>r.body.passport.views.some(v=>v.reviewed&&v.id===id&&contains(v.box,center(e.box)))))
+   issues.push({code:'UNACCOUNTED_FEATURE',id:e.id,zone:e.zone,status:e.status,...(!current&&{reason:'FEATURE_LINK_STALE'})});
  }
  for(const claim of m.claims){
   const inputs=claim.refs.map(ref=>marks.find(m=>m.ref===ref));
@@ -342,7 +344,13 @@ export async function zones(store,r,a,base,src,found,g){
   for(const item of a.entries??[]){
    const e=m.evidence.find(t=>t.id===item.id);
    if(!e||!['linked','unsupported','unresolved','excluded'].includes(item.status)||!item.reason?.trim()||item.reason.length>300)return fail('INVALID_FEATURE_REPORT');
-   Object.assign(e,{status:item.status,reason:item.reason,feature_id:item.feature_id});
+   if(item.status==='linked'&&!r.body.features.some(f=>f.id===item.feature_id)){
+    Object.assign(e,{status:'unresolved',reason:item.reason,proposed_feature_id:item.feature_id});
+    delete e.feature_id;
+   }else{
+    Object.assign(e,{status:item.status,reason:item.reason,feature_id:item.feature_id});
+    delete e.proposed_feature_id;
+   }
   }
   for(const claim of a.claims??[]){
    if(!claim.id||!Array.isArray(claim.refs)||!Number.isFinite(claim.value)||typeof claim.kind!=='string')return fail('INVALID_CLAIM');

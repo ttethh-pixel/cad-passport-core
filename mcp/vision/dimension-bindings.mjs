@@ -1,5 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {holeDatum144} from './hole-datum144.mjs';
+import {dimensionGraph} from './graph.mjs';
 import {ringArrayProof144} from './ring-array-proof144.mjs';
 import {sleeveStations144,steppedSleeve144} from './stepped-sleeve144.mjs';
 
@@ -48,6 +49,16 @@ function centredDatum(ir,stock,view,coordinates){
  });
  return isDeepStrictEqual(frame.axes,['X','Y'])&&(frame.origin_px===undefined||
   Array.isArray(frame.origin_px)&&frame.origin_px.length===2&&frame.origin_px.every((v,i)=>Math.abs(v-centre[i])<=5));
+}
+
+export function dimensionBindingEvidence(record,analysis,geometry,marks,src){
+ const ir=record.body.passport.engineering,proofs={};
+ const locationIds=new Set(record.audit.issues.filter(i=>i.code==='DIM_ROLE_NOT_SIZE'&&i.role==='location').map(i=>i.candidate_id));
+ const [stock,cut]=Array.isArray(ir?.construction)?ir.construction:[];
+ const locationGraph=stock?.type==='block'&&cut?.type==='hole'&&cut.axis==='Z'&&cut.through===true&&
+  ir.construction.length===2&&locationIds.size&&analysis.edges.length+locationIds.size<=500
+  ?dimensionGraph(record,src,geometry,{includeLocations:true,locationIds}):undefined;
+ return {proofs,bindings:ir?verifyDimensionBindings(record,analysis,geometry,marks,src,proofs,undefined,locationGraph):[]};
 }
 
 export function verifyDimensionBindings(record,graph,geometry,marks,src,proofs={},only,locationGraph){

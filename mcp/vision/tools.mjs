@@ -120,7 +120,7 @@ import {enabled113,lost113,select113} from './select113.mjs';
 import {link113} from './link113.mjs';
 import {pattern113} from './pattern113.mjs';
 import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
-import {verifyDimensionBindings} from './dimension-bindings.mjs';
+import {dimensionBindingEvidence} from './dimension-bindings.mjs';
 import {targets,unresolved,cachedQuestion,hold} from './human-review.mjs';
 import {managedReading,selectReadingSource} from './managed-reading.mjs';
 export {selectReadingSource};
@@ -250,10 +250,10 @@ const specs={...analysisTools,
 };
 specs.tflex_read_and_continue=['Сохрани rows предыдущей пачки и сразу верни следующую. Поля как у tflex_read_batch. Начни без полей пачки.',specs.tflex_read_batch[1]];
 export function registerVision(tool,ref){
-  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку, submit принимает ticket и rows по порядку. frame возвращает только выбранную строку. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз. При ZONE_REQUIRED осмотри изображение и вызови zone_submit с ticket, zone_id, outcome, observation, visible. zone_detail только для спорного label_id. После zone_resolve вызови select_reading с drawing_id, source_sha256, revision, question_id, label_id и ref из вопроса и досверки. Выбор не заменяет verify. review_graphics с ticket из coverage сохраняет доказанные стрелки отдельными записями. inventory сохраняет признаки и происхождение величин. Для спорного размера до оформления геометрии вызови ask_dimension с revision, resume_token, target и candidate_ids, при необходимости view_box. После HUMAN_DIMENSION_REQUIRED покажи user_message человеку и дождись ответа. Только затем answer_dimension с revision, question_id, choice (буква из choices или «По чертежу не определить») либо decision (unknown, value или binding), value и unit для числа, ref только при явном выборе источника.',{
-    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics']},
+  const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку, submit принимает ticket и rows по порядку. frame возвращает только выбранную строку. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз. При ZONE_REQUIRED осмотри изображение и вызови zone_submit с ticket, zone_id, outcome, observation, visible. zone_detail только для спорного label_id. После zone_resolve вызови select_reading с drawing_id, source_sha256, revision, question_id, label_id и ref из вопроса и досверки. Выбор не заменяет verify. review_graphics с ticket из coverage сохраняет доказанные стрелки отдельными записями. inventory сохраняет признаки и происхождение величин. repair_inventory восстанавливает отдельную ссылку на доказанную окружность по evidence_id, drawing_id, revision и source_sha256. Для спорного размера до оформления геометрии вызови ask_dimension с revision, resume_token, target и candidate_ids, при необходимости view_box. После HUMAN_DIMENSION_REQUIRED покажи user_message человеку и дождись ответа. Только затем answer_dimension с revision, question_id, choice (буква из choices или «По чертежу не определить») либо decision (unknown, value или binding), value и unit для числа, ref только при явном выборе источника.',{
+    action:{type:'string',enum:['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','repair_inventory']},
     zone_review_ticket:str,reports:list(obj({zone_id:str,outcome:{type:'string',enum:['read','unreadable','excluded']},observation:str,empty:{type:'boolean'},visible:list(obj({kind:str,box}),32)},['zone_id','outcome','observation','visible']),32),
-    zone_id:str,empty:{type:'boolean'},label_id:str,outcome:{type:'string',enum:['read','unreadable','excluded']},
+    zone_id:str,empty:{type:'boolean'},label_id:str,evidence_id:str,outcome:{type:'string',enum:['read','unreadable','excluded']},
     visible:list(obj({kind:str,box}),32),entries:list(obj({id:str,status:str,reason:str,feature_id:str},['id','status','reason']),64),
     claims:list(obj({id:str,refs:list(str,12),value:num,kind:str,origin:str,formula:str},['id','refs','value','kind','origin']),32),
     revision:{type:'integer',minimum:1},question_id:{type:'string'},include_image:{type:'boolean'},
@@ -1022,13 +1022,7 @@ export async function runVision(store,name,a,preview,answerCheck=false){
     const analysis=await graph();
     const geometry=ir&&await drawing(c);
     const marks=ir&&catalogue(r);
-    const proofs={};
-    const locationIds=new Set(r.audit.issues.filter(i=>i.code==='DIM_ROLE_NOT_SIZE'&&i.role==='location').map(i=>i.candidate_id));
-    const [stock,cut]=Array.isArray(ir?.construction)?ir.construction:[];
-    const locationGraph=stock?.type==='block'&&cut?.type==='hole'&&cut.axis==='Z'&&cut.through===true&&
-      ir.construction.length===2&&locationIds.size&&analysis.edges.length+locationIds.size<=500
-      ?dimensionGraph(r,c.src,geometry,{includeLocations:true,locationIds}):undefined;
-    const bindings=ir?verifyDimensionBindings(r,analysis,geometry,marks,c.src,proofs,undefined,locationGraph):[];
+    const {proofs,bindings}=dimensionBindingEvidence(r,analysis,geometry,marks,c.src);
     let checkedRecord=r;
     if(proofs.coordinate_locations?.length){
       const issues=r.audit.issues.filter(i=>!(i.code==='DIM_ROLE_NOT_SIZE'&&i.role==='location'&&
