@@ -8,6 +8,8 @@ import {isDeepStrictEqual} from 'node:util';
 import {readingSelection} from '../reading-source.mjs';
 import {clip,valid,center,contains} from './regions.mjs';
 import {catalogue} from './shape.mjs';
+import {checkClarification,checkRevision} from './passport-core/v1.mjs';
+import {passportScope} from './passport-context.mjs';
 
 export const targets={
  thickness:'полная толщина между верхней и нижней плоскостями',
@@ -272,7 +274,8 @@ async function packet(store,r,src,base,images,cached){
 
 export async function answerDimensionBatch(store,r,a,base,{answer,verify}){
  const fail=(status,details={})=>({...base,status,fragments:[],ready_for_construction:false,...details});
- if(a.drawing_id!==r.drawing_id||a.source_sha256!==r.source.sha256||a.revision!==r.revision)return fail('QUESTION_BATCH_STALE');
+ const scope=passportScope(r);
+ if(!checkRevision(scope,a).ok)return fail('QUESTION_BATCH_STALE');
  if(a.operator_confirmed!==true)return fail('OPERATOR_CONFIRMATION_REQUIRED');
  const rows=a.answers;
  const fields=['question_id','choice','decision','ref','value','unit','observed_value'];
@@ -281,8 +284,8 @@ export async function answerDimensionBatch(store,r,a,base,{answer,verify}){
   return fail('QUESTION_BATCH_INVALID');
  const questions=new Map(active(r).map(q=>[q.id,q]));
  if(rows.some(row=>{
-  const q=questions.get(row?.question_id);
-  return !q||q.drawing_id!==r.drawing_id||q.source_sha256!==r.source.sha256||q.evidence_key!==evidenceKey(r,q);
+  const q=questions.get(row.question_id);
+  return !checkClarification(scope,{...a,question_id:row.question_id},q,q&&evidenceKey(r,q)).ok;
  }))return fail('QUESTION_BATCH_STALE');
  let revision=r.revision;
  const accepted=[],errors=[];
@@ -401,9 +404,12 @@ export async function humanReview(store,r,a,base,{source,run,repair,local},check
   }
   const q=a.action==='answer_dimension'?active(r).find(item=>item.id===a.question_id):unresolved(r);
   if(a.action==='answer_dimension'){
-   if(!q||q.id!==a.question_id||q.drawing_id&&q.drawing_id!==r.drawing_id||
-    a.drawing_id!==undefined&&a.drawing_id!==r.drawing_id||a.revision!==r.revision||q.source_sha256!==r.source.sha256||
-    q.evidence_key!==evidenceKey(r,q))return fail('QUESTION_STALE');
+   const scope=passportScope(r);
+   const request={...scope,drawing_id:a.drawing_id===undefined?scope.drawing_id:a.drawing_id,revision:a.revision,question_id:a.question_id};
+   // Older single-answer questions did not persist drawing_id. The current
+   // store provides their namespace and still verifies the saved source hash.
+   const question=q&&!q.drawing_id?{...q,drawing_id:scope.drawing_id}:q;
+   if(!checkClarification(scope,request,question,q&&evidenceKey(r,q)).ok)return fail('QUESTION_STALE');
    let selected;
    if(a.choice!==undefined){
     if(['decision','ref','value','unit'].some(k=>a[k]!==undefined))return fail('ANSWER_INVALID');

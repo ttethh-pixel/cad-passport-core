@@ -4,6 +4,8 @@ import {repairInventoryCircle} from './inventory-repair.mjs';
 import {repairReadClaim} from './claim-repair.mjs';
 import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports,ledger,zoneFeatureKindHint,semantic} from './coverage.mjs';
 import {humanReview,answerDimensionBatch,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews,selectReading} from './human-review.mjs';
+import {checkRevision} from './passport-core/v1.mjs';
+import {passportScope} from './passport-context.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mapRows,pages,compactReading,renderBatch,rotatedReadingFrame} from './batch.mjs';
 import {review} from '../vision-sweep.mjs';
@@ -398,7 +400,7 @@ function answeredDraftQuestion(q,record,mark,support){
 
 async function applyCatalogueSupport(store,r,a,base,run,local){
  const fail=status=>({...base,status,fragments:[]});
- if(a.drawing_id!==r.drawing_id||a.source_sha256!==r.source.sha256||a.revision!==r.revision)
+ if(!checkRevision(passportScope(r),a).ok)
   return fail('SUPPORT_CONTEXT_STALE');
  if(!stockParameter(r,a.parameter))return fail('SUPPORT_PARAMETER_MISMATCH');
  const ref={drawing_id:r.drawing_id,revision:r.revision};

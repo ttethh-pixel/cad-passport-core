@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {checkSupportId} from './passport-core/v1.mjs';
 
 function sameRegion([x,y,w,h],[a,b,c,d]){
  const overlap=Math.max(0,Math.min(x+w,a+c)-Math.max(x,a))*Math.max(0,Math.min(y+h,b+d)-Math.max(y,b));
@@ -29,12 +30,8 @@ export function supportOptions(record,analysis,views){
  });
 }
 
-export function supportForParameter(options,{support_id,ref,view,axis}){
- const eligible=options.filter(row=>row.ref===ref&&row.status==='candidate'&&row.kind==='overall'&&row.axis===axis);
- const found=eligible.length===1?eligible[0]:undefined;
- if(found?.id!==support_id||found?.view_id!==view||found?.anchors_px?.length!==2||
-   found?.extension_ids?.length!==2||new Set(found.extension_ids).size!==2||found.extension_ids.some(id=>!id))return;
- return found;
+export function supportForParameter(options,request){
+ return checkSupportId(options,request,{overallPair:true}).support;
 }
 
 export function supportLocator(option){
@@ -44,10 +41,8 @@ export function supportLocator(option){
 export function validateSupportSelections(evidence,options){
  for(const row of evidence){
   if(!row||!Object.hasOwn(row,'support_id'))continue;
-  const option=options.find(option=>option.id===row.support_id);
-  const envelopeAxis=/^(?:f\d+\.)?([xyz])$/i.exec(row.parameter??'')?.[1].toUpperCase();
-  const wrongEnvelope=envelopeAxis&&option&&(option.axis!==envelopeAxis||option.kind!=='overall');
-  if(!option||option.status!=='candidate'||option.ref!==row.ref||option.view_id!==row.view||wrongEnvelope)
+  const axis=/^(?:f\d+\.)?([xyz])$/i.exec(row.parameter??'')?.[1].toUpperCase();
+  if(!checkSupportId(options,{support_id:row.support_id,ref:row.ref,view:row.view,axis}).ok)
    throw Error('SUPPORT_SELECTION_MISMATCH: выбери ID для этой надписи и вида в catalogue текущей ревизии. Спорные опоры требуют отдельной сверки.');
  }
 }
