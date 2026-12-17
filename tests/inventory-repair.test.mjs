@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {repairInventoryCircle,inventoryRepairIsCurrent} from '../mcp/vision/inventory-repair.mjs';
 import {semantic,zones} from '../mcp/vision/coverage.mjs';
+import {projection} from '../mcp/vision/checks.mjs';
 
 const src={width:100,height:100};
 function fixture(){
@@ -84,4 +85,42 @@ test('inventory retains an early feature proposal without reporting a link to an
  assert.equal(saved.evidence[0].proposed_feature_id,'proposed-hole');
  assert.equal(saved.evidence[0].feature_id,undefined);
  assert(saved.issues.some(i=>i.code==='UNACCOUNTED_FEATURE'));
+});
+
+test('primary circle link authorizes only the exact proved pair without extending the feature views',async()=>{
+ const {r,map,proof,observation,input}=fixture();
+ const front=[0,75,100,25],top=[0,0,100,70];
+ r.body.passport.views=[{id:'V1',kind:'view',reviewed:true,box:top},{id:'V2',kind:'view',reviewed:true,box:front}];
+ map.zones[0].raw_box=top;
+ map.zones.push({id:'z2',view_id:'V2',raw_box:front,status:'read',inspection:{source_sha256:'sheet'}});
+ observation.status='unresolved';delete observation.feature_id;
+ observation.radius=15;observation.box=[25,25,31,31];
+ proof.circle_px.radius=15;
+ r.body.features.push({id:'stock',view_ids:['V1','V2'],parameters:{}});
+ const side=(view_id,y)=>({view_id,origin:[10,y],target:[90,y],direction:'x',px_per_mm:5});
+ proof.stock_projection={pair:{feature_id:'stock',axis:'X',first:side('V1',15),second:side('V2',78)}};
+ proof.bore_projection={view_id:'V2',wall_x_px:[25,55],front_y_px:[78,93]};
+ proof.basis='Центр заготовки';proof.diameter_mm=6;
+ const check=async()=>({proofs:{plate:proof,plate_basis_verified:true},bindings:[]});
+ const store={addModelReadings:async(id,revision,rows,{readingSession})=>{
+  assert.equal(id,r.drawing_id);assert.equal(revision,r.revision);assert.deepEqual(rows,[]);
+  r.ocr.managed_reading=readingSession;r.revision++;
+  return {revision:r.revision};
+ }};
+ const go=args=>repairInventoryCircle(store,r,{...input,revision:r.revision,action:'bind_inventory',feature_id:'actual-hole',...args},{
+  revision:r.revision,ready_for_construction:false
+ },src,check);
+ assert.equal((await go({feature_id:'stock'})).status,'INVENTORY_FEATURE_MISMATCH');
+ const linked=await go({});
+ assert.equal(linked.status,'INVENTORY_LINK_BOUND');
+ assert.equal(linked.repair.before.feature_id,undefined);
+ assert.deepEqual(r.body.features[0].view_ids,['V1']);
+ assert.equal((await go({})).cached,true);
+ const {pair}=linked.repair.projections.find(p=>p.kind==='hole_span');
+ assert.equal(projection(r,pair).status,'consistent_candidate');
+ const forged=structuredClone(pair);forged.second.target[0]++;
+ assert.throws(()=>projection(r,forged),/Expected reviewed orthographic views/);
+ r.body.passport.engineering.construction[1].through=false;
+ assert.throws(()=>projection(r,pair),/Expected reviewed orthographic views/);
+ assert(semantic(r).some(i=>i.reason==='FEATURE_LINK_STALE'));
 });

@@ -138,6 +138,7 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src,proofs={
    if(checked.length){proof=located;proofs.coordinate_locations=checked;}
   }
   proofs.plate=proof;
+  if(proof&&centredDatum(ir,stock,proof.view_id,proof.coordinates))proofs.plate_basis_verified=true;
   const [x,y]=proof?.coordinates??[];
   for(const [i,axis] of ['X','Y','Z'].entries()){
    const expected=[x?.overall_ref,y?.overall_ref,proof?.stock_projection?.thickness_ref][i];
