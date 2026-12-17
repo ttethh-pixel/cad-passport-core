@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {calloutDispositions,detectArrowDispositions} from '../mcp/vision/callout-dispositions.mjs';
 import {ledger,semantic} from '../mcp/vision/coverage.mjs';
+import {applyInventory} from '../mcp/vision/feature-inventory.mjs';
+import {repeatedObservations} from '../mcp/vision/evidence-identity.mjs';
 const {PNG}=createRequire(new URL('../mcp/package.json',import.meta.url))('pngjs');
 
 function drawing(){
@@ -66,4 +68,59 @@ test('no active disposition when number, source view, or source reading changes'
  assert(!calloutDispositions(other).has('arrow'));
  record.body.passport.views[0].reviewed=false;
  assert.equal(calloutDispositions(record).size,0);
+});
+
+test('a shared box margin may contain the shaft but never an extra glyph stroke',()=>{
+ const {record,src,m,graph}=drawing();
+ const box=[41,28,26,26];
+ record.ocr.candidates[0].box=box;
+ record.body.features[0].parameters.a.source_box=box;
+ graph.edges[0].box=box;
+ m.graphics_dispositions=detectArrowDispositions(record,m,src,graph,'arrow');
+ assert.equal(calloutDispositions(record).get('arrow')?.adjacent_source_id,'m1');
+ const offset=(41+35*src.width)*4;
+ src.data.fill(0,offset,offset+3);
+ m.graphics_dispositions=[];
+ assert.equal(detectArrowDispositions(record,m,src,graph,'arrow').length,0);
+});
+
+test('a circle candidate may be excluded within a bound exterior annotation on its own view',()=>{
+ const {record,m}=drawing();
+ const inspection={source_sha256:'sheet'};
+ Object.assign(m.zones[0],{view_id:'V1',inspection});
+ m.zones.push({id:'second',view_id:'V2',status:'read',inspection});
+ Object.assign(record.body.features[0].parameters.a,{source_ref:'m1',note:'7'});
+ record.ocr.managed_reading.support_applications=[{parameter:'f1.a',ref:'m1',kind:'overall',source_sha256:'sheet',view_id:'V1',
+  anchors_px:[[30,30],[110,30]],outer_support:{contacts:[[30,0],[110,0]]}}];
+ m.evidence=[{id:'glyph',zone:'z',kind:'circle_candidate',box:[60,10,9,9]},
+  {id:'partial',zone:'z',kind:'circle_candidate',box:[60,28,9,9]},
+  {id:'other-view',zone:'second',kind:'circle_candidate',box:[60,10,9,9]}];
+ const entries=m.evidence.map(({id})=>({id,status:'excluded',reason:'Контроль графики надписи'}));
+ assert.deepEqual(applyInventory(record,m,{entries}).entries,['glyph']);
+ record.ocr.candidates[0].text='8';
+ assert.deepEqual(applyInventory(record,m,{entries}).entries,[]);
+});
+
+test('inventory ignores only proved arrows and unambiguous repetitions of a physical observation',()=>{
+ const {record,src,m,graph,label1,label3}=drawing();
+ const inspection={source_sha256:'sheet'};
+ Object.assign(m.zones[0],{view_id:'V1',raw_box:[0,0,115,100],inspection});
+ m.zones.push({id:'fallback',kind:'fallback',status:'read',inspection},
+  {id:'second',view_id:'V2',status:'read',raw_box:[0,0,115,100],inspection});
+ m.evidence=[{id:'tip',zone:'z',kind:'other',box:label1.box,status:'unresolved'},
+  {id:'small',zone:'z',kind:'other',box:label3.box,status:'unresolved'},
+  {id:'hole',zone:'z',kind:'hole',box:[52,50,6,6],status:'unresolved'},
+  {id:'repeat',zone:'fallback',kind:'other',box:[52,50,6,6],status:'unresolved'},
+  {id:'close',zone:'fallback',kind:'other',box:[53,50,6,6],status:'unresolved'}];
+ m.graphics_dispositions=detectArrowDispositions(record,m,src,graph);
+ const exclude=id=>({id,status:'excluded',reason:'Вспомогательная графика'});
+ const mixed=applyInventory(record,m,{entries:[exclude('tip'),exclude('small'),exclude('hole')]});
+ assert.deepEqual(mixed.entries,['tip']);
+ assert.deepEqual(mixed.errors.map(e=>e.reason),['EXCLUSION_PROOF_REQUIRED','EXCLUSION_PROOF_REQUIRED']);
+ assert.deepEqual(repeatedObservations(record,m).map(x=>[x.id,x.duplicate_of]),[['repeat','hole']]);
+ assert.deepEqual(semantic(record).filter(x=>x.code==='UNACCOUNTED_FEATURE').map(x=>x.id),['small','hole','close']);
+ m.evidence.push({...m.evidence[2],id:'other-view',zone:'second'});
+ assert.equal(repeatedObservations(record,m).length,0);
+ record.ocr.candidates[0].text='8';
+ assert(semantic(record).some(x=>x.id==='tip'&&x.reason==='EXCLUSION_PROOF_REQUIRED'));
 });

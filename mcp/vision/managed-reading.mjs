@@ -2,12 +2,16 @@ import {dimensionGraph} from './graph.mjs';
 import {verifyDimensionBindings,dimensionBindingEvidence} from './dimension-bindings.mjs';
 import {repairInventoryCircle} from './inventory-repair.mjs';
 import {repairReadClaim} from './claim-repair.mjs';
-import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports,ledger,zoneFeatureKindHint} from './coverage.mjs';
-import {humanReview,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews,selectReading} from './human-review.mjs';
+import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports,ledger,zoneFeatureKindHint,semantic} from './coverage.mjs';
+import {humanReview,answerDimensionBatch,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews,selectReading} from './human-review.mjs';
 import {createHash,randomUUID} from 'node:crypto';
-import {mapRows,pages,parseMark,renderBatch} from './batch.mjs';
+import {mapRows,pages,compactReading,renderBatch,rotatedReadingFrame} from './batch.mjs';
 import {review} from '../vision-sweep.mjs';
 import {catalogue} from './shape.mjs';
+import {correctedStockBody} from './nominal-correction.mjs';
+import {draftTicket,readingRequest} from './passport-next.mjs';
+import {humanEvidence,resumePassportAttempt,runPassportAttempt} from './passport-attempts.mjs';
+import {supportForParameter,supportLocator} from './support-options.mjs';
 
 const scopes=new WeakMap();
 const roles=['size','location','reference','note','unknown'];
@@ -16,14 +20,42 @@ const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex
 const stateCode=(status,instruction,detail={})=>({status,ready_for_construction:false,instruction,...detail});
 const revisionConflict=error=>error.code==='PASSPORT_REVISION_MISMATCH'||/^Passport revision changed/i.test(error.message);
 
+export function reviewReadingSupports(observation,evidence,coverage){
+ const zone=coverage.zones.find(row=>row.id===observation.zone_id);
+ const options=(evidence.support_options??[]).filter(option=>option.ref===observation.ref&&
+  (!zone?.view_id||zone.view_id===option.view_id));
+ const review={...observation,view_id:zone?.view_id??(options.length===1?options[0].view_id:undefined),options};
+ if(options.length===1&&options[0].status==='candidate')return {...review,status:'SUPPORT_CANDIDATE',
+  instruction:'Проверь вид, ось и обе опоры при выборе support_id для конкретного параметра. Привязка и допуск ещё не подтверждены.'};
+ const reason=options.length?'SUPPORT_AMBIGUOUS':'SUPPORT_NOT_ESTABLISHED';
+ return {...review,status:'SUPPORT_REVIEW_REQUIRED',reason,
+  question:'К каким двум геометрическим опорам этого вида относится указанная надпись? Укажи обе опоры либо «По чертежу не определить».'};
+}
+
+function savedBlockers(record){
+ const issues=[...semantic(record),...review(record).issues,...(record.audit?.issues??[])];
+ const actionable=issues.filter(issue=>issue.code!=='GAP');
+ const gaps=issues.filter(issue=>issue.code==='GAP');
+ const coverage=record.ocr?.managed_reading?.coverage;
+ const references=new Map([...(coverage?.labels??[]),...(coverage?.evidence??[])].map(row=>[row.id,row.box]));
+ const options=[...actionable,...gaps].map(({code,id,zone,feature_id,parameter,view_id,box,question})=>
+  ({code,id,zone,feature_id,parameter,view_id,box:box??references.get(id),...(question&&{question:question.slice(0,160)})}));
+ const unique=[...new Map(options.map(item=>[JSON.stringify(item),item])).values()];
+ const firstByCode=new Map();
+ for(const row of unique)if(!firstByCode.has(row.code))firstByCode.set(row.code,row);
+ const first=new Set(firstByCode.values());
+ const items=[...first,...unique.filter(row=>!first.has(row))].slice(0,8);
+ return {scope:'saved_snapshot',total:unique.length,items};
+}
+
 export function selectReadingSource(store,id){
  const current=scopes.get(store);
  if(!current)scopes.set(store,{id});
  else if(current.id!==id)scopes.set(store,{ambiguous:true});
 }
 
-export async function managedReading(store,a,{source,labels,drawing,run}){
- if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','ask_dimension','answer_dimension','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory'].includes(a.action))
+export async function managedReading(store,a,{source,labels,drawing,run,compactPrimary=false}){
+ if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory'].includes(a.action))
   return stateCode('READING_ACTION_REQUIRED','Укажи действие для текущего сеанса.');
  let state=scopes.get(store);
  const explicit=a.action==='open'||a.action==='resume';
@@ -44,7 +76,7 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
  if(!state?.id)return stateCode('READING_CONTEXT_REQUIRED','Выбери паспорт через open с его ID и SHA-256 или восстанови через resume.');
  let record=await store.get(state.id);
  if(record.ocr?.reading_mode!=='model_vision')return stateCode('READING_CONTEXT_MISMATCH','Этот паспорт не использует чтение моделью.');
- if(['ask_dimension','answer_dimension'].includes(a.action)&&!record.ocr.managed_reading)return stateCode('READING_CONTEXT_REQUIRED','Сначала next.');
+ if(['ask_dimension','answer_dimension','answer_dimensions','apply_support'].includes(a.action)&&!record.ocr.managed_reading)return stateCode('READING_CONTEXT_REQUIRED','Сначала next.');
  if(!record.ocr.managed_reading){
   if(a.action==='submit'||a.action==='repair_binding')return stateCode('READING_CONTEXT_REQUIRED','Сначала запроси next. Ничего не записано.');
   const readingSession={phase:'primary',queue:[],token:record.drawing_id+'/'+randomUUID(),retry:[],binding_attempts:[]};
@@ -62,11 +94,43 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
  const session=record.ocr.managed_reading;
  const scanning=review(record).pending.length>0;
  const needsZones=session.coverage&&!session.coverage.complete;
- if(['coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','confirm_metadata'].includes(a.action)||
-    needsZones&&!scanning&&!['submit','ask_dimension','answer_dimension','select_reading','repair_inventory','repair_claim','bind_inventory'].includes(a.action)){
+ const savedFrame=a.action==='frame'&&!scanning&&(a.label_id||a.view_box)&&session.coverage;
+ if(a.action==='resume'&&!scanning&&!needsZones&&!record.body.passport.engineering){
+  const checkpoint=await resumePassportAttempt(store,record);
+  if(checkpoint)return {...base,status:'DRAFT_CHECKPOINT_RESUMED',...checkpoint,draft_ticket:draftTicket(record),fragments:[],
+   continuation:{stop:'PASSPORT_EVIDENCE_REQUIRED',question:checkpoint.blockers[0]?.question},
+   instruction:'Черновик восстановлен. Продолжи с указанного поля после получения новых доказательств.'};
+ }
+ if(a.action==='resume'&&!scanning&&record.body.passport.engineering&&!unresolved(record)&&!session.queue?.length){
+  return {...base,status:'DRAFT_RESUMED',blockers:savedBlockers(record),next:'verify',fragments:[],
+   continuation:readingRequest({action:'verify',revision:record.revision,resume_token:session.token}),
+   instruction:'Продолжи по списку спорных полей. Для полной проверки используй verify после адресного уточнения. Подтверждённые чтения уже сохранены.'};
+ }
+ if(savedFrame||['coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','confirm_metadata'].includes(a.action)||
+    needsZones&&!scanning&&!['submit','ask_dimension','answer_dimension','answer_dimensions','apply_support','select_reading','repair_inventory','repair_claim','bind_inventory'].includes(a.action)){
   if(scanning)return {...base,status:'READING_NOT_COMPLETE',fragments:[],instruction:'Заверши надписи через next.'};
   const context=await source(store,record);
-  return zones(store,record,a,base,context.src,await labels(context),['review_graphics','answer_graphics'].includes(a.action)||!session.coverage?await drawing(context):null);
+  const found=await labels(context);
+  let supportReview;
+  if(a.action==='zone_detail'&&a.ref!==undefined){
+   try{supportReview=await run('tflex_shape_catalogue',{...ref,support_only:true});}
+   catch(error){if(!revisionConflict(error))throw error;return stateCode('REFRESH_CURRENT_REVISION','Запроси coverage для текущей ревизии.');}
+  }
+  const response=await zones(store,record,a,base,context.src,found,
+   ['review_graphics','answer_graphics'].includes(a.action)||!session.coverage?await drawing(context):null,supportReview);
+  const observation=response.reading_observation;
+  if(!observation)return response;
+  let evidence;
+  try{evidence=await run('tflex_shape_catalogue',{drawing_id:ref.drawing_id,revision:response.revision,support_only:true});}
+  catch(error){
+   if(!revisionConflict(error))throw error;
+   return {...response,binding_review:{status:'REFRESH_CURRENT_REVISION'}};
+  }
+  const latest=await store.get(ref.drawing_id);
+  if(latest.revision!==response.revision)return {...response,binding_review:{status:'REFRESH_CURRENT_REVISION'}};
+  const binding_review=reviewReadingSupports(observation,evidence,session.coverage);
+  return {...response,binding_review,...(binding_review.question&&a.include_image!==false&&{
+   fragments:[...response.fragments,...contextual(context.src,found,session.coverage,observation.label_id).filter(f=>f.purpose==='supports')]})};
  }
  if(['repair_inventory','repair_claim','bind_inventory'].includes(a.action)){
   if(scanning)return {...base,status:'READING_NOT_COMPLETE',fragments:[]};
@@ -82,6 +146,13 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
   if(scanning)return {...base,status:'READING_NOT_COMPLETE',fragments:[]};
   return selectReading(store,record,a,base,()=>run('tflex_shape_catalogue',ref),()=>source(store,record));
  }
+ if(a.action==='answer_dimensions'){
+  if(scanning||needsZones)return {...base,status:'READING_NOT_COMPLETE',fragments:[]};
+  return answerDimensionBatch(store,record,a,base,{
+   answer:async args=>managedReading(store,{...args,action:'answer_dimension'},{source,labels,drawing,run,compactPrimary}),
+   verify:async revision=>run('tflex_verify_passport',{drawing_id:record.drawing_id,revision}),
+  });
+ }
  const local=async(revision,parameter)=>{
   const current=await store.get(record.drawing_id);
   if(current.revision!==revision)throw Object.assign(Error('stale'),{code:'PASSPORT_REVISION_MISMATCH'});
@@ -90,12 +161,20 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
   if(!proofs.evaluated)issues.push({code:'DIMENSION_BINDING',parameter,expected_refs:[],candidates:[],reason:'SUPPORT_NOT_ESTABLISHED'});
   return {revision,issues,scope:parameter,ready_for_construction:false};
  };
- const human=(checked)=>humanReview(store,record,a,base,{source,run,local,repair:async(latest,parameter,ref,checked)=>{
-  const ctx={...base,revision:latest.revision};
-  const ticket=await repairBinding(store,latest,{parameter},ctx,run,source,checked,a.action==='answer_dimension'?local:undefined);
-  if(!ticket.binding_ticket)return ticket;
-  return repairBinding(store,latest,{parameter,ref,binding_ticket:ticket.binding_ticket},ctx,run,source,checked,a.action==='answer_dimension'?local:undefined);
- }},checked);
+ if(a.action==='apply_support'){
+  if(scanning||needsZones)return {...base,status:'READING_NOT_COMPLETE',fragments:[]};
+  return applyCatalogueSupport(store,record,a,base,run,local);
+ }
+ const human=async checked=>{
+  const response=await humanReview(store,record,a,base,{source,run,local,repair:async(latest,parameter,ref,checked)=>{
+   const ctx={...base,revision:latest.revision};
+   const ticket=await repairBinding(store,latest,{parameter},ctx,run,source,checked,a.action==='answer_dimension'?local:undefined);
+   if(!ticket.binding_ticket)return ticket;
+   return repairBinding(store,latest,{parameter,ref,binding_ticket:ticket.binding_ticket},ctx,run,source,checked,a.action==='answer_dimension'?local:undefined);
+  }},checked);
+  return response.status==='HUMAN_DIMENSION_REQUIRED'?{...response,continuation:{stop:response.status,
+   question_id:response.question?.id,question:response.user_message??response.question?.text}}:response;
+ };
  if(['ask_dimension','answer_dimension'].includes(a.action)||a.action==='verify'&&
   (cachedQuestion(record)||review(record).pending.length||record.ocr.managed_reading.queue?.length))return human();
  if(['resume','next'].includes(a.action)&&!review(record).pending.length&&
@@ -104,10 +183,21 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
  if(actions[a.action]){
   const pending=review(record).pending;
   if(a.action!=='verify'&&pending.length)return {...base,status:'READING_NOT_COMPLETE',pending_tiles:pending};
-  const draftTicket=hash([record.ocr.managed_reading.token,record.revision,'draft']);
-  if(['assess','commit'].includes(a.action)&&a.draft_ticket!==draftTicket)
-   return {...base,status:'DRAFT_CONTEXT_CHANGED',instruction:'Запроси catalogue и проверь черновик по текущему листу. Запись не выполнена.'};
-  const result=await run(actions[a.action],{...ref,...(a.draft!==undefined&&{draft:a.draft})});
+  const draft_ticket=draftTicket(record);
+  const preview={tool:'tflex_shape_evidence',arguments:ref};
+  if(['assess','commit'].includes(a.action)){
+   if(a.draft_ticket!==draft_ticket)return {...base,status:'DRAFT_CONTEXT_CHANGED',continuation:readingRequest({action:'catalogue'}),
+    instruction:'Запроси catalogue и проверь черновик по текущему листу. Запись не выполнена.'};
+   if(!a.draft?.ops?.length)return {...base,status:'SHAPE_DRAFT_REQUIRED',continuation:preview,
+    instruction:'Для проверки черновика нужны операции draft.ops. Сначала получи подсказки по видам и опорам.'};
+   if(a.action==='commit'&&record.body.features.length)return {...base,status:'PASSPORT_REPAIR_REQUIRED',terminal:true,
+    final_answer:'Инженерный черновик уже сохранён. Уточни конкретное поле и продолжи на текущей ревизии.',
+    continuation:{stop:'PASSPORT_REPAIR_REQUIRED'},fragments:[]};
+  }
+  const reviewNominals=a.action==='verify'&&a.revision===record.revision&&a.resume_token===session.token&&
+   (a.drawing_id===undefined||a.drawing_id===record.drawing_id);
+  const execute=()=>run(actions[a.action],{...ref,...(a.draft!==undefined&&{draft:a.draft})},reviewNominals);
+  const finish=async result=>{
   if(a.action==='catalogue'){
    const conflicts=result.reading_conflicts??[];
    const operator_reviews=operatorBindingReviews(record,conflicts,result.items);
@@ -117,25 +207,85 @@ export async function managedReading(store,a,{source,labels,drawing,run}){
     const question=await operatorReadingQuestion(store,record,pending,src,base,a.include_image!==false);
     if(question)return question;
    }
-   if(operator_reviews.length)return {...base,...result,draft_ticket:draftTicket,operator_reviews,
+   if(operator_reviews.length)return {...base,...result,draft_ticket,operator_reviews,
     instruction:'Для досверки используй coverage, затем zone_detail с текущим ticket и label_id из proposed_source. Ответ на вырезку сохрани через zone_resolve с новым ticket. Это наблюдение, оно не меняет каталог, черновик и допуск.'};
+   const writes=applicableCatalogueSupports(record,result.support_options??[]);
+   if(writes.length)return {...base,...result,draft_ticket,support_writes:writes,continuation:readingRequest(writes[0])};
   }
   if(a.action==='verify'){
+   const corrections=result.nominal_corrections??[];
+   const corrected=reviewNominals&&correctedStockBody(record,corrections);
+   if(corrected){
+    try{
+     await source(store,record);
+     const readingSession={...session,nominal_correction_history:[...(session.nominal_correction_history??[]),...corrections]};
+     const saved=await store.save({...corrected,drawing_id:record.drawing_id,expected_revision:record.revision},undefined,{readingSession});
+     const checked=await run('tflex_verify_passport',{...ref,revision:saved.revision});
+     return {...base,...checked,applied_nominal_corrections:corrections,fragments:[],continuation:checked.ready_for_construction?
+      {stop:'PASSPORT_VERIFIED'}:{stop:'PASSPORT_BLOCKED',issue:checked.issues?.[0]}};
+    }catch(error){
+     if(!revisionConflict(error))throw error;
+     const current=await store.get(record.drawing_id);
+     return {...base,revision:current.revision,status:'DRAFT_CONTEXT_CHANGED',fragments:[]};
+    }
+   }
    if(result.compilation?.scenario?.issues?.length)return {...base,...result,status:'SCENARIO_BLOCKED',ready_for_construction:false,fragments:[],
+    continuation:{stop:'SCENARIO_BLOCKED',issue:result.compilation.scenario.issues[0]},
     instruction:'Остановись. Ошибка выпуска сценария. Сохрани паспорт без повторного чтения и опроса.'};
+   if(result.nominal_recheck){
+    const {box,source_ref}=result.nominal_recheck;
+    const addressed=Object.values(session.coverage?.addressed_readbacks??{}).flatMap(history=>history.slice(-1))
+     .find(row=>row.ref===source_ref&&row.source_sha256===record.source.sha256&&
+      record.ocr.candidates.some(candidate=>candidate.id===row.ref&&candidate.text===row.original));
+    const tool=compactPrimary?'tflex_passport_reading':'tflex_vision_sweep';
+    const request=compactPrimary?{...ref,action:'frame',view_box:box}:{...ref,action:'detail',box};
+    const continuation=addressed?{stop:addressed.status,label_id:addressed.label_id,ref:source_ref,
+     question:'Уточни текст и две опоры указанной выноски по сохранённой вырезке.'}:{tool,arguments:request};
+    return {...base,...result,...(!addressed&&{reread:{total:1,items:[result.nominal_recheck],tool,request}}),
+     continuation,ready_for_construction:false,fragments:[],
+     instruction:'Досверь один указанный размер по надписи и её опорам. Совпадение пропорций не подтверждает номинал.'};
+   }
    if(unresolved(record)||result.issues.some(i=>i.code==='DIMENSION_BINDING'))return human(result);
-   return {...base,...result,fragments:[]};
+   const conflict=result.issues.find(i=>i.code==='READBACK_CONFLICT');
+   const continuation=conflict?{stop:conflict.code,label_id:conflict.id,ref:conflict.ref,
+    question:'Уточни надпись и обе опоры на сохранённой вырезке.'}:result.ready_for_construction?{stop:'PASSPORT_VERIFIED'}:
+    record.body.passport.engineering?{stop:'PASSPORT_BLOCKED',issue:result.issues[0]}:preview;
+   return {...base,...result,continuation,fragments:[]};
   }
-  if(a.action!=='commit')return {...base,...result,draft_ticket:draftTicket};
+  if(a.action!=='commit')return {...base,...result,draft_ticket,continuation:a.action==='catalogue'?preview:
+   result.status==='succeeded'?readingRequest({action:'commit',draft_ticket},['draft']):{stop:'DRAFT_BLOCKED',issue:result.error}};
+  if(result.status==='succeeded'&&result.revision>record.revision){
+   const saved=await store.get(record.drawing_id,result.revision);
+   return {...base,status:result.status,revision:saved.revision,blockers:savedBlockers(saved),
+    projection_review:result.projection_review,next:'verify',continuation:readingRequest({action:'verify',revision:saved.revision,resume_token:session.token}),
+    instruction:'Черновик сохранён. Исправь только указанные блокировки и выполни verify. Этим ответом допуск не выдан.'};
+  }
   return {...base,...result};
+  };
+  if(a.action==='assess'||a.action==='verify'){
+   const lookup=()=>run('tflex_shape_catalogue',{...ref,support_only:true});
+   return runPassportAttempt(store,record,a.action,a,execute,lookup,finish);
+  }
+  return finish(await execute());
  }
  if(a.action==='repair_binding')return repairBinding(store,record,a,base,run,source);
  const context=await source(store,record);
  const found=await labels(context);
- const response=await readingPacket(store,record,a,base,context.src,found,explicit);
+ const response=await readingPacket(store,record,a,base,context.src,found,explicit,compactPrimary);
  if(response.status==='READING_COMPLETE'&&(needsZones||a.action==='submit'&&session.coverage?.complete)){
   const result=await managedReading(store,{action:'coverage'},{source,labels,drawing,run});
-  return {...result,saved_rows:response.saved_rows,submission_errors:response.submission_errors,zone_report_error:response.zone_report_error,zone_accepted:response.zone_accepted,zone_errors:response.zone_errors};
+  let early;
+  if(a.action==='submit'&&result.drawing_id&&result.revision===response.revision){
+   try{
+    early=await run('tflex_shape_catalogue',{drawing_id:result.drawing_id,revision:result.revision,support_only:true});
+   }catch(error){
+    if(!revisionConflict(error))throw error;
+    early={support_status:'REFRESH_CURRENT_REVISION'};
+   }
+  }
+  const {support_options,support_missing,view_candidates,support_status}=early??{};
+  return {...result,...(early&&{support_options,support_missing,view_candidates,support_status}),
+   saved_rows:response.saved_rows,submission_errors:response.submission_errors,zone_report_error:response.zone_report_error,zone_accepted:response.zone_accepted,zone_errors:response.zone_errors};
  }
  if(response.status==='READING_COMPLETE'&&record.ocr.managed_reading.queue?.length){
   const result=await managedReading(store,{action:'verify'},{source,labels,drawing,run});
@@ -153,6 +303,7 @@ function replaceStepSource(body,id,parameter,ref){
  const positions={
   block:()=>op.size,
   ring:()=>[op.diameter,op.inner,op.height],
+  cylinder:()=>[op.diameter,op.height],
   hole:()=>[op.diameter,...op.center],
   pattern:()=>[op.diameter,...op.center,op.count,op.pcd],
   turn:()=>[op.stations]
@@ -179,14 +330,134 @@ function replaceStepSource(body,id,parameter,ref){
  return true;
 }
 
+function revisedBinding(record,key,mark,locator){
+ const [id,name]=key.split('.');
+ const body=structuredClone(record.body);
+ const p=body.features.find(f=>f.id===id)?.parameters[name];
+ if(!p||!replaceStepSource(body,id,key,mark.ref))return null;
+ Object.assign(p,{candidate_ids:[mark.candidate_id],source_ref:mark.ref,source_box:mark.box,
+  note:mark.text,value:mark.value,unit:mark.unit,status:'confirmed',...(locator&&{locator})});
+ for(const row of body.passport.source_requirements.filter(row=>p.requirement_ids?.includes(row.id)))row.box=mark.box;
+ return body;
+}
+
+function stockParameter(r,parameter){
+ const [id,name,...rest]=typeof parameter==='string'?parameter.split('.'):[];
+ const stock=r.body.passport.engineering?.construction?.[0];
+ const index=['x','y','z'].indexOf(name);
+ const axis=!rest.length&&stock?.feature_id===id?(stock.type==='block'&&stock.size?.[index]===parameter?'XYZ'[index]:
+  ['ring','cylinder'].includes(stock.type)&&stock.height===parameter?'Z':undefined):undefined;
+ const feature=r.body.features.find(f=>f.id===id),p=feature?.parameters[name];
+ return axis&&p?{axis,feature,p}:null;
+}
+
+function supportTarget(r,parameter,support_id,options){
+ const target=stockParameter(r,parameter);
+ const option=options.find(row=>row.id===support_id);
+ if(!target||!option)return;
+ const {axis,feature,p}=target;
+ const support=supportForParameter(options,{support_id,ref:option.ref,view:option.view_id,axis});
+ const mark=support&&catalogue(r).find(row=>row.ref===support.ref&&row.field==='value'&&row.kind==='linear');
+ if(!mark||mark.unit!==(p.unit==='мм'?'mm':p.unit)||mark.value!==p.value||!feature.view_ids?.includes(support.view_id))return;
+ const view=r.body.passport.views.find(v=>v.id===support.view_id&&['view','section','detail'].includes(v.kind));
+ const inspected=view&&r.ocr.managed_reading.coverage?.zones.some(zone=>zone.status==='read'&&zone.view_id===view.id&&
+  zone.inspection?.source_sha256===r.source.sha256&&JSON.stringify(zone.raw_box)===JSON.stringify(view.box));
+ return {p,support,mark,view,inspected};
+}
+
+function applicableCatalogueSupports(r,options){
+ const stock=r.body.passport.engineering?.construction?.[0];
+ if(!stock)return [];
+ const pending=r.ocr.managed_reading.questions??[];
+ const fields=stock.type==='block'?stock.size:['ring','cylinder'].includes(stock.type)?[stock.height]:[];
+ return (fields??[]).filter(parameter=>!pending.some(q=>!q.resolved&&q.parameter===parameter)).flatMap(parameter=>{
+  const p=stockParameter(r,parameter)?.p;
+  const source=p?.source_ref??(p?.candidate_ids?.length===1?p.candidate_ids[0]:undefined);
+  if(!source||p.status==='confirmed')return [];
+  const matches=options.filter(row=>row.ref===source).filter(row=>{
+   const target=supportTarget(r,parameter,row.id,options);
+   return target?.view?.reviewed||target?.inspected;
+  });
+  return matches.length===1?[{action:'apply_support',parameter,support_id:matches[0].id,
+   drawing_id:r.drawing_id,revision:r.revision,source_sha256:r.source.sha256}]:[];
+ });
+}
+
+function answeredDraftQuestion(q,record,mark,support){
+ const target={X:'x',Y:'y',Z:'thickness'}[support.axis];
+ const decision=q.decisions?.at(-1);
+ if(q.resolved||q.parameter!=='draft.'+target||q.drawing_id!==record.drawing_id||q.source_sha256!==record.source.sha256||
+    q.view_id&&q.view_id!==support.view_id||decision?.actor!=='human'||decision.scope!=='binding'||
+    decision.ref!==mark.ref||decision.value!==mark.value||decision.unit!==mark.unit)return false;
+ const box=q.view_box??q.box;
+ const contacts=support.outer_support?.contacts;
+ const inside=([x,y])=>x>=box[0]&&y>=box[1]&&x<=box[0]+box[2]&&y<=box[1]+box[3];
+ return !!box&&contacts?.length===2&&[...contacts,...support.anchors_px].every(inside)&&
+  q.options.some(o=>o.ref===mark.ref&&JSON.stringify(o.box)===JSON.stringify(mark.box));
+}
+
+async function applyCatalogueSupport(store,r,a,base,run,local){
+ const fail=status=>({...base,status,fragments:[]});
+ if(a.drawing_id!==r.drawing_id||a.source_sha256!==r.source.sha256||a.revision!==r.revision)
+  return fail('SUPPORT_CONTEXT_STALE');
+ if(!stockParameter(r,a.parameter))return fail('SUPPORT_PARAMETER_MISMATCH');
+ const ref={drawing_id:r.drawing_id,revision:r.revision};
+ try{
+  const data=await run('tflex_shape_catalogue',{...ref,support_only:true});
+  const picked=supportTarget(r,a.parameter,a.support_id,data.support_options??[]);
+  if(!picked)return fail('SUPPORT_SELECTION_MISMATCH');
+  const {p,support,mark,view,inspected}=picked;
+  if(!view?.reviewed&&!inspected)return fail('SUPPORT_VIEW_UNREVIEWED');
+  if(p.status==='confirmed'){
+   if(p.source_ref!==mark.ref)return {...fail('SUPPORT_ALREADY_CONFIRMED'),parameter:a.parameter};
+   const state=r.ocr.managed_reading;
+   const pending=(state.questions??[]).filter(q=>answeredDraftQuestion(q,r,mark,support));
+   if(pending.length!==1)return {...fail('SUPPORT_ALREADY_APPLIED'),parameter:a.parameter};
+   const savedProof=(state.support_applications??[]).find(proof=>proof.parameter===a.parameter&&proof.source_sha256===r.source.sha256&&
+    ['ref','view_id','projection_view_id','axis','kind','anchors_px','extension_ids','outer_support'].every(key=>
+     JSON.stringify(proof[key])===JSON.stringify(support[key])));
+   const engineering=r.body.passport.engineering;
+   const plainStock=engineering?.construction?.length===1&&engineering.construction[0].type==='block';
+   // The specialized local binding checker does not evaluate a bare block.
+   // Require its saved structured proof to be independently reproduced by the current catalogue.
+   const check=plainStock&&savedProof?{issues:[]}:await local(r.revision,a.parameter);
+   if(check.issues.length)return {...fail('SUPPORT_NOT_PROVED'),issues:check.issues,parameter:a.parameter};
+   const [q]=pending;
+   const questions=state.questions.map(item=>item.id===q.id?{...item,resolved:true,validated_revision:r.revision,
+    validated_parameter:a.parameter,validated_support:support.id}:item);
+   const saved=await store.addModelReadings(r.drawing_id,r.revision,[],{readingSession:{...state,questions}});
+   const checked=await run('tflex_verify_passport',{...ref,revision:saved.revision});
+   return {...base,...checked,status:'DRAFT_SUPPORT_VALIDATED',question_id:q.id,parameter:a.parameter,source_ref:mark.ref,fragments:[]};
+  }
+  const body=revisedBinding(r,a.parameter,mark,supportLocator(support));
+  if(!body)return fail('SUPPORT_PARAMETER_MISMATCH');
+  if(inspected)body.passport.views.find(v=>v.id===view.id).reviewed=true;
+  const state=r.ocr.managed_reading;
+  const readingSession={...state,support_applications:[...(state.support_applications??[]),
+   {...support,parameter:a.parameter,revision:r.revision,source_sha256:r.source.sha256}]};
+  const saved=await store.save({...body,drawing_id:r.drawing_id,expected_revision:r.revision},undefined,{readingSession});
+  const checked=await run('tflex_verify_passport',{...ref,revision:saved.revision});
+  return {...base,...checked,status:'SUPPORT_APPLIED',parameter:a.parameter,source_ref:mark.ref,fragments:[],
+   continuation:checked.ready_for_construction?{stop:'PASSPORT_VERIFIED'}:
+    readingRequest({action:'verify',revision:saved.revision,resume_token:state.token})};
+ }catch(error){
+  if(revisionConflict(error))return fail('SUPPORT_CONTEXT_STALE');
+  throw error;
+ }
+}
+
 async function repairBinding(store,record,a,base,run,source,checkedBefore,local){
  const state=record.ocr.managed_reading;
+ const operatorEvidence=humanEvidence(record,{parameter:a.parameter});
+ const previous=state.binding_attempt_evidence?.[a.parameter]??[];
+ if(state.binding_attempts.includes(a.parameter)&&!operatorEvidence.some(answer=>!previous.includes(answer)))
+  return {...base,status:'BINDING_REVIEW_EXHAUSTED',fragments:[],
+  continuation:{stop:'BINDING_REVIEW_EXHAUSTED',parameter:a.parameter}};
  const ref={drawing_id:record.drawing_id,revision:record.revision};
  const result=checkedBefore??await run('tflex_verify_passport',ref);
  const problem=result.issues.find(i=>i.code==='DIMENSION_BINDING'&&i.parameter===a.parameter);
  if(!problem)return {...base,status:'BINDING_NOT_PENDING',ready_for_construction:result.ready_for_construction};
  const ticket=hash([state.token,record.revision,problem.parameter,problem.expected_refs,problem.candidates]);
- if(state.binding_attempts.includes(a.parameter))return {...base,status:'BINDING_REVIEW_EXHAUSTED',issue:problem};
  if(a.binding_ticket===undefined){
   if(a.frame===true){
    const wanted=problem.candidates.find(c=>c.id===a.candidate_id);
@@ -202,21 +473,16 @@ async function repairBinding(store,record,a,base,run,source,checkedBefore,local)
  // catalogue field may replace a parameter, and only via the existing gate.
  const mark=catalogue(record).find(m=>m.ref===a.ref);
  const canReplace=problem.expected_refs.length===1&&problem.expected_refs[0]===a.ref&&mark;
- const readingSession={...state,binding_attempts:[...state.binding_attempts,a.parameter]};
+ if(!canReplace)return {...base,status:'BINDING_EVIDENCE_REQUIRED',fragments:[],issue:problem,
+  continuation:{stop:'BINDING_EVIDENCE_REQUIRED',parameter:a.parameter,question:problem.question}};
+ const readingSession={...state,binding_attempts:[...new Set([...state.binding_attempts,a.parameter])],
+  binding_attempt_evidence:{...state.binding_attempt_evidence,[a.parameter]:operatorEvidence}};
  let saved;
  try{
-  if(canReplace){
-   const [id,key]=a.parameter.split('.');
-   const body=structuredClone(record.body);
-   const parameter=body.features.find(f=>f.id===id)?.parameters[key];
-   if(parameter&&replaceStepSource(body,id,a.parameter,mark.ref)){
-    Object.assign(parameter,{candidate_ids:[mark.candidate_id],source_ref:mark.ref,source_box:mark.box,
-     note:mark.text,value:mark.value,unit:mark.unit,status:'confirmed'});
-    for(const item of body.passport.source_requirements.filter(s=>parameter.requirement_ids?.includes(s.id)))item.box=mark.box;
-    saved=await store.save({...body,drawing_id:ref.drawing_id,expected_revision:ref.revision},undefined,{readingSession});
-   }
-  }
-  saved??=await store.addModelReadings(ref.drawing_id,ref.revision,[],{readingSession});
+  const body=revisedBinding(record,a.parameter,mark);
+  if(body)saved=await store.save({...body,drawing_id:ref.drawing_id,expected_revision:ref.revision},undefined,{readingSession});
+  if(!saved)return {...base,status:'BINDING_EVIDENCE_REQUIRED',fragments:[],issue:problem,
+   continuation:{stop:'BINDING_EVIDENCE_REQUIRED',parameter:a.parameter,question:problem.question}};
  }catch(error){
   if(!revisionConflict(error))throw error;
   return {...base,status:'BINDING_CONTEXT_CHANGED',issue:problem};
@@ -260,13 +526,13 @@ function addressedRows(packet,rows){
    byLabel.set(label,{error:{row:index+1,label_id:label,box:item.box,field:'row',reason:'ROW_REQUIRED',allowed:['[label_id, text, role?]']}});
    continue;
   }
-  const role=row.length===3?row[2]:text.trim()==='?'?'unknown':parseMark(text)?'size':'note';
-  byLabel.set(label,readItem(item,{text,role},index));
+
+  byLabel.set(label,readItem(item,compactReading(text,row[2]),index));
  }
  return {entries:packet.map(item=>byLabel.get(item.id)),errors};
 }
 
-async function readingPacket(store,r,a,base,src,found,explicit){
+async function readingPacket(store,r,a,base,src,found,explicit,compactPrimary){
  const ocr=r.ocr,state=ocr.managed_reading;
  const current=review(r);
  const tile=current.pending[0];
@@ -277,7 +543,7 @@ async function readingPacket(store,r,a,base,src,found,explicit){
  const retries=pending.filter(item=>retryIds.has(item.id));
  const packet=(retries.length?retries:pending).slice(0,4);
  const ticket=hash([state.token,r.revision,tile,packet.map(item=>[item.id,item.box])]);
- const offer=process.env.TFLEX_EARLY_ZONES!=='0'&&(!state.receipt||state.retry_zone_review)&&!retries.length
+ const offer=!compactPrimary&&process.env.TFLEX_EARLY_ZONES!=='0'&&(!state.receipt||state.retry_zone_review)&&!retries.length
   ?earlyZoneFrame(src,state.coverage,packet):null;
  const reviewTicket=offer&&hash([ticket,r.source.sha256,offer.box,offer.selected.map(z=>z.id),'zone review']);
  const form={...base,tile,pending_tiles:current.pending,ticket,items:packet.map((l,i)=>({row:i+1,label_id:l.id,box:l.box})),
@@ -288,18 +554,26 @@ async function readingPacket(store,r,a,base,src,found,explicit){
   return {...form,status:'READING_ALREADY_SAVED',fragments:[],instruction:'Эта пачка уже записана. Используй текущий ticket. При необходимости запроси frame.'};
  if(a.action==='submit'&&a.ticket!==ticket)
   return {...form,status:'READING_CONTEXT_CHANGED',fragments:[],instruction:'Пачка изменилась. Запроси frame или используй текущие строки. Старая пачка не записана.'};
- if(!tile)return {...form,status:'READING_COMPLETE',next:'catalogue',fragments:[],
+ if(!tile)return {...form,status:'READING_COMPLETE',next:'catalogue',fragments:[],continuation:readingRequest({action:'catalogue'}),
   instruction:'Переходи к catalogue. Непрочитанные строки остаются вопросами для допуска.'};
  if(a.action==='frame'){
   const item=a.label_id===undefined?packet[a.row-1]:packet.find(row=>row.id===a.label_id);
-  if(!item||a.ticket!==ticket)return {...form,status:'READING_CONTEXT_CHANGED',fragments:[]};
+  const sameSession=a.ticket===undefined&&a.resume_token===state.token&&a.revision===r.revision;
+  if(!item||a.ticket!==ticket&&!sameSession)return {...form,status:'READING_CONTEXT_CHANGED',fragments:[],
+   instruction:'Используй текущий ticket и ID из items. Повторно читать лист не требуется.'};
   return {...form,status:'READING_FRAME',fragments:state.coverage?contextual(src,found,state.coverage,item.id):renderBatch(src,[item],true)};
  }
  if(a.action!=='submit'&&packet.length){
   const show=a.action==='next'&&!retries.length;
-  return {...form,status:retries.length?'READING_REPAIR_ROW':'READING_ROWS',fragments:show?(offer?.images()??(state.coverage?packetFrames(src,found,state.coverage,packet):renderBatch(src,packet))):[],
+  const fragments=show?(compactPrimary?renderBatch(src,packet).flatMap((tight,i)=>
+   [tight,...rotatedReadingFrame(src,state.coverage,packet[i],tight)]):
+   offer?.images()??(state.coverage?packetFrames(src,found,state.coverage,packet):renderBatch(src,packet))):[];
+  return {...form,status:retries.length?'READING_REPAIR_ROW':'READING_ROWS',fragments,
+   continuation:retries.length?readingRequest({action:'frame',ticket,label_id:packet[0].id}):readingRequest({action:'submit',ticket},['readings']),
    ...(offer&&show&&{zone_review:{ticket:reviewTicket,zones:offer.selected,instructions:'Осмотри зоны на общем кадре. Для осмотренных зон верни zone_review_ticket и reports: zone_id, outcome, observation (кратко, до 600 знаков), visible с рамками внутри зоны. Для пустой зоны укажи empty=true и причину. Размеры записывай отдельно через readings по выданным ID. '+zoneFeatureKindHint}}),
-   instruction:explicit?'Контекст восстановлен. Запроси next или frame для нужной строки.':'Сразу отправь submit с ticket и readings: [label_id, текст с вырезки]. Для неразборчивого текста передай "?". Можно сохранить часть пачки. Опоры и объяснения на этом шаге не нужны.'};
+   instruction:explicit?'Контекст восстановлен. Запроси next или frame для нужной строки.':
+    'Сразу отправь submit с ticket и readings: [label_id, текст с вырезки]. Для неразборчивого текста передай "?". Можно сохранить часть пачки. Опоры и объяснения на этом шаге не нужны.'+
+    (fragments.some(f=>f.purpose==='rotated_reading')?' rotated_reading — та же надпись после поворота, отдельную строку для неё не записывай.':'')};
  }
  const compact=a.readings!==undefined;
  if(a.action==='submit'&&(compact
@@ -349,7 +623,7 @@ async function readingPacket(store,r,a,base,src,found,explicit){
   return {...form,status:'READING_CONTEXT_CHANGED',fragments:[],instruction:'Ревизия изменилась при записи. Запроси next.'};
  }
  const latest=await store.get(r.drawing_id);
- const next=await readingPacket(store,latest,{action:'next'},{...base,revision:saved.revision},src,found,false);
+ const next=await readingPacket(store,latest,{action:'next'},{...base,revision:saved.revision},src,found,false,compactPrimary);
  return {...next,...(zoneResult&&{zone_accepted:zoneResult.accepted,zone_errors:zoneResult.errors,zone_report_error:zoneResult.errors[0]?.code}),saved_rows:readings.length,submission_errors:errors,
   ...(retries.length&&errors.length&&{exhausted_rows:errors})};
 }

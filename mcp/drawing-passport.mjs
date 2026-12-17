@@ -766,9 +766,11 @@ export class DrawingPassports {
     const sheet=await json(path.join(directory,'sheet.json'));
     if (!Array.isArray(boxes)||!boxes.length||boxes.length>8)
       throw Error('Нужен список из 1–8 прямоугольников [x,y,w,h].');
+    boxes=boxes.map(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
+      Object.keys(item).length===1&&Object.hasOwn(item,'box')?item.box:item);
     let area=0;
     for (const box of boxes) {
-      if (!validBox(box,sheet)||!box.every(Number.isSafeInteger)) throw Error('Прямоугольник вне исходного листа: '+JSON.stringify(box));
+      if (!validBox(box,sheet)||!box.every(Number.isSafeInteger)) throw Error('INVALID_OCR_BOX: передай [x,y,w,h] целыми пикселями исходника '+sheet.width+'×'+sheet.height+'.');
       area+=box[2]*box[3];
     }
     if (area>4000000) throw Error('Суммарная область кропов превышает 4 000 000 пикселей.');

@@ -48,3 +48,16 @@ test('explicit through diameter cannot confirm the diameter of a blind operation
  assert.ok(result.problems.some(p=>p.detail?.reason==='THROUGH_CALL_OUT_CONFLICT'));
  assert.equal(result.plan.accepted,false);
 });
+test('Two textual witnesses are accepted without accepting identical or nominal-only entries',()=>{
+ const draft={...base,ops:[['cylinder','m1','m2']]};
+ const rows=[
+  {op:1,ref:'m1',checked:true,view:'A',locator:['левая касательная','правая касательная']},
+  {op:1,ref:'m2',checked:true,view:'A',locator:'верхний и нижний торцы'}
+ ];
+ assert.equal(shapeDraft(record,g,{...draft,evidence:rows}).links[0].confirmed,true);
+ for(const locator of [['левая касательная','ЛЕВАЯ КАСАТЕЛЬНАЯ'],['Ø72','m1']]){
+  const assessed=shapeDraft(record,g,{...draft,evidence:[{...rows[0],locator},rows[1]]});
+  assert.equal(assessed.links[0].confirmed,false);
+  assert.equal(assessed.plan.accepted,false);
+ }
+});

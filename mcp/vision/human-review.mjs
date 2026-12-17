@@ -187,7 +187,8 @@ function makeQuestion(r,issue,a,src){
   boxes.push(valid(c.box,src));
   const field=kind==='pcd'?'pcd':kind==='count'?'count':'value';
   const mark=marks.find(m=>m.candidate_id===id&&m.field===field);
-  options.push({id,box:c.box,text:c.text,ref:mark?.ref,value:mark?.value,unit:mark?.unit});
+  const anchors_px=issue?.candidates.find(candidate=>candidate.id===id)?.anchors_px;
+  options.push({id,box:c.box,text:c.text,ref:mark?.ref,value:mark?.value,unit:mark?.unit,...(anchors_px?.length===2&&{anchors_px})});
  }
  const views=r.body.passport.views.filter(v=>v.reviewed&&issue?.views.includes(v.id));
  const idsInView=new Set(issue?.candidates.map(c=>c.view_id).filter(Boolean));
@@ -262,10 +263,52 @@ async function packet(store,r,src,base,images,cached){
  }
  return {...parts[0],phase:'human_review',cached,groups,
   questions:parts.map(p=>({...p.question,image_path:p.image_path})),
+  answer_scope:{drawing_id:r.drawing_id,source_sha256:r.source.sha256,revision:r.revision},
   fragments:parts.flatMap(p=>p.fragments),user_message:parts.map(p=>p.user_message).join('\n'),
   instruction:open.length===1&&open[0].operator_review
    ?'Покажи оператору одну вырезку и вопрос. После его ответа вызови answer_dimension с question_id, текущей revision, choice и operator_confirmed=true только после явного ответа человека. В observed_value передавай число только со слов оператора.'
-   :'Покажи весь пакет один раз. По каждому пункту приложи свою вырезку либо координаты. Дождись ответов человека. Передай их отдельно по ID с текущей ревизией.'};
+   :'Покажи весь пакет один раз. По каждому пункту приложи свою вырезку либо координаты. Полученные ответы передай в answer_dimensions с answer_scope, operator_confirmed=true и answers по ID.'};
+}
+
+export async function answerDimensionBatch(store,r,a,base,{answer,verify}){
+ const fail=(status,details={})=>({...base,status,fragments:[],ready_for_construction:false,...details});
+ if(a.drawing_id!==r.drawing_id||a.source_sha256!==r.source.sha256||a.revision!==r.revision)return fail('QUESTION_BATCH_STALE');
+ if(a.operator_confirmed!==true)return fail('OPERATOR_CONFIRMATION_REQUIRED');
+ const rows=a.answers;
+ const fields=['question_id','choice','decision','ref','value','unit','observed_value'];
+ if(!Array.isArray(rows)||!rows.length||rows.length>16||rows.some(row=>!row||typeof row.question_id!=='string'||
+    Object.keys(row).some(field=>!fields.includes(field)))||new Set(rows.map(row=>row.question_id)).size!==rows.length)
+  return fail('QUESTION_BATCH_INVALID');
+ const questions=new Map(active(r).map(q=>[q.id,q]));
+ if(rows.some(row=>{
+  const q=questions.get(row?.question_id);
+  return !q||q.drawing_id!==r.drawing_id||q.source_sha256!==r.source.sha256||q.evidence_key!==evidenceKey(r,q);
+ }))return fail('QUESTION_BATCH_STALE');
+ let revision=r.revision;
+ const accepted=[],errors=[];
+ for(const item of rows){
+  const current=await store.get(r.drawing_id);
+  if(current.revision!==revision||current.source.sha256!==r.source.sha256)
+   return fail('QUESTION_BATCH_STALE',{revision:current.revision,accepted,errors});
+  const {question_id,choice,decision,ref,value,unit,observed_value}=item;
+  const result=await answer({question_id,choice,decision,ref,value,unit,observed_value,
+   revision,drawing_id:r.drawing_id,operator_confirmed:true});
+  if(['HUMAN_DECISION_RECORDED','BINDING_VALIDATED','HUMAN_DIMENSION_UNRESOLVED'].includes(result.status)){
+   revision=result.revision;
+   accepted.push({question_id,parameter:questions.get(question_id).parameter,status:result.status,
+    ...(result.decision&&{decision:result.decision.scope})});
+  }else errors.push({question_id,reason:result.status});
+ }
+ const current=await store.get(r.drawing_id);
+ if(current.revision!==revision)return fail('QUESTION_BATCH_STALE',{revision:current.revision,accepted,errors});
+ const remaining=active(current).map(q=>({question_id:q.id,parameter:q.parameter,decision:q.decisions.at(-1)?.scope}));
+ if(!remaining.length&&accepted.some(row=>row.status==='BINDING_VALIDATED')){
+  const checked=await verify(revision);
+  return {...base,...checked,status:checked.ready_for_construction?'ANSWERS_VERIFIED':'ANSWERS_RECHECKED',
+   revision,accepted,errors,remaining,fragments:[]};
+ }
+ return fail(accepted.length?'ANSWERS_SAVED':'QUESTION_BATCH_REJECTED',{revision,accepted,errors,remaining,
+  continuation:{stop:'HUMAN_DIMENSION_UNRESOLVED'}});
 }
 // An operator may identify the reading on the marked supports. This is an
 // observation on the draft, not a new nominal or a verified CAD binding.

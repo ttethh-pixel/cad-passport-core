@@ -42,6 +42,12 @@ export function annotate(img,q){
  for(const [i,[x,y,w,h]] of frames.entries()){
   const color=[0x005ab8ff,0xb63c00ff,0x007354ff,0x762aaaFF][i%4];
   fill(x,y,w,3,color);fill(x,y+h-3,w,3,color);fill(x,y,3,h,color);fill(x+w-3,y,3,h,color);
+  for(const [px,py] of opts[i].anchors_px??[]){
+   if(!Number.isFinite(px)||!Number.isFinite(py))continue;
+   const u=Math.round(px)-ox,v=Math.round(py)-oy;
+   fill(u-7,v-7,15,2,color);fill(u-7,v+6,15,2,color);
+   fill(u-7,v-7,2,15,color);fill(u+6,v-7,2,15,color);
+  }
   const box=[[x,y-38],[x+w,y],[x-32,y],[x,y+h],[x+w-32,y-38],[x+w-32,y+h]].filter(([u,v])=>
    u>=0&&v>=0&&u+32<=img.width&&v+38<=img.height&&!occupied.some(([a,b,c,d])=>u<a+c&&u+32>a&&v<b+d&&v+38>b)).sort((a,b)=>ink(a)-ink(b))[0];
   if(!box)return false;

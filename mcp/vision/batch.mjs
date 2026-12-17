@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {labelCrop,clip,center,contains} from './regions.mjs';
 import {tiles,sweep} from '../vision-sweep.mjs';
+import {verticalCaption} from './detail-target.mjs';
 
 export function parseMark(raw){
   const normalized=raw.toUpperCase().replace(/\s+/gu,'').replaceAll(',','.').replace(/[⌀ФΦ]/gu,'Ø').replace(/[XХ×]/gu,'x');
@@ -31,6 +32,15 @@ export function renderBatch(src,items,context=false){
     return [tight,labelCrop(src,{...l,box},0)];
   });
 }
+export function rotatedReadingFrame(src,map,item,tight){
+ if(!map||tight.rotation%180!==0||!verticalCaption(map,item))return [];
+ return [{...labelCrop(src,item,90),purpose:'rotated_reading'}];
+}
+export function compactReading(text,role){
+ if(typeof text!=='string')return null;
+ return {text,role:role??(text.trim()==='?'?'unknown':parseMark(text)?'size':'note')};
+}
+
 export function mapRows(items,rows){
   if(!Array.isArray(rows)||rows.length!==items.length)throw Error('BATCH_COUNT: one object per crop, including notes and unknowns');
   return rows.map((row,i)=>{

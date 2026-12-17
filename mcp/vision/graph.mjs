@@ -1,6 +1,7 @@
 import {effectiveReadings} from '../reading-source.mjs';
 import {dimensions} from './graphics.mjs';
 import {contains,center} from './regions.mjs';
+import {outerSupportsInView} from './split-outer-dimension.mjs';
 
 import {nominal} from '../dimension-text.mjs';
 import {parseMark} from './batch.mjs';
@@ -29,10 +30,11 @@ export function calibration(edges){
   return {px_per_mm:round(k),mad:round(mad),inliers:c.length,votes:data.length};
 }
 function chooseView(views,o,c){
-  const candidates=views.map(v=>{
+  const contacts=o?.outer_support?.contacts??o?.anchors??[];
+  const candidates=views.filter(v=>!o?.outer_support||outerSupportsInView(o,v.box)).map(v=>{
     const [x,y,w,h]=v.box,pad=Math.min(w,h)*.05;
     const inView=p=>contains([x-pad,y-pad,w+2*pad,h+2*pad],p);
-    return {id:v.id,n:(o?.anchors??[]).filter(inView).length*2+Number(inView(center(c.box)))+(o?.anchors??[]).filter(p=>contains(v.box,p)).length};
+    return {id:v.id,n:contacts.filter(inView).length*2+Number(inView(center(c.box)))+contacts.filter(p=>contains(v.box,p)).length};
   }).sort((a,b)=>b.n-a.n);
   return candidates[0]?.n&&candidates[0].n!==candidates[1]?.n?candidates[0].id:null;
 }
@@ -50,12 +52,14 @@ export function dimensionGraph(r,src,g,{includeLocations=false,locationIds}={}){
     const line=lines[0],view_id=chooseView(views,line,c);
     const parameters=r.body.features.flatMap(f=>Object.entries(f.parameters).filter(([,p])=>p.candidate_ids?.includes(c.id))
       .map(([key])=>f.id+'.'+key));
-    return {id:c.id,box:c.box,role:c.role,...value,view_id,parameters,line,alternatives:lines.slice(1),flags:[]};
+    const competing=line?.outer_support&&lines.slice(1).some(other=>other.outer_support);
+    return {id:c.id,box:c.box,role:c.role,...value,view_id,parameters,line,alternatives:lines.slice(1),
+     flags:competing?['CHECK_ALTERNATE_LINE']:[]};
   });
   // Use a leave-one-out estimate only to rank alternate line attachments, never to change OCR.
-  const raw=edges.map(e=>({...e,flags:[]}));
+  const raw=edges.map(e=>({...e,flags:e.flags.slice()}));
   for(const e of edges){
-    if(!e.view_id||e.kind==='radius'||e.count||e.through||!e.line)continue;
+    if(!e.view_id||e.kind==='radius'||e.count||e.through||!e.line||e.flags.includes('CHECK_ALTERNATE_LINE'))continue;
     const fit=calibration(raw.filter(p=>p.view_id===e.view_id&&p.line?.segment!==e.line.segment));
     if(!fit)continue;
     const err=l=>Math.abs(l.length-e.mm*fit.px_per_mm);
