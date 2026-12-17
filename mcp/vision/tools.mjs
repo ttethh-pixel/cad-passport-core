@@ -1018,12 +1018,31 @@ export async function runVision(store,name,a,preview,answerCheck=false){
     const ruleReview=checkRules(r,[...(r.body.passport.interpretation?.rules??[]),...(a.rules??[])]);
     a={...a,rules:ruleReview.valid};
     const ir=r.body.passport.engineering;
-    const additions=ir&&automatic(r,await graph(),await drawing(c),c.src,a);
+    const analysis=await graph();
+    const geometry=ir&&await drawing(c);
+    const marks=ir&&catalogue(r);
+    const proofs={};
+    const locationIds=new Set(r.audit.issues.filter(i=>i.code==='DIM_ROLE_NOT_SIZE'&&i.role==='location').map(i=>i.candidate_id));
+    const [stock,cut]=Array.isArray(ir?.construction)?ir.construction:[];
+    const locationGraph=stock?.type==='block'&&cut?.type==='hole'&&cut.axis==='Z'&&cut.through===true&&
+      ir.construction.length===2&&locationIds.size&&analysis.edges.length+locationIds.size<=500
+      ?dimensionGraph(r,c.src,geometry,{includeLocations:true,locationIds}):undefined;
+    const bindings=ir?verifyDimensionBindings(r,analysis,geometry,marks,c.src,proofs,undefined,locationGraph):[];
+    let checkedRecord=r;
+    if(proofs.coordinate_locations?.length){
+      const issues=r.audit.issues.filter(i=>!(i.code==='DIM_ROLE_NOT_SIZE'&&i.role==='location'&&
+        proofs.coordinate_locations.some(p=>p.parameter===i.feature_id+'.'+i.parameter&&p.candidate_id===i.candidate_id)));
+      const complete=r.audit.complete_for_listed_features||!issues.length&&r.body.features.length>0&&
+        !r.audit.missing.length&&!r.audit.uncertain.length;
+      checkedRecord={...r,audit:{...r.audit,issues,complete_for_listed_features:complete}};
+    }
+    const additions=ir&&automatic(r,analysis,geometry,c.src,a);
     if(ir)a={...a,...additions};
     if((a.sections?.length??0)>24)throw Error('Limit 24 section probes per verification');
     const ignoredZones=r.body.passport.views.filter(v=>v.reviewed&&['title','notes'].includes(v.kind));
     const unread=found.filter(l=>!linked(r,l).length&&!ignoredZones.some(v=>contains(v.box,center(l.box)))).map(l=>l.id);
-    const result=verify(r,a,(a.sections??[]).map(s=>material(c.src,s)),unread);
+    const result=verify(checkedRecord,a,(a.sections??[]).map(s=>material(c.src,s)),unread);
+    if(proofs.coordinate_locations?.length)result.coordinate_location_bindings=proofs.coordinate_locations;
     if(ruleReview.rejected.length){
       result.issues.push({code:'INVALID_RULES',...ruleReview});
       result.ready_for_construction=false;
@@ -1042,10 +1061,7 @@ export async function runVision(store,name,a,preview,answerCheck=false){
       }
       if(result.issues.length)result.ready_for_construction=false;
     }
-    const analysis=await graph();
     if(ir){
-      const proofs={},marks=catalogue(r),geometry=await drawing(c);
-      const bindings=verifyDimensionBindings(r,analysis,geometry,marks,c.src,proofs);
       result.cross_view=plateCrossCheck(r,analysis,geometry,marks,c.src,proofs.plate);
       if(result.cross_view&&!result.cross_view.verified&&['SECOND_SPAN_CONFLICT','AMBIGUOUS_SECOND_SPAN','PROJECTED_SIZE_CONFLICT'].includes(result.cross_view.reason)&&
         !bindings.some(i=>i.parameter===result.cross_view.parameter)){
