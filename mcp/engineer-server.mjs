@@ -2,6 +2,7 @@
 import './passport-preview143.mjs';
 import {unsupportedRequirementFields} from './vision/passport-core/outcome.mjs';
 import {interruptedPassport,lastConfirmed,resumeRequest} from './vision/passport-recovery.mjs';
+import {reserveTemplate,reserveArguments,reserveAuthorization,reserveEmptyContext,reserveUnsupported,reserveGeometry} from './csharp-reserve.mjs';
 import {namedSteppedSleeve} from './named-stepped-sleeve.mjs';
 import {namedRingPattern} from './named-ring-pattern.mjs';
 import {namedPassportStock} from './named-passport-stock.mjs';
@@ -520,6 +521,7 @@ async function connect(pid){
     connection.tflexVersion=result.versions?.tflex_version;
     connection.nativeMassProperties=result.versions?.native_mass_properties;
     connection.massPropertyOperations=new Set(result.versions?.mass_properties_required_operations||[]);
+    connection.csharpReserve=result.csharp_reserve_version===1&&Array.isArray(result.csharp_reserve_templates)&&result.csharp_reserve_templates.includes(reserveTemplate);
     try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
     return result;
   }catch(e){
@@ -538,6 +540,11 @@ async function status(id,reconcile=false,expectedHash){
   const local=records.get(id);
   if(expectedHash!==undefined&&local?.request_hash&&local.request_hash!==expectedHash)
     throw Error('RECONCILE_REQUEST_MISMATCH');
+  if(local?.reserve?.attempted){
+    // The primary native journal only describes the failed ordinary operation.
+    // It cannot resolve an uncertain reserve write.
+    return {...local,...(reconcile&&{mutation_unblocked:!unknown.has(id)})};
+  }
   if(local?.id==='repair_drawing_annotations')return local;
   if(local?.id?.startsWith('recipe:')||['codemode:drawing','auto:sequence'].includes(local?.id)){
     if(expectedHash!==undefined)throw Error('RECONCILE_EXPECTS_NATIVE_OPERATION');
@@ -1308,6 +1315,68 @@ async function run(args,{verifiedSectionChamfer=false,verifiedRevolution=false}=
     return result;
   }
   catch(e){const result={...row,status:'outcome_unknown',error:{message:e.message},note:'Не повторять мутацию; сначала operation_status и reconcile.'};await record(result);return result;}
+}
+async function runWithPassportReserve(a,options){
+  if(process.env.TFLEX_CSHARP_RESERVE!=='1'||a.id!=='create_block'||!connection||!vision||records.has(a.operation_id))
+    return run(a,options);
+  const parameters=reserveArguments(a);
+  const requested={id:a.id,args:validateOperation(a.id,a.args),document_id:a.document_id,expected_revision:a.expected_revision};
+  const hash=requestHash(requested);
+  const plan=[...buildPlans.values()].find(p=>p.passport&&p.current&&requestHash(p.current)===hash);
+  if(!parameters||!plan||!reserveAuthorization(process.env,plan.passport,a))return run(a,options);
+  const verifyPassport=async()=>{
+    const passport=await drawingPassports.get(plan.passport.drawing_id);
+    if(passport.revision!==plan.passport.revision)throw Error('PASSPORT_REVISION_MISMATCH');
+    vision.requireVerified(passport);
+  };
+  await verifyPassport();
+  const pinned=connection;
+  const before=pinned.csharpReserve?await post({action:'context'}).catch(()=>null):null;
+  const primary=await run(a,options);
+  if(!reserveUnsupported(primary,a,hash))return primary;
+  const refused=async reason=>{
+    const result={...primary,reserve:{status:'blocked',reason}};
+    await record(result);return result;
+  };
+  if(!pinned.csharpReserve)return refused('RESERVE_NATIVE_ADAPTER_UNAVAILABLE');
+  if(!reserveEmptyContext(before,a))return refused('RESERVE_REQUIRES_ISOLATED_EMPTY_DOCUMENT');
+  const native=await post({action:'operation_status',operation_id:a.operation_id}).catch(()=>null);
+  if(!reserveUnsupported(native,a,hash)){
+    const result={...primary,status:'outcome_unknown',error:{code:'RESERVE_PRIMARY_OUTCOME_UNPROVED'},
+      note:'Сверка исходной операции не подтвердила отсутствие мутации. Выполните reconcile до новой операции.'};
+    delete result.cad_entered;delete result.mutation_started;
+    await record(result);unknown.add(a.operation_id);return result;
+  }
+  const current=await post({action:'context'}).catch(()=>null);
+  if(connection!==pinned||!reserveEmptyContext(current,a)||requestHash(current)!==requestHash(before)||unknown.size)
+    return refused('RESERVE_DOCUMENT_CHANGED');
+  await verifyPassport();
+  const child={operation_id:randomUUID(),template:reserveTemplate,parameters,document_id:a.document_id,
+    expected_revision:a.expected_revision,parent_operation_id:a.operation_id,parent_request_hash:hash,passport:plan.passport};
+  child.request_hash=requestHash(child);
+  const reserve={attempted:true,template:reserveTemplate,child,primary};
+  const running={...primary,status:'running',reserve};
+  delete running.cad_entered;delete running.mutation_started;delete running.error;
+  await record(running);unknown.add(a.operation_id);
+  let result;
+  try{
+    const receipt=await post({action:'reserve_step',...child});
+    const after=await post({action:'context'});
+    const measured=await post({action:'measure'});
+    if(!reserveGeometry(receipt,after,measured,a,parameters,child))throw Error('RESERVE_GEOMETRY_OR_RECEIPT_UNPROVED');
+    await verifyPassport();
+    const measurement=measured.measurement;
+    result={...primary,status:'succeeded',context:after,created_ref:receipt.created_ref,result_evidence:{verified:true},
+      measurements:{model:{after:measurement},result:{after:{...measurement,bounds_valid:true,ref:receipt.created_ref}}},
+      reserve:{...reserve,receipt,verification:measurement}};
+    delete result.error;delete result.cad_entered;delete result.mutation_started;
+  }catch(error){
+    result={...running,status:'outcome_unknown',error:{code:'RESERVE_OUTCOME_UNVERIFIED',message:error.message},
+      note:'Резерв мог изменить документ. Остановка до отдельной сверки дочерней операции; автоматический повтор запрещён.'};
+  }
+  await record(result);
+  if(result.status==='succeeded')unknown.delete(a.operation_id);
+  return result;
 }
 async function planAxialBushingSheet({document_id,expected_revision,sheet_format,phase,axial_bushing}){
   if(!['views','dimensions'].includes(phase))throw Error('DRAWING_PHASE_UNSUPPORTED');
@@ -2628,7 +2697,7 @@ async function dispatch(name,a={}){
         verifiedRevolution=true;
       }
     }
-    return recipe?workflowRun(a):run(a,{verifiedRevolution});
+    return recipe?workflowRun(a):runWithPassportReserve(a,{verifiedRevolution});
   });mutationQueue=next.catch(()=>{});return next;}
   if(name==='tflex_run_auto_sequence'){
     const next=mutationQueue.then(async()=>{await guardDrawing();return autoSequence(a);});mutationQueue=next.catch(()=>{});return next;
