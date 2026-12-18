@@ -25,6 +25,20 @@ test('open dimension arrow needs two diverging wings and a clean continuation of
  }
 });
 
+test('a wider endpoint frame may contain the extension, shaft and open wings, but no extra numeral',()=>{
+ const src=new PNG({width:160,height:160});src.data.fill(255);
+ const draw=(x,y)=>src.data.fill(0,(y*src.width+x)*4,(y*src.width+x)*4+3);
+ for(let x=15;x<=65;x++)draw(x,100);
+ for(let y=10;y<=100;y++)draw(40,y);
+ for(let t=3;t<=14;t++){const k=Math.floor(t*.45);draw(40-k,100-t);draw(40+k,100-t);}
+ const edge={id:'m1',kind:'linear',box:[60,55,42,40],view_id:'V1',flags:[],line:{axis:'y',length:90,
+  anchors:[[40,10],[40,100]],extensions:['first','second'],arrow_evidence:[true,true]}};
+ const label=[27,76,27,28];
+ assert.equal(dimensionArrowEvidence(src,label,[edge])?.source_ref,'m1');
+ for(let y=78;y<=83;y++)draw(49,y);
+ assert.equal(dimensionArrowEvidence(src,label,[edge]),null);
+});
+
 function drawing(){
  const src=new PNG({width:150,height:130});
  src.data.fill(255);

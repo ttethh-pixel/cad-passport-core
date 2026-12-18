@@ -32,12 +32,15 @@ function arrowAt(src,box,edge,i,confirmed){
  const axis=line.axis==='x'?0:1,j=1-axis,[p,q]=[line.anchors[i],line.anchors[1-i]];
  const sign=Math.sign(q[axis]-p[axis]),length=Math.max(w,h);
  const along=(mid[axis]-p[axis])*sign,across=Math.abs(mid[j]-p[j]);
- if(length>24||length>(confirmed ? .85 : .58)*Math.min(edge.box[2],edge.box[3])||length<5||
+ const compact=length<=24&&length<=(confirmed ? .85 : .58)*Math.min(edge.box[2],edge.box[3]);
+ const expanded=length<=32&&length<=.85*Math.min(edge.box[2],edge.box[3])&&line.arrow_evidence?.every(Boolean)&&
+  line.arrow_evidence.length===2&&line.extensions?.length===2&&new Set(line.extensions).size===2;
+ if(!compact&&!expanded||length<5||
     along< -3||along>length+8||across>box[2+j]/2+3||line.length<3*length)return null;
  const stroke=(t,k)=>{const uv=[...p];uv[axis]+=sign*t;uv[j]+=k;return ink(src,...uv,185);};
  const width=(t)=>{let n=0;for(let k=-6;k<=6;k++)if(stroke(t,k))n++;return n;};
  const max=confirmed?20:Math.min(20,Math.ceil(length*1.3)+3);
- for(let base=7;base<=max;base++){
+ for(let base=7;compact&&base<=max;base++){
   const peak=width(base);
   if(peak<5||peak>11||width(base-2)<peak-2||width(base-4)<3||
      ![base+1,base+2,base+3,base+4].every(t=>width(t)<=3&&
@@ -58,7 +61,7 @@ function arrowAt(src,box,edge,i,confirmed){
   for(let u=x;u<x+w;u++)for(let v=y;v<y+h;v++){
    if(!ink(src,u,v,185))continue;
    const px=[u,v],t=(px[axis]-p[axis])*sign,k=px[j]-p[j];
-   if(Math.abs(k)<=2||t>=0&&t<=2||t>=3&&t<=5&&Math.abs(k)<=3)continue;
+   if(Math.abs(k)<=2||(compact?t>=0&&t<=2:Math.abs(t)<=1)||t>=3&&t<=5&&Math.abs(k)<=3)continue;
    const wings=open.rows[t-6];
    if(!wings||Math.abs(Math.abs(k)-wings[k<0?0:1])>2)return null;
   }

@@ -27,7 +27,7 @@ function fixture(){
   drawing_id:r.drawing_id,source_sha256:r.source.sha256,revision:r.revision,operator_confirmed:true,
   label_id,metadata_kind,...rest,
  });
- return {r,map,confirm};
+ return {r,map,confirm,src};
 }
 
 test('a view caption and framed metadata retain type, literal, scope and confirmation independently of OCR',()=>{
@@ -68,4 +68,32 @@ test('an explicit unsupported unit cannot authorize millimetre construction',()=
  map.responses.units.text='ALL DIMENSIONS ARE IN INCHES';
  assert.equal(confirm('units','sheet_unit').metadata.unit,'in');
  assert(semantic(r).some(i=>i.code==='SHEET_UNIT_UNSUPPORTED'&&i.unit==='in'));
+});
+
+test('isolated title and unit can be confirmed from their original notes without a drawn title block',()=>{
+ const {r,map,confirm,src}=fixture();src.data.fill(255);
+ const units=[101,100,18,10],title=[62,119,96,13];
+ const [u,t]=map.labels;u.box=units;t.box=title;
+ map.zones=[{id:'z0',kind:'fallback',status:'read',labels:[u.id,t.id],inspection:{source_sha256:'sheet'}}];
+ map.detail_frames={};map.responses={};
+ r.ocr.candidates.push(...[[units,'mm'],[title,'MOUNTING PLATE']].map(([box,text],i)=>({id:`n${i}`,box,text,role:'note',kind:'note',source:'model_vision'})));
+ for(const [x,y,w,h] of [units,title])for(let i=x+3;i<x+w-3;i+=3)src.data.fill(0,(i+(y+5)*src.width)*4,(i+(y+5)*src.width)*4+3);
+ assert.equal(confirm('units','sheet_unit',{text:'mm'}).status,'METADATA_CONFIRMED');
+ assert.equal(confirm('title','sheet_title',{text:'WRONG'}).status,'METADATA_LITERAL_MISMATCH');
+ assert.equal(confirm('title','sheet_title',{text:'MOUNTING PLATE'}).status,'METADATA_CONFIRMED');
+ assert.equal(confirmedMetadata(r).size,2);
+ r.ocr.candidates.push({id:'copy',box:units,text:'7',role:'size',kind:'linear'});
+ assert.equal(confirmedMetadata(r).size,0);
+});
+
+test('standalone text cannot hide ink connecting its context to a view',()=>{
+ const {r,map,confirm,src}=fixture();src.data.fill(255);
+ const [u,t]=map.labels;u.box=[101,100,18,10];t.box=[62,119,96,13];
+ map.detail_frames={};map.responses={};map.zones=[{id:'z0',kind:'fallback',status:'read',labels:[u.id,t.id],inspection:{source_sha256:'sheet'}}];
+ for(const [i,label,txt] of [[0,u,'mm'],[1,t,'PLATE']]){
+  r.ocr.candidates.push({id:`n${i}`,box:label.box,text:txt,role:'note',kind:'note',source:'model_vision'});
+  const [x,y]=label.box;src.data.fill(0,(x+y*src.width)*4,(x+y*src.width)*4+3);
+ }
+ for(let y=70;y<104;y++)src.data.fill(0,(110+y*src.width)*4,(110+y*src.width)*4+3);
+ assert.equal(confirm('units','sheet_unit',{text:'mm'}).status,'METADATA_CELL_UNPROVED');
 });

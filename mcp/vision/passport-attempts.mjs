@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {link,readFile,rename,unlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
 import {verifiedOperatorActor} from './operator-provenance.mjs';
 
 const memory=new WeakMap();
@@ -37,14 +38,20 @@ function targetsFrom(r,result){
 }
 
 export function humanEvidence(record,target){
- return order((record.ocr.managed_reading?.questions??[]).filter(q=>(q.parameter===target.parameter||
+ const decisions=(record.ocr.managed_reading?.questions??[]).filter(q=>(q.parameter===target.parameter||
   q.support_review?.parameters?.some(p=>p.parameter===target.parameter)&&target.refs.includes(q.support_review.ref))&&
   q.drawing_id===record.drawing_id&&q.source_sha256===record.source.sha256).flatMap(q=>{
    const answer=q.decisions?.at(-1);
    return (verifiedOperatorActor(answer?.actor)||answer?.actor===undefined&&answer?.confirmation==='operator_reported')&&answer.scope!=='unknown'&&answer.observation!=='does_not_apply'&&
     (Number.isFinite(answer.value)||typeof answer.ref==='string')?
     [[answer.scope,answer.ref,answer.value,answer.unit,q.view_id]]:[];
- }));
+ });
+ const datum=record.ocr.managed_reading?.datum_review;
+ if(datum?.decision?.choice==='confirmed'&&verifiedOperatorActor(datum.decision.actor)&&datum.decision.question_id===datum.id&&
+    datum.decision.source_sha256===record.source.sha256&&datum.proposal?.sources?.some(ref=>target.refs.includes(ref))&&
+    isDeepStrictEqual(datum.proposal.coordinate_system,record.body.passport?.engineering?.coordinate_system))
+  decisions.push(['datum',datum.id,datum.proposal.coordinate_system]);
+ return order(decisions);
 }
 
 function formatEvidence(target,rows){

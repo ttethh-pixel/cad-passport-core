@@ -11,6 +11,7 @@ import {evidenceKey} from './human-review.mjs';
 import {dimensionGraph} from './graph.mjs';
 import {calloutDispositions,detectArrowDispositions} from './callout-dispositions.mjs';
 import {inventoryRepairIsCurrent} from './inventory-repair.mjs';
+import {rasterInventoryReceipt,currentRasterInventory} from './inventory-raster-review.mjs';
 import {repairedClaim} from './claim-repair.mjs';
 import {numericArrowProof,numericGraphicsQuestion,classifyNumericGraphics} from './numeric-graphics-review.mjs';
 import {confirmedMetadata,confirmMetadata} from './sheet-metadata.mjs';
@@ -161,9 +162,12 @@ export function semantic(r,m=r.ocr?.managed_reading?.coverage){
   if(l.status==='disputed')issues.push({code:'UNRESOLVED_CALLOUT',id:l.id,zone:l.zone});
  }
  const duplicates=new Set(repeatedObservations(r,m).map(row=>row.id));
+ const raster=currentRasterInventory(r);
+ if(raster?.whole_sheet.uncovered)issues.push({code:'UNACCOUNTED_RASTER',count:raster.whole_sheet.uncovered,
+  first_px:raster.whole_sheet.first_uncovered});
  const exclusions=m.evidence.some(row=>row.status==='excluded')?provedGraphicsExclusions(r,m):new Set();
  for(const e of m.evidence){
-  if(duplicates.has(e.id)||e.status==='excluded'&&exclusions.has(e.id))continue;
+  if(duplicates.has(e.id)||e.status==='excluded'&&exclusions.has(e.id)||rasterInventoryReceipt(r,m,e))continue;
   const f=r.body.features.find(f=>f.id===e.feature_id);
   const current=inventoryRepairIsCurrent(r,m,e);
   if(e.status!=='linked'||!f||!current||!f.view_ids.some(id=>r.body.passport.views.some(v=>v.reviewed&&v.id===id&&contains(v.box,center(e.box)))))

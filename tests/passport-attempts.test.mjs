@@ -58,3 +58,19 @@ test('verification recognises an unconfirmed parameter in the current passport w
  assert.equal(stopped.revision,8);
  assert.equal(count,1);
 });
+
+test('a verified datum decision reopens a relevant verification once, even after a stopped checkpoint',async()=>{
+ const store={},coordinate_system={origin:'centre',axes:'XYZ'};
+ const r={drawing_id:'sheet',revision:7,source:{sha256:'hash'},body:{passport:{engineering:{coordinate_system}},
+  features:[{id:'f1',label:'stock',parameters:{z:{source_ref:'m2'}}}]},ocr:{managed_reading:{questions:[]}}};
+ let count=0;
+ const call=()=>runPassportAttempt(store,r,'verify',{},async()=>{count++;return {status:'succeeded',issues:[{code:'UNCONFIRMED',detail:'f1.z'}]};},
+  async()=>{throw Error('Unexpected geometry lookup');},async result=>result);
+ await call();assert.equal((await call()).terminal,true);
+ const proposal={coordinate_system,sources:['m2']};
+ r.ocr.managed_reading.datum_review={id:'datum',proposal,decision:{question_id:'datum',source_sha256:'wrong',choice:'confirmed',actor:'human'}};
+ assert.equal((await call()).terminal,true);assert.equal(count,1);
+ r.ocr.managed_reading.datum_review.decision.source_sha256='hash';
+ await call();assert.equal(count,2);
+ r.revision++;assert.equal((await call()).terminal,true);assert.equal(count,2);
+});

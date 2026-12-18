@@ -1,6 +1,8 @@
 import {dimensionGraph} from './graph.mjs';
 import {verifyDimensionBindings,dimensionBindingEvidence} from './dimension-bindings.mjs';
 import {repairInventoryCircle} from './inventory-repair.mjs';
+import {reviewRasterInventory,currentRasterInventory} from './inventory-raster-review.mjs';
+import {gapCards,answerGapReview} from './gap-review.mjs';
 import {repairReadClaim} from './claim-repair.mjs';
 import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports,ledger,zoneFeatureKindHint,semantic} from './coverage.mjs';
 import {humanReview,answerDimensionBatch,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews,selectReading,
@@ -124,7 +126,7 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   if(issued.resume_token)scopes.set(store,{id:record.drawing_id});
   return issued;
  }
- if(!['open','resume','next','submit','submit_readback','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory','review_datum','answer_datum'].includes(a.action))
+ if(!['open','resume','next','submit','submit_readback','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory','review_datum','answer_datum','review_inventory','review_gap','answer_gap'].includes(a.action))
   return stateCode('READING_ACTION_REQUIRED','Укажи действие для текущего сеанса.');
  let state=scopes.get(store);
  const explicit=a.action==='open'||a.action==='resume';
@@ -168,7 +170,7 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   ready_for_construction:false};
  const ref={drawing_id:record.drawing_id,revision:record.revision};
  const session=record.ocr.managed_reading;
- if(evaluationReader()&&(['answer_dimension','answer_dimensions','answer_graphics','answer_datum'].includes(a.action)||a.operator_confirmed===true))
+ if(evaluationReader()&&(['answer_dimension','answer_dimensions','answer_graphics','answer_datum','answer_gap'].includes(a.action)||a.operator_confirmed===true))
   return {...base,status:'EVALUATION_OPERATOR_REQUIRED',state:'stopped_resumable',fragments:[],
    instruction:'В этом испытании ответ оператора вводится отдельным процессом после просмотра вырезки.'};
  if(['review_datum','answer_datum'].includes(a.action)){
@@ -178,6 +180,18 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   if(!proofs.plate_datum_candidate)return {...base,status:proofs.plate_basis_verified?'DATUM_ALREADY_VERIFIED':'DATUM_PROOF_NOT_ESTABLISHED',fragments:[]};
   if(a.action==='review_datum')return {...base,...plateDatumCard(record,proofs.plate_datum_candidate,context.src,a.include_image!==false)};
   return answerPlateDatum(store,record,a,base,proofs.plate_datum_candidate);
+ }
+ if(a.action==='review_inventory'){
+  const context=await source(store,record),g=await drawing(context),marks=catalogue(record);
+  const graph=dimensionGraph(record,context.src,g,{includeLocations:true});
+  const check=()=>dimensionBindingEvidence(record,dimensionGraph(record,context.src,g),g,marks,context.src);
+  return reviewRasterInventory(store,record,a,base,context.src,check,g,graph);
+ }
+ if(['review_gap','answer_gap'].includes(a.action)){
+  if(!checkRevision(passportScope(record),a).ok)return {...base,status:'GAP_QUESTION_STALE',fragments:[]};
+  const context=await source(store,record),verified=await run('tflex_verify_passport',ref);
+  if(a.action==='review_gap')return {...base,...gapCards(record,verified,context.src,a.include_image!==false)};
+  return answerGapReview(store,record,a,base,verified,context.src);
  }
  if(a.action==='submit_readback'){
   if(!checkRevision(passportScope(record),a).ok)return {...base,status:'READBACK_CONTEXT_STALE',fragments:[]};
@@ -433,6 +447,28 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
     instruction:'Исправь только указанные строки evidence и передай изменённый черновик. Опоры и номиналы не подставляй.'};
   }
   if(a.action==='verify'){
+   // The primary MCP owns deterministic classification. Do it once after the
+   // geometric proof, before presenting the remaining questions to the operator.
+   const residualCodes=new Set(['GAP','GAPS','INCOMPLETE_PASSPORT','ASSUMPTIONS','UNACCOUNTED_FEATURE']);
+   const eligible=!scanning&&!needsZones&&result.cross_view?.verified===true&&result.issues?.every(i=>residualCodes.has(i.code));
+   if(eligible&&result.issues.some(i=>i.code==='UNACCOUNTED_FEATURE')&&!currentRasterInventory(record)){
+    const context=await source(store,record),g=await drawing(context),marks=catalogue(record);
+    const graph=dimensionGraph(record,context.src,g,{includeLocations:true});
+    const check=()=>dimensionBindingEvidence(record,dimensionGraph(record,context.src,g),g,marks,context.src);
+    const review=await reviewRasterInventory(store,record,{...passportScope(record),include_image:a.include_image},base,context.src,check,g,graph);
+    if(review.revision>record.revision){
+     const latest=await store.get(record.drawing_id,review.revision);
+     const checked=await run('tflex_verify_passport',{...ref,revision:review.revision});
+     if(checked.issues?.length&&checked.issues.every(i=>['GAP','GAPS','INCOMPLETE_PASSPORT','ASSUMPTIONS'].includes(i.code))&&latest.body.passport.gaps?.length)
+      return {...base,...checked,...gapCards(latest,checked,context.src,a.include_image!==false),verification_issues:checked.issues,inventory_review:review.review};
+     return {...base,...checked,inventory_review:review.review,question:review.question,fragments:review.fragments,
+      continuation:checked.ready_for_construction?{stop:'PASSPORT_VERIFIED'}:{stop:'PASSPORT_BLOCKED',issue:checked.issues?.[0]}};
+    }
+   }
+   if(eligible&&record.body.passport.gaps?.length&&result.issues.every(i=>i.code!=='UNACCOUNTED_FEATURE')&&currentRasterInventory(record)){
+    const context=await source(store,record);
+    return {...base,...result,...gapCards(record,result,context.src,a.include_image!==false),verification_issues:result.issues};
+   }
    const corrections=result.nominal_corrections??[];
    const corrected=reviewNominals&&correctedStockBody(record,corrections);
    if(corrected){
