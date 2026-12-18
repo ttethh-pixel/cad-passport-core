@@ -275,9 +275,15 @@ async function packet(store,r,src,base,images,cached){
    :'Покажи весь пакет один раз. По каждому пункту приложи свою вырезку либо координаты. Полученные ответы передай в answer_dimensions с answer_scope, operator_confirmed=true и answers по ID.'};
 }
 
+export function unboundSources(r,issues){
+ const marks=catalogue(r);
+ return [...new Set(issues.filter(issue=>issue.code==='UNBOUND').flatMap(issue=>issue.items??[]))]
+  .filter(id=>marks.some(mark=>mark.ref===id&&mark.unit==='mm'&&mark.field==='value'));
+}
+
 export async function openSupportQuestions(store,r,refs,evidence,src,base,images,bindings=[]){
  const fail=status=>({...base,status,ready_for_construction:false,fragments:[]});
- if(!Array.isArray(refs)||!refs.length||refs.length>8||new Set(refs).size!==refs.length)return fail('QUESTION_CONTEXT_REQUIRED');
+ if(!Array.isArray(refs)||!refs.length||refs.length>64||new Set(refs).size!==refs.length)return fail('QUESTION_CONTEXT_REQUIRED');
  const catalog=catalogue(r);
  const marks=refs.map(ref=>catalog.find(m=>m.ref===ref&&m.candidate_id===ref&&m.field==='value'&&m.unit==='mm'));
  if(marks.some(m=>!m))return fail('QUESTION_SOURCE_NOT_FOUND');
@@ -295,26 +301,34 @@ export async function openSupportQuestions(store,r,refs,evidence,src,base,images
   const views=[...new Set(options.map(o=>o.view_id).filter(Boolean))];
   const readback=Object.values(session.coverage?.addressed_readbacks??{}).flatMap(rows=>rows.slice(-1))
    .find(row=>row.ref===mark.ref&&row.source_sha256===r.source.sha256&&row.original===mark.text);
-  const label=readback&&session.coverage?.labels?.find(row=>row.id===readback.label_id);
+  const known=session.coverage?.labels??[];
+  const exact=known.filter(row=>isDeepStrictEqual(row.box,mark.box));
+  const label=(readback&&known.find(row=>row.id===readback.label_id))??(exact.length===1?exact[0]:undefined);
   const [x,y,w,h]=mark.box,pad=Math.max(80,Math.min(260,Math.max(w,h)*3));
-  const points=binding?[...binding.support.anchors_px,...binding.support.outer_support.contacts]:[];
-  const box=points.length?clip(Math.min(x,...points.map(p=>p[0]))-40,Math.min(y,...points.map(p=>p[1]))-40,
-   Math.max(x+w,...points.map(p=>p[0]))+40,Math.max(y+h,...points.map(p=>p[1]))+40,src):
-   label?.context??clip(x-pad,y-pad,x+w+pad,y+h+pad,src);
+  const points=binding?[...binding.support.anchors_px,...binding.support.outer_support.contacts]:
+   [...(label?.anchors??[]),...options.flatMap(option=>[...(option.anchors_px??[]),...(option.outer_support?.contacts??[])])];
+  const regions=(evidence.views??[]).filter(view=>contains(view.box,center(mark.box)));
+  const region=regions.length===1&&regions[0].box[2]*regions[0].box[3]<=4000000?regions[0]:undefined;
+  const context=label?.context??region?.box??clip(x-pad,y-pad,x+w+pad,y+h+pad,src);
+  const box=points.length?clip(Math.min(context[0],...points.map(p=>p[0]-40)),Math.min(context[1],...points.map(p=>p[1]-40)),
+   Math.max(context[0]+context[2],...points.map(p=>p[0]+40)),Math.max(context[1]+context[3],...points.map(p=>p[1]+40)),src):context;
   const quantity=catalog.find(m=>m.ref===mark.ref+'.count')?.value;
   const view_id=binding?.support.view_id??(views.length===1?views[0]:readback?.view_id??null);
+  const location=view_id?'Вид '+view_id+'. ':region?'Область '+region.id+' (кандидат вида). ':'Вид выноски не установлен однозначно. ';
   const text=binding?`А — вид ${binding.support.view_id}, полный размер по ${binding.support.axis} между двумя отмеченными наружными кромками. Выноска «${mark.text}» относится к этой паре?`:
-   (view_id?'Вид '+view_id+'. ':'Вид выноски не установлен однозначно. ')+
+   location+
    (mark.kind==='diameter'&&quantity>1?`Видна ли на вырезке связь выноски «${mark.text}» с группой из ${quantity} отверстий?`:
-    `Можно ли по вырезке однозначно связать надпись «${mark.text}» с элементом и опорами?`);
+    `Видна ли связь надписи «${mark.text}» с обеими кромками, поверхностями или осями? Нужна проверка этих двух опор.`);
   const source={ref:mark.ref,raw:mark.text,quantity,box:mark.box,view_id,label_id:label?.id,
-   geometry:binding?'catalogue_pair':'unverified',candidates:options,...(binding&&{binding})};
+   geometry:binding?'catalogue_pair':'unverified',candidates:options,
+   ...(label&&{anchors_px:label.anchors,extension_ids:label.extensions}),...(binding&&{binding})};
   const q={id:randomUUID(),drawing_id:r.drawing_id,source_sha256:r.source.sha256,source_revision:r.revision,
    issued_revision:r.revision+1,parameter,kind:mark.kind,unit:mark.unit,view_id,view_ids:views,
    box,options:[{id:mark.candidate_id,ref:mark.ref,text:mark.text,box:mark.box,value:mark.value,unit:mark.unit,
     ...(points.length&&{anchors_px:points})}],
    text,fallback:`Выноска ${mark.ref}, рамка [${mark.box.join(', ')}], вырезка [${box.join(', ')}].`+
-    (binding?` Пара ${binding.support.extension_ids.join(' / ')}, точки кромок ${JSON.stringify(binding.support.outer_support.contacts)}.`:''),
+    (binding?` Пара ${binding.support.extension_ids.join(' / ')}, точки кромок ${JSON.stringify(binding.support.outer_support.contacts)}.`:
+     points.length?` Кандидаты опор на исходнике: ${JSON.stringify(points)}. Принадлежность геометрии пока не подтверждена.`:' Опоры пока не установлены.'),
    reason:'SUPPORT_NOT_ESTABLISHED',support_review:source,decisions:[]};
   q.evidence_key=evidenceKey(r,q);
   return [q];

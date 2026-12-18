@@ -124,7 +124,7 @@ import {link113} from './link113.mjs';
 import {pattern113} from './pattern113.mjs';
 import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
 import {dimensionBindingEvidence} from './dimension-bindings.mjs';
-import {targets,unresolved,cachedQuestion,hold} from './human-review.mjs';
+import {targets,unresolved,cachedQuestion,hold,openSupportQuestions,showSupportQuestions,unboundSources} from './human-review.mjs';
 import {managedReading,selectReadingSource} from './managed-reading.mjs';
 import {passportOutcome} from './passport-core/outcome.mjs';
 export {selectReadingSource};
@@ -368,7 +368,14 @@ export async function runVision(store,name,a,preview,answerCheck=false,reviewNom
   }
   if(name==='tflex_verify_passport'){
     approved.delete(r.drawing_id);
-    if(!answerCheck&&cachedQuestion(r)&&!a.pairs?.length&&!a.sections?.length&&!a.rules?.length)return {...base,...hold(cachedQuestion(r))};
+    if(!answerCheck&&cachedQuestion(r)&&!a.pairs?.length&&!a.sections?.length&&!a.rules?.length){
+      if(cachedQuestion(r).support_review){
+        const {src}=await source(store,r);
+        const packet=await showSupportQuestions(store,r,src,base,true);
+        return {...packet,...passportOutcome(packet,'verify')};
+      }
+      return {...base,...hold(cachedQuestion(r))};
+    }
   }
   if(name==='tflex_review_bindings')return {...base,...draftBindings(r,a.rows)};
   if(name==='tflex_review_rules')return {...base,...checkRules(r,a.rules)};
@@ -903,7 +910,7 @@ export async function runVision(store,name,a,preview,answerCheck=false,reviewNom
         ...passportOutcome({continuation},'shape_evidence'),datum_candidates,fragments,
         scope:'Виды, оси и опоры являются кандидатами. Проверяй обе опоры на исходнике. Размеры в пикселях не задают номинал.'};
     }
-    if(a.support_only===true)return {...base,...evidence};
+    if(a.support_only===true)return {...base,...evidence,views:geometry.views};
     const reading_conflicts=items.length&&r.ocr.candidates.length<=500?catalogueOffsetConflicts(r,c.src,geometry,items):[];
     return {...base,items,thread_sources:threadSources(r),views:geometry.views,...evidence,
       ...(reading_conflicts.length&&{reading_conflicts,
@@ -1201,6 +1208,16 @@ export async function runVision(store,name,a,preview,answerCheck=false,reviewNom
     else {
       if(approved.get(r.drawing_id)===r.revision)approved.delete(r.drawing_id);
       result.ready_for_construction=false;
+    }
+    if(!answerCheck&&!result.ready_for_construction&&r.ocr.reading_mode==='hybrid'&&!r.ocr.managed_reading&&
+       !r.body.passport.engineering){
+      const refs=unboundSources(r,result.issues);
+      if(refs.length){
+        const evidence=await runVision(store,'tflex_shape_catalogue',{drawing_id:r.drawing_id,revision:r.revision,support_only:true},preview);
+        const packet=await openSupportQuestions(store,r,refs.slice(0,64),evidence,c.src,base,true);
+        if(packet.status==='HUMAN_DIMENSION_REQUIRED')return {...packet,state:'needs_clarification',verification_issues:result.issues,
+          coverage_unverified:true,remaining_source_count:Math.max(0,refs.length-64)};
+      }
     }
     return {...base,...result};
   }
