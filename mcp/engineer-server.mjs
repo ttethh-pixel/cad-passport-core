@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import './passport-preview143.mjs';
 import {unsupportedRequirementFields} from './vision/passport-core/outcome.mjs';
+import {interruptedPassport,lastConfirmed,resumeRequest} from './vision/passport-recovery.mjs';
 import {namedSteppedSleeve} from './named-stepped-sleeve.mjs';
 import {namedRingPattern} from './named-ring-pattern.mjs';
 import {namedPassportStock} from './named-passport-stock.mjs';
@@ -2756,7 +2757,14 @@ async function message(m){
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       if(compactPassport&&!Object.hasOwn(compactDescriptions,m.params.name))throw Error('TOOL_UNAVAILABLE_IN_COMPACT_PASSPORT_PROFILE');
-      const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
+      let result=await call(m.params.name,m.params.arguments||{});
+      if(m.params.name==='tflex_verify_passport'&&!result.state){
+        const record=await drawingPassports.get(result.drawing_id);
+        const point=lastConfirmed(record);
+        result={...result,state:result.ready_for_construction?'verified':'stopped_resumable',last_confirmed:point,
+          ...(!result.ready_for_construction&&!result.continuation&&{continuation:resumeRequest(point)})};
+      }
+      const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
       if((['tflex_shape_catalogue','tflex_interpret_sheet','tflex_profile_bands','tflex_verify_passport','tflex_read_sheet_unit143','tflex_shape_evidence'].includes(m.params.name)&&result.fragments?.length)||['tflex_passport_reading','tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_dimension_page','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model','tflex_recheck_view'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
@@ -2777,7 +2785,15 @@ async function message(m){
       error.code=e.code;
       error.current_revision=e.current_revision;
     }
-    reply.result={isError:true,structuredContent:{status:'failed',error},content:[{type:'text',text:e.message}]};
+    const tool=m.method==='tools/call'&&m.params?.name;
+    if(['tflex_prepare_drawing_passport','tflex_verify_passport'].includes(tool)){
+      const args=m.params.arguments??{};
+      let saved;
+      if(args.drawing_id)try{saved=await drawingPassports.get(args.drawing_id);}catch{}
+      const diagnostic=await interruptedPassport(drawingPassports,saved,tool,e,args.revision);
+      reply.result={isError:true,structuredContent:{...diagnostic,status:'failed',error:{...diagnostic.error,...error}},
+        content:[{type:'text',text:JSON.stringify({...diagnostic,status:'failed'})}]};
+    }else reply.result={isError:true,structuredContent:{status:'failed',error},content:[{type:'text',text:e.message}]};
   }
   process.stdout.write(JSON.stringify(reply)+'\n');
 }

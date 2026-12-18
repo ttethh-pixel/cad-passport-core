@@ -16,6 +16,8 @@ import {draftTicket,readingRequest} from './passport-next.mjs';
 import {humanEvidence,resumePassportAttempt,runPassportAttempt} from './passport-attempts.mjs';
 import {supportForParameter,supportLocator} from './support-options.mjs';
 import {readbackPacket,remainingReadingReviews,scopedReadback,suspiciousReadings} from './reading-recheck.mjs';
+import {isDeepStrictEqual} from 'node:util';
+import {passportCheckpoint,readWithSingleRetry} from './passport-recovery.mjs';
 
 const scopes=new WeakMap();
 const roles=['size','location','reference','note','unknown','count'];
@@ -58,7 +60,48 @@ export function selectReadingSource(store,id){
  else if(current.id!==id)scopes.set(store,{ambiguous:true});
 }
 
+export async function readingContext(store,a){
+ const active=scopes.get(store)?.id;
+ const token=a.resume_token?.split('/');
+ const id=a.drawing_id??(token?.length===2?token[0]:active);
+ if(!id)return null;
+ try{
+  const record=await readWithSingleRetry(()=>store.get(id));
+  if(a.source_sha256!==undefined&&a.source_sha256!==record.source.sha256||
+     a.resume_token!==undefined&&a.resume_token!==record.ocr?.managed_reading?.token||
+     id!==active&&a.source_sha256===undefined&&a.resume_token===undefined)return null;
+  return record;
+ }catch{return null;}
+}
+
+export function assessQuestionTargets(record,result){
+ const marks=catalogue(record),allowed=new Set(['OUTSIDE_VIEW','AMBIGUOUS_VIEW','CHECK_VIEW','CHECK_REGION']);
+ return (result.problems??[]).flatMap(problem=>{
+  const d=problem.detail;
+  if(problem.code!=='CHECK_ANCHOR'||!allowed.has(d?.reason)||!marks.some(mark=>mark.ref===d.value&&mark.field==='value'&&mark.unit==='mm'))return [];
+  return [{ref:d.value,parameter:d.parameter,reason:d.reason,views:d.views??[]}];
+ });
+}
+const technicalAnchorReasons=new Set(['MISSING_EVIDENCE','AMBIGUOUS_EVIDENCE','MISSING_LOCATOR','AMBIGUOUS_PARAMETER']);
+function assessFormatProblems(result){
+ return (result.problems??[]).filter(problem=>problem.code==='CHECK_ANCHOR'&&technicalAnchorReasons.has(problem.detail?.reason))
+  .map(({detail})=>({parameter:detail.parameter,ref:detail.value,reason:detail.reason,
+   known_source:(result.links??[]).find(link=>link.ref===detail.value&&link.confirmed)?.parameter,
+   action:'Сформируй точную отдельную строку evidence для параметра по уже имеющимся исходным опорам.'}));
+}
+async function showDraftQuestions(store,record,src,base,images){
+ const packet=await showSupportQuestions(store,record,src,base,images);
+ const checkpoint=await resumePassportAttempt(store,record);
+ if(!checkpoint)return packet;
+ const technical_issues=checkpoint.blockers.filter(row=>technicalAnchorReasons.has(row.reason));
+ return {...packet,draft_checkpoint:true,draft_ticket:draftTicket(record),technical_issues};
+}
+
 export async function managedReading(store,a,{source,labels,drawing,run,compactPrimary=false}){
+ if(['checkpoint','stop'].includes(a.action)){
+  const record=await readingContext(store,a);
+  return record?passportCheckpoint(store,record,a.action):stateCode('READING_CONTEXT_REQUIRED','Укажи текущий ID и SHA-256 либо resume_token.');
+ }
  if(a.action==='ask_support'){
   let record;
   try{record=await store.get(a.drawing_id);}catch{return stateCode('QUESTION_STALE','Укажи действующий лист и ревизию.');}
@@ -98,7 +141,13 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   scopes.set(store,state);
  }
  if(!state?.id)return stateCode('READING_CONTEXT_REQUIRED','Выбери паспорт через open с его ID и SHA-256 или восстанови через resume.');
- let record=await store.get(state.id);
+ let record=await readWithSingleRetry(()=>store.get(state.id));
+ if(a.drawing_id!==undefined&&a.drawing_id!==record.drawing_id||
+    a.source_sha256!==undefined&&a.source_sha256!==record.source.sha256||
+    a.resume_token!==undefined&&record.ocr?.managed_reading?.token&&a.resume_token!==record.ocr.managed_reading.token)
+  return stateCode(({answer_dimension:'QUESTION_STALE',answer_dimensions:'QUESTION_BATCH_STALE',apply_support:'SUPPORT_CONTEXT_STALE',
+   submit_readback:'READBACK_CONTEXT_STALE',select_reading:'READING_SELECTION_STALE'})[a.action]??'READING_CONTEXT_MISMATCH',
+   'Указанный лист, SHA-256 или сеанс не совпадает с открытым паспортом.',{drawing_id:record.drawing_id,revision:record.revision});
  const sourceQuestionsOnly=record.ocr?.managed_reading?.source_questions_only;
  if(record.ocr?.reading_mode!=='model_vision'&&!sourceQuestionsOnly)return stateCode('READING_CONTEXT_MISMATCH','Этот паспорт не использует чтение моделью.');
  if(['ask_dimension','answer_dimension','answer_dimensions','apply_support'].includes(a.action)&&!record.ocr.managed_reading)return stateCode('READING_CONTEXT_REQUIRED','Сначала next.');
@@ -139,11 +188,26 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
  }
  if(['resume','next','verify'].includes(a.action)&&unresolved(record)?.support_review){
   const {src}=await source(store,record);
-  return showSupportQuestions(store,record,src,base,a.include_image!==false);
+  return showDraftQuestions(store,record,src,base,a.include_image!==false);
+ }
+ if(a.action==='assess'&&unresolved(record)?.support_review){
+  const checkpoint=await resumePassportAttempt(store,record);
+  if(checkpoint?.draft&&isDeepStrictEqual(checkpoint.draft,a.draft)){
+   const {src}=await source(store,record);
+   return showDraftQuestions(store,record,src,base,a.include_image!==false);
+  }
  }
  const scanning=review(record).pending.length>0;
  const needsZones=session.coverage&&!session.coverage.complete;
  const savedFrame=a.action==='frame'&&!scanning&&(a.label_id||a.view_box)&&session.coverage;
+ if(['resume','next'].includes(a.action)&&!scanning&&!needsZones&&suspiciousReadings(record).length){
+  const context=await source(store,record);
+  const found=a.include_image===false?[]:await labels(context);
+  const pending=readbackPacket(record,context.src,found,base,a.include_image!==false);
+  if(pending)return pending;
+  if(remainingReadingReviews(record).length)return managedReading(store,{action:'verify',revision:record.revision,
+   resume_token:session.token,include_image:a.include_image},{source,labels,drawing,run,compactPrimary});
+ }
  if(a.action==='resume'&&!scanning&&!needsZones&&!record.body.passport.engineering){
   const checkpoint=await resumePassportAttempt(store,record);
   if(checkpoint)return {...base,status:'DRAFT_CHECKPOINT_RESUMED',...checkpoint,draft_ticket:draftTicket(record),fragments:[],
@@ -233,7 +297,8 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
    const next=await managedReading(store,{action:'resume',resume_token:session.token,include_image:a.include_image},
     {source,labels,drawing,run,compactPrimary});
    if(next.questions?.length)return {...result,revision:next.revision,questions:next.questions,answer_scope:next.answer_scope,
-    fragments:next.fragments,user_message:next.user_message,instruction:next.instruction,continuation:next.continuation};
+    fragments:next.fragments,user_message:next.user_message,instruction:next.instruction,continuation:next.continuation,
+    ...(next.draft_checkpoint&&{draft_checkpoint:true,technical_issues:next.technical_issues,draft_ticket:next.draft_ticket})};
   }
   return result;
  }
@@ -306,6 +371,24 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
     instruction:'Для досверки используй coverage, затем zone_detail с текущим ticket и label_id из proposed_source. Ответ на вырезку сохрани через zone_resolve с новым ticket. Это наблюдение, оно не меняет каталог, черновик и допуск.'};
    const writes=applicableCatalogueSupports(record,result.support_options??[]);
    if(writes.length)return {...base,...result,draft_ticket,support_writes:writes,continuation:readingRequest(writes[0])};
+  }
+  if(a.action==='assess'&&!scanning&&!needsZones){
+   const targets=assessQuestionTargets(record,result);
+   const technical=assessFormatProblems(result);
+   if(targets.length){
+    const refs=[...new Set(targets.map(t=>t.ref))];
+    const evidence=await run('tflex_shape_catalogue',{...ref,support_only:true});
+    const {src}=await source(store,record);
+    const packet=await openSupportQuestions(store,record,refs.slice(0,64),evidence,src,base,a.include_image!==false,
+     questionBindings(record,evidence.support_options??[]),[],targets);
+    if(['HUMAN_DIMENSION_REQUIRED','HUMAN_DIMENSION_UNRESOLVED'].includes(packet.status))
+     return {...packet,assess_problems:result.problems,technical_issues:technical,draft_checkpoint:true,
+      remaining_source_count:Math.max(0,refs.length-64)};
+   }
+   if(technical.length)return {...base,status:'DRAFT_EVIDENCE_SCHEMA',state:'technical_error',technical_issues:technical,
+    issue:{code:'DRAFT_EVIDENCE_SCHEMA',action:'assess'},draft_checkpoint:true,fragments:[],
+    continuation:readingRequest({action:'assess',draft_ticket},['draft']),
+    instruction:'Исправь только указанные строки evidence и передай изменённый черновик. Опоры и номиналы не подставляй.'};
   }
   if(a.action==='verify'){
    const corrections=result.nominal_corrections??[];

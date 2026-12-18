@@ -284,7 +284,7 @@ export function unboundSources(r,issues){
   .filter(id=>marks.some(mark=>mark.ref===id&&mark.unit==='mm'&&mark.field==='value'));
 }
 
-export async function openSupportQuestions(store,r,refs,evidence,src,base,images,bindings=[],readingRows=[]){
+export async function openSupportQuestions(store,r,refs,evidence,src,base,images,bindings=[],readingRows=[],targets=[]){
  const fail=status=>({...base,status,ready_for_construction:false,fragments:[]});
  if(!Array.isArray(refs)||!refs.length&&!readingRows.length||refs.length>64||new Set(refs).size!==refs.length)return fail('QUESTION_CONTEXT_REQUIRED');
  const catalog=catalogue(r);
@@ -297,9 +297,11 @@ export async function openSupportQuestions(store,r,refs,evidence,src,base,images
  const next=marks.flatMap(mark=>{
   const parameter='draft.support.'+mark.ref;
   const binding=bindings.find(row=>row.support.ref===mark.ref);
+  const parameters=targets.filter(row=>row.ref===mark.ref).map(({parameter,reason,views})=>({parameter,reason,views})).sort((a,b)=>a.parameter.localeCompare(b.parameter));
   const current=before.find(q=>q.parameter===parameter&&q.evidence_key===evidenceKey(r,q)&&
    (!q.resolved||isDeepStrictEqual(q.support_review.binding,binding)));
-  if(current&&isDeepStrictEqual(current.support_review.binding,binding))return [];
+  if(current&&isDeepStrictEqual(current.support_review.binding,binding)&&
+     (!parameters.length||isDeepStrictEqual(current.support_review.parameters,parameters)))return [];
   const options=(evidence.support_options??[]).filter(o=>o.ref===mark.ref);
   const views=[...new Set(options.map(o=>o.view_id).filter(Boolean))];
   const readback=Object.values(session.coverage?.addressed_readbacks??{}).flatMap(rows=>rows.slice(-1))
@@ -328,12 +330,13 @@ export async function openSupportQuestions(store,r,refs,evidence,src,base,images
   const quantity=catalog.find(m=>m.ref===mark.ref+'.count')?.value;
   const view_id=binding?.support.view_id??(views.length===1?views[0]:readback?.view_id??null);
   const location=view_id?'Вид '+view_id+'. ':region?'Область '+region.id+' (кандидат вида). ':'Вид выноски не установлен однозначно. ';
-  const text=binding?`А — вид ${binding.support.view_id}, полный размер по ${binding.support.axis} между двумя отмеченными наружными кромками. Выноска «${mark.text}» относится к этой паре?`:
+  const targetText=parameters.length?'Параметры: '+parameters.map(p=>p.parameter+' ('+p.reason+')').join(', ')+'. ':'';
+  const text=targetText+(binding?`А — вид ${binding.support.view_id}, полный размер по ${binding.support.axis} между двумя отмеченными наружными кромками. Выноска «${mark.text}» относится к этой паре?`:
    location+
    (mark.kind==='diameter'&&quantity>1?`Видна ли на вырезке связь выноски «${mark.text}» с группой из ${quantity} отверстий?`:
-    `Видна ли связь надписи «${mark.text}» с обеими кромками, поверхностями или осями? Нужна проверка этих двух опор.`);
+    `Видна ли связь надписи «${mark.text}» с обеими кромками, поверхностями или осями? Нужна проверка этих двух опор.`));
   const source={ref:mark.ref,raw:mark.text,quantity,box:mark.box,view_id,label_id:label?.id,
-   geometry:binding?'catalogue_pair':'unverified',candidates:options,
+   geometry:binding?'catalogue_pair':'unverified',candidates:options,...(parameters.length&&{parameters}),
    ...(label&&{anchors_px:label.anchors,extension_ids:label.extensions}),...(binding&&{binding})};
   const q={id:randomUUID(),drawing_id:r.drawing_id,source_sha256:r.source.sha256,source_revision:r.revision,
    issued_revision:r.revision+1,parameter,kind:mark.kind,unit:mark.unit,view_id,view_ids:views,

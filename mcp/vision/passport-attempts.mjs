@@ -9,6 +9,7 @@ const key=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex'
 const order=values=>[...new Set(values.map(value=>JSON.stringify(value)))].sort();
 const journalPath=(store,r)=>store.directory?path.join(store.directory(r.drawing_id),'managed-check-attempts.json'):undefined;
 const checkpointKey=(r,action)=>key([r.drawing_id,r.source.sha256,action]);
+const formatReasons=new Set(['MISSING_EVIDENCE','AMBIGUOUS_EVIDENCE','MISSING_LOCATOR','AMBIGUOUS_PARAMETER']);
 
 function operations(r,action,a){
  if(action==='assess')return order(a.draft.ops.map((op,index)=>[index+1,op?.[0]]));
@@ -35,12 +36,24 @@ function targetsFrom(r,result){
 }
 
 export function humanEvidence(record,target){
- return order((record.ocr.managed_reading?.questions??[]).filter(q=>q.parameter===target.parameter&&
+ return order((record.ocr.managed_reading?.questions??[]).filter(q=>(q.parameter===target.parameter||
+  q.support_review?.parameters?.some(p=>p.parameter===target.parameter)&&target.refs.includes(q.support_review.ref))&&
   q.drawing_id===record.drawing_id&&q.source_sha256===record.source.sha256).flatMap(q=>{
    const answer=q.decisions?.at(-1);
-   return (answer?.confirmation==='operator_reported'||answer?.actor==='human')&&answer.scope!=='unknown'&&
+   return (answer?.confirmation==='operator_reported'||answer?.actor==='human')&&answer.scope!=='unknown'&&answer.observation!=='does_not_apply'&&
     (Number.isFinite(answer.value)||typeof answer.ref==='string')?
     [[answer.scope,answer.ref,answer.value,answer.unit,q.view_id]]:[];
+ }));
+}
+
+function formatEvidence(target,rows){
+ if(!formatReasons.has(target.reason))return [];
+ return order(rows.flatMap(row=>{
+  if(!row||row.support_id||!target.refs.includes(row.ref)||row.checked!==true||
+     typeof row.view!=='string'||!(typeof row.locator==='string'&&row.locator.trim()||Array.isArray(row.locator)&&row.locator.length))return [];
+  const parameter=typeof row.parameter==='string'&&row.parameter.includes('.')?row.parameter:`f${row.op}.${row.parameter??''}`;
+  if(parameter!==target.parameter)return [];
+  return [[row.ref,parameter,row.view,typeof row.locator==='string'?row.locator.trim().replace(/\s+/gu,' '):row.locator,row.checked===true]];
  }));
 }
 
@@ -142,7 +155,8 @@ export async function runPassportAttempt(store,r,action,a,run,lookup,finish){
    const id=checkpointKey(r,action);
    const saved=journal[id];
    const currentOps=operations(r,action,a);
-   const rows=Array.isArray(a.draft?.evidence)?a.draft.evidence.filter(row=>row?.support_id):[];
+   const draftRows=Array.isArray(a.draft?.evidence)?a.draft.evidence:[];
+   const rows=draftRows.filter(row=>row?.support_id);
    const binding=target=>action==='verify'?savedBinding(r,target.parameter):undefined;
    let options=[];
    if(rows.length||saved?.targets.some(binding))options=await currentOptions(store,r,lookup);
@@ -150,10 +164,11 @@ export async function runPassportAttempt(store,r,action,a,run,lookup,finish){
     const confirmed=binding(target);
     const selected=confirmed?options.filter(o=>o.ref===confirmed.ref&&confirmed.views.includes(o.view_id))
      .map(o=>({ref:o.ref,view:o.view_id,support_id:o.id,parameter:target.parameter})):rows;
-    return {human:humanEvidence(r,target),geometry:geometricEvidence(target,selected,options)};
+    return {human:humanEvidence(r,target),geometry:geometricEvidence(target,selected,options),format:formatEvidence(target,draftRows)};
    };
    const resumable=(target,now)=>now.human.some(answer=>!target.human.includes(answer))||
-    target.attempts<2&&now.geometry.some(support=>!target.geometry.includes(support));
+    target.attempts<2&&(now.geometry.some(support=>!target.geometry.includes(support))||
+     now.format.some(row=>!(target.format??[]).includes(row)));
    const eligible=new Set(saved?.targets.filter(target=>resumable(target,evidence(target))).map(target=>target.parameter)??[]);
    if(saved&&!eligible.size&&currentOps.every(op=>saved.operations.includes(op)))return stopped(r,saved);
    const result=await run();
