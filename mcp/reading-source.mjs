@@ -1,5 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {acceptedNumericGraphics} from './numeric-graphics-source.mjs';
+import {parseMark} from './vision/passport-core/observations.mjs';
 
 export function readingSelection(record, selection){
  const {ocr,source,body}=record;
@@ -23,11 +24,23 @@ export function readingSelection(record, selection){
 export function readingsBeforeGraphics(record){
  const raw=record.ocr?.candidates??[];
  const selections=record.ocr?.managed_reading?.reading_selections;
- if(!selections?.length)return raw;
- const active=new Map(selections.flatMap(item=>{
+ const active=new Map((selections??[]).flatMap(item=>{
   const choice=readingSelection(record,item);
   return choice?[[choice.original.id,choice.candidate]]:[];
  }));
+ const coverage=record.ocr?.managed_reading?.coverage;
+ for(const proof of record.ocr?.managed_reading?.reading_confirmations??[]){
+  if(proof.actor!=='human'||proof.operator_confirmed!==true||proof.source_sha256!==record.source.sha256||
+     !coverage?.complete||coverage.sha256!==proof.source_sha256||!proof.original||
+     !coverage.labels?.some(label=>label.id===proof.label_id&&isDeepStrictEqual(label.box,proof.box)))continue;
+  const original=raw.find(row=>row.id===proof.original.id);
+  const normalized=typeof proof.literal==='string'&&parseMark(proof.literal);
+  if(!original||record.body.ignored_ids?.includes(original.id)||!isDeepStrictEqual(original,proof.original)||
+     !normalized||!Number.isFinite(normalized.value_mm)||normalized.value_mm<=0||!isDeepStrictEqual(normalized,proof.normalization))continue;
+  if(active.has(original.id))continue;
+  active.set(original.id,{...original,text:proof.literal,role:'size',kind:normalized.kind,observation:normalized,
+   source_readback:{actor:'human',label_id:proof.label_id,revision:proof.revision,raw:original.text}});
+ }
  return raw.map(c=>active.get(c.id)??c);
 }
 

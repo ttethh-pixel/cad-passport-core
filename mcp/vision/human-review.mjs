@@ -10,6 +10,7 @@ import {clip,valid,center,contains} from './regions.mjs';
 import {catalogue} from './shape.mjs';
 import {checkClarification,checkRevision} from './passport-core/v1.mjs';
 import {passportScope} from './passport-context.mjs';
+import {parseMark} from './passport-core/observations.mjs';
 
 export const targets={
  thickness:'полная толщина между верхней и нижней плоскостями',
@@ -249,10 +250,12 @@ async function display(store,q,src,base,images=true){
    }
   }
  }
- const binding=q.support_review?.binding;
- const answer_choices=q.support_review?[binding?'А':'Да','Нет','По чертежу не определить']:undefined;
- return {...base,status:'HUMAN_DIMENSION_REQUIRED',ready_for_construction:false,question:{...q,...(answer_choices&&{answer_choices})},image_path,
-  user_message:q.text+(answer_choices?' Ответьте «'+answer_choices[0]+'», «Нет» или «По чертежу не определить». ':
+ const binding=q.support_review?.binding, reading=q.support_review?.type==='reading';
+ const answer_choices=q.support_review?(reading?['По чертежу не определить']:[binding?'А':'Да','Нет','По чертежу не определить']):undefined;
+ return {...base,status:'HUMAN_DIMENSION_REQUIRED',ready_for_construction:false,question:{...q,...(answer_choices&&{answer_choices}),
+  ...(reading&&{answer_format:'literal_or_unknown'})},image_path,
+  user_message:q.text+(reading?' Перепишите надпись целиком или ответьте «По чертежу не определить». ':
+   answer_choices?' Ответьте «'+answer_choices[0]+'», «Нет» или «По чертежу не определить». ':
    q.operator_review?' Ответьте буквой, при возможности сообщите прочитанное число. Допустимо «По чертежу не определить». ':' Можно указать другую надпись или ответить «По чертежу не определить». ')+q.fallback,
   instruction:'Покажи человеку вырезку, если интерфейс позволяет, и задай один вопрос. При отсутствии изображения передай координаты. Дождись ответа. Не отвечай за человека.',fragments};
 }
@@ -272,7 +275,7 @@ async function packet(store,r,src,base,images,cached){
   fragments:parts.flatMap(p=>p.fragments),user_message:parts.map(p=>p.user_message).join('\n'),
   instruction:open.length===1&&open[0].operator_review
    ?'Покажи оператору одну вырезку и вопрос. После его ответа вызови answer_dimension с question_id, текущей revision, choice и operator_confirmed=true только после явного ответа человека. В observed_value передавай число только со слов оператора.'
-   :'Покажи весь пакет один раз. По каждому пункту приложи свою вырезку либо координаты. Полученные ответы передай в answer_dimensions с answer_scope, operator_confirmed=true и answers по ID.'};
+   :'Покажи весь пакет один раз. По каждому пункту приложи свою вырезку либо координаты. Полученные ответы передай в answer_dimensions с answer_scope, operator_confirmed=true и answers по ID. Для answer_format=literal_or_unknown в choice передай дословную надпись со слов человека или «По чертежу не определить».'};
 }
 
 export function unboundSources(r,issues){
@@ -281,9 +284,9 @@ export function unboundSources(r,issues){
   .filter(id=>marks.some(mark=>mark.ref===id&&mark.unit==='mm'&&mark.field==='value'));
 }
 
-export async function openSupportQuestions(store,r,refs,evidence,src,base,images,bindings=[]){
+export async function openSupportQuestions(store,r,refs,evidence,src,base,images,bindings=[],readingRows=[]){
  const fail=status=>({...base,status,ready_for_construction:false,fragments:[]});
- if(!Array.isArray(refs)||!refs.length||refs.length>64||new Set(refs).size!==refs.length)return fail('QUESTION_CONTEXT_REQUIRED');
+ if(!Array.isArray(refs)||!refs.length&&!readingRows.length||refs.length>64||new Set(refs).size!==refs.length)return fail('QUESTION_CONTEXT_REQUIRED');
  const catalog=catalogue(r);
  const marks=refs.map(ref=>catalog.find(m=>m.ref===ref&&m.candidate_id===ref&&m.field==='value'&&m.unit==='mm'));
  if(marks.some(m=>!m))return fail('QUESTION_SOURCE_NOT_FOUND');
@@ -307,9 +310,19 @@ export async function openSupportQuestions(store,r,refs,evidence,src,base,images
   const [x,y,w,h]=mark.box,pad=Math.max(80,Math.min(260,Math.max(w,h)*3));
   const points=binding?[...binding.support.anchors_px,...binding.support.outer_support.contacts]:
    [...(label?.anchors??[]),...options.flatMap(option=>[...(option.anchors_px??[]),...(option.outer_support?.contacts??[])])];
-  const regions=(evidence.views??[]).filter(view=>contains(view.box,center(mark.box)));
-  const region=regions.length===1&&regions[0].box[2]*regions[0].box[3]<=4000000?regions[0]:undefined;
-  const context=label?.context??region?.box??clip(x-pad,y-pad,x+w+pad,y+h+pad,src);
+  const [cx,cy]=center(mark.box);
+  const nearby=(evidence.views??[]).map(view=>{
+   const [u,v,width,height]=view.box;
+   return {view,gap:Math.hypot(Math.max(u-cx,0,cx-u-width),Math.max(v-cy,0,cy-v-height))};
+  }).filter(row=>row.gap<=pad).sort((a,b)=>a.gap-b.gap);
+  const region=nearby.length&&(nearby.length===1||nearby[1].gap-nearby[0].gap>pad/4)&&
+   nearby[0].view.box[2]*nearby[0].view.box[3]<=4000000?nearby[0].view:undefined;
+  let context=label?.context??clip(x-pad,y-pad,x+w+pad,y+h+pad,src);
+  if(region&&!points.length){
+   const [u,v,width,height]=region.box;
+   context=clip(Math.min(context[0],u)-20,Math.min(context[1],v)-20,
+    Math.max(context[0]+context[2],u+width)+20,Math.max(context[1]+context[3],v+height)+20,src);
+  }
   const box=points.length?clip(Math.min(context[0],...points.map(p=>p[0]-40)),Math.min(context[1],...points.map(p=>p[1]-40)),
    Math.max(context[0]+context[2],...points.map(p=>p[0]+40)),Math.max(context[1]+context[3],...points.map(p=>p[1]+40)),src):context;
   const quantity=catalog.find(m=>m.ref===mark.ref+'.count')?.value;
@@ -333,6 +346,20 @@ export async function openSupportQuestions(store,r,refs,evidence,src,base,images
   q.evidence_key=evidenceKey(r,q);
   return [q];
  });
+ for(const row of readingRows){
+  const parameter='draft.reading.'+row.label_id;
+  if(before.some(q=>q.parameter===parameter&&q.support_review?.reading_key===row.key&&q.evidence_key===evidenceKey(r,q)))continue;
+  const box=valid(row.context,src);
+  const original=row.original;
+  const q={id:randomUUID(),drawing_id:r.drawing_id,source_sha256:r.source.sha256,source_revision:r.revision,
+   issued_revision:r.revision+1,parameter,kind:'reading',unit:'mm',box,view_id:null,view_ids:[],
+   options:original?[{id:original.id,ref:original.id,text:original.text,box:original.box}]:[],
+   text:`Надпись ${row.label_id}: первичное чтение «${original?.text??'нет'}», досверка «${row.literal}». Что буквально написано на исходнике?`,
+   fallback:`Рамка [${row.box.join(', ')}], вырезка [${box.join(', ')}].`,reason:row.reason,
+   support_review:{type:'reading',reading_key:row.key,ref:original?.id,raw:original?.text??null,observed:row.literal,
+    normalization:row.normalization,geometry:'unverified',label_id:row.label_id,box:row.box},decisions:[]};
+  q.evidence_key=evidenceKey(r,q);next.push(q);
+ }
  if(!next.length){
   if(!active(r).some(q=>q.support_review))return fail('SUPPORT_ALREADY_APPLIED');
   return showSupportQuestions(store,r,src,base,images);
@@ -357,7 +384,8 @@ export async function showSupportQuestions(store,r,src,base,images,cached=true){
  if(!pending.length)return {...base,status:'QUESTION_CONTEXT_REQUIRED',fragments:[]};
  const stale=pending.filter(q=>q.evidence_key!==evidenceKey(r,q));
  if(stale.length)return {...base,status:'QUESTION_STALE',fragments:[],ready_for_construction:false,
-  continuation:{action:'ask_support',...passportScope(r),candidate_ids:stale.map(q=>q.support_review.ref)}};
+  continuation:stale.some(q=>q.support_review.type==='reading')?{action:'verify',...passportScope(r),resume_token:session.token}:
+   {action:'ask_support',...passportScope(r),candidate_ids:stale.map(q=>q.support_review.ref)}};
  return packet(store,r,src,{...base,resume_token:session.token},images,cached);
 }
 
@@ -464,23 +492,45 @@ export async function humanReview(store,r,a,base,{source,run,repair,local,bindSu
  const session=r.ocr.managed_reading;
  const fail=status=>({...base,status,ready_for_construction:false,fragments:[]});
  const verify=revision=>run('tflex_verify_passport',{drawing_id:r.drawing_id,revision});
- const save=async(q,revision=r.revision)=>{
+ const save=async(q,revision=r.revision,extra={},readings=[])=>{
   const current=await store.get(r.drawing_id);
   if(current.revision!==revision)throw Object.assign(Error('stale'),{code:'PASSPORT_REVISION_MISMATCH'});
   const s=current.ocr.managed_reading;
   const questions=s.questions.map(item=>item.id===q.id?q:item);
   const phase=questions.some(item=>!item.resolved)?'human_review':'verified_links';
-  return store.addModelReadings(r.drawing_id,revision,[],{readingSession:{...s,phase,questions}});
+  return store.addModelReadings(r.drawing_id,revision,readings,{readingSession:{...s,...extra,phase,questions}});
  };
  try{
   const asked=a.action==='answer_dimension'&&session.questions?.find(item=>item.id===a.question_id&&item.support_review);
   if(asked){
    const scope=passportScope(r);
-   const request=asked.support_review.binding?a:{...a,source_sha256:a.source_sha256??scope.source_sha256};
+   const request=asked.support_review.binding||asked.support_review.type==='reading'?a:{...a,source_sha256:a.source_sha256??scope.source_sha256};
    if(!checkClarification(scope,request,asked,evidenceKey(r,asked)).ok)return fail('QUESTION_STALE');
    if(a.operator_confirmed!==true)return fail('OPERATOR_CONFIRMATION_REQUIRED');
    if(['decision','value','unit','ref','observed_value','support_id'].some(key=>a[key]!==undefined))return fail('ANSWER_INVALID');
    const choice=typeof a.choice==='string'?a.choice.trim().toLowerCase():'';
+   if(asked.support_review.type==='reading'){
+    const row=session.reading_rechecks?.find(item=>item.key===asked.support_review.reading_key);
+    if(!row||row.source_sha256!==r.source.sha256)return fail('QUESTION_STALE');
+    const unknown=choice==='по чертежу не определить'||choice==='?';
+    const literal=a.choice?.trim(),normalization=typeof literal==='string'&&parseMark(literal);
+    if(!unknown&&(!normalization||!Number.isFinite(normalization.value_mm)||normalization.value_mm<=0))return fail('CHOICE_INVALID');
+    if(!unknown&&row.reason==='AMBIGUOUS_COMPOUND_SYMBOL'&&
+       (normalization.kind!=='diameter'||normalization.quantity<2||normalization.through!==true))
+     return fail('INCOMPLETE_COMPOUND_READING');
+    const previous=asked.decisions.at(-1);
+    if(previous&&previous.literal===literal)return {...base,...hold(asked)};
+    if(previous&&previous.scope!=='unknown')return fail('QUESTION_ALREADY_ANSWERED');
+    const decision={revision:r.revision+1,actor:'human',question_id:asked.id,parameter:asked.parameter,
+     scope:unknown?'unknown':'source_observation',literal,normalization:unknown?null:normalization,
+     approval_verified:false,check:unknown?'UNDETERMINED':'SUPPORT_NOT_PROVED'};
+    const updated={...asked,decisions:[...asked.decisions,decision],resolved:!unknown};
+    const confirmation={...row,literal,normalization,operator_confirmed:true,actor:'human',revision:r.revision+1};
+    const extra=unknown?{}:{reading_confirmations:[...(session.reading_confirmations??[]),confirmation]};
+    const add=!unknown&&!row.original?[{box:row.box,text:literal,role:'size',kind:normalization.kind,detected:true}]:[];
+    const {revision}=await save(updated,r.revision,extra,add);
+    return {...base,status:'HUMAN_DECISION_RECORDED',revision,decision,ready_for_construction:false,fragments:[]};
+   }
    if(asked.support_review.binding&&['а','a'].includes(choice)){
     if(asked.resolved&&asked.decisions.at(-1)?.approval_verified===true)
      return {...base,...await verify(r.revision),status:'BINDING_VALIDATED',cached:true};
