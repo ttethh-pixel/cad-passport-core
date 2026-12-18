@@ -63,7 +63,8 @@ function splitArrow(ink,axis,tip,across,direction,length){
 
 export function continuousOuterDimension(box,option,byAxis,ink){
  const {axis,anchors,extensions}=option;
- if(!['x','y'].includes(axis)||option.arrow_evidence.every(Boolean)||!extensions.every(Boolean)||new Set(extensions).size!==2)return;
+ const arrowPairObserved=option.arrow_evidence.every(Boolean);
+ if(!['x','y'].includes(axis)||!extensions.every(Boolean)||new Set(extensions).size!==2)return;
  const a=axis==='x'?0:1,b=1-a;
  const ends=anchors.map(p=>p[a]);
  const span=ends[1]-ends[0],shaft=Math.round((anchors[0][b]+anchors[1][b])/2);
@@ -75,11 +76,13 @@ export function continuousOuterDimension(box,option,byAxis,ink){
  if(offset<.22*width||offset>1.4*width)return;
  // Read the broader interior of both arrowheads. The ordinary short taper
  // can have its reference sample inside a large arrowhead on a long shaft.
- if(!splitArrow(ink,a,ends[0],shaft,1,span*.6)||!splitArrow(ink,a,ends[1],shaft,-1,span*.6))return;
+ if(!arrowPairObserved&&
+    (!splitArrow(ink,a,ends[0],shaft,1,span*.6)||!splitArrow(ink,a,ends[1],shaft,-1,span*.6)))return;
  const proof=outerContacts(byAxis[axis],byAxis[a?'x':'y'],a,ends,shaft,Math.max(7,Math.min(22,width*.45)),4);
  if(!proof||proof.extensions.some((id,i)=>id!==extensions[i]))return;
  const {wall,contacts,outer}=proof;
- return {...option,arrow_evidence:[true,true],outer_support:{wall,contacts,outline_at:outer},shaft_segments:[option.segment]};
+ return {...option,arrow_evidence:[true,true],outer_support:{wall,contacts,outline_at:outer},shaft_segments:[option.segment],
+  ...(arrowPairObserved&&{arrow_pair_observed:true})};
 }
 
 export function splitOuterDimensions(box,byAxis,ink){

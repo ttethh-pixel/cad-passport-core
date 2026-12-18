@@ -4,6 +4,7 @@ import {PNG} from '../mcp/node_modules/pngjs/lib/png.js';
 import {dimensions} from '../mcp/vision/graphics.mjs';
 import {dimensionGraph} from '../mcp/vision/graph.mjs';
 import {projectedStock144} from '../mcp/vision/hole-datum144.mjs';
+import {continuousOuterDimension} from '../mcp/vision/split-outer-dimension.mjs';
 
 function fixture({transpose=false,missingLower=false,step=false,competing=false,continuous=false,missingArrow=false}={}){
  const src=new PNG({width:180,height:180});
@@ -48,6 +49,20 @@ test('continuous shaft needs both wide arrowheads and both exterior walls',()=>{
  for(const opts of [{missingLower:true},{missingArrow:true},{step:true}]){
   const {src,geometry,label}=fixture({...opts,continuous:true});
   assert(!dimensions(src,geometry,[label])[0].options.some(option=>option.outer_support));
+ }
+});
+
+test('already detected arrow pair also checks both exterior contacts without changing nominal',()=>{
+ for(const transpose of [false,true]){
+  const {src,geometry,label}=fixture({transpose,continuous:true});
+  const byAxis={x:geometry.segments.filter(s=>s.axis==='x'),y:geometry.segments.filter(s=>s.axis==='y')};
+  const shaft=geometry.segments[6];
+  const option={axis:shaft.axis,segment:shaft.id,anchors:[shaft.a,shaft.b],extensions:['s4','s5'],arrow_evidence:[true,true],score:5};
+  const proof=continuousOuterDimension(label.box,option,byAxis,()=>false);
+  assert.equal(proof?.arrow_pair_observed,true);
+  assert.deepEqual(proof.outer_support.contacts,transpose?[[25,120],[113,120]]:[[120,25],[120,113]]);
+  const absent={...byAxis,[transpose?'y':'x']:byAxis[transpose?'y':'x'].filter(s=>s.id!=='s5')};
+  assert.equal(continuousOuterDimension(label.box,option,absent,()=>false),undefined);
  }
 });
 

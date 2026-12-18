@@ -47,6 +47,12 @@ export function dimensionGraph(r,src,g,{includeLocations=false,locationIds}={}){
     const value=graphNominal(c.text);
     const lines=ds[i].options.filter(l=>l.axis!=='oblique').map(l=>{
       const a=l.axis==='x'?0:1;
+      if(l.arrow_pair_observed&&l.outer_support&&!views.some(v=>outerSupportsInView(l,v.box))){
+        // A local closed contour does not prove the full extent of a view
+        // whose detected bounds also include annotations.
+        const {outer_support,shaft_segments,...rest}=l;
+        l={...rest,local_outer_support:outer_support};
+      }
       return {...l,span:l.anchors.map(p=>p[a]),length:Math.abs(l.anchors[1][a]-l.anchors[0][a])};
     });
     const line=lines[0],view_id=chooseView(views,line,c);

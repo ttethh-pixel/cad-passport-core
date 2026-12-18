@@ -168,8 +168,14 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
    expect(number(n),'UNKNOWN_DIMENSION '+String(value));
    const req='r_'+id+'_'+name;
    const owners=source?views.filter(v=>contains(v.box,center(source.box))):[];
+   // A coordinate expression is expanded into scalar leaves (cx_0, cx_1_0).
+   // The model may name the coordinate itself. Only resolve that alias when
+   // its exact source occurs once in this operation; never match by a nominal.
+   const coordinate=/^c([xy])(?:_\d+)*$/.exec(name);
+   const coordinateAlias=coordinate&&['hole','blind','pattern','pad'].includes(type)&&refs.get(value)===1?
+    [coordinate[1],'c'+coordinate[1],key(coordinate[1]),key('c'+coordinate[1])]:[];
    const entries=evidence.filter(e=>e.ref===value&&e.op===index+1&&
-    (e.parameter===undefined||e.parameter===name||e.parameter===key(name)));
+    (e.parameter===undefined||e.parameter===name||e.parameter===key(name)||coordinateAlias.includes(e.parameter)));
    const row=entries.length===1?entries[0]:undefined;
    if(row&&Object.hasOwn(row,'support_id')){
     const axis=index===0&&type==='block'&&['x','y','z'].includes(name)?name.toUpperCase():

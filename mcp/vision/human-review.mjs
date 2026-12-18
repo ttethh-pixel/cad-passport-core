@@ -11,6 +11,7 @@ import {catalogue} from './shape.mjs';
 import {checkClarification,checkRevision} from './passport-core/v1.mjs';
 import {passportScope} from './passport-context.mjs';
 import {parseMark} from './passport-core/observations.mjs';
+import {operatorActor} from './operator-provenance.mjs';
 
 export const targets={
  thickness:'полная толщина между верхней и нижней плоскостями',
@@ -524,11 +525,11 @@ export async function humanReview(store,r,a,base,{source,run,repair,local,bindSu
     const previous=asked.decisions.at(-1);
     if(previous&&previous.literal===literal)return {...base,...hold(asked)};
     if(previous&&previous.scope!=='unknown')return fail('QUESTION_ALREADY_ANSWERED');
-    const decision={revision:r.revision+1,actor:'human',question_id:asked.id,parameter:asked.parameter,
+    const decision={revision:r.revision+1,actor:operatorActor(),question_id:asked.id,parameter:asked.parameter,
      scope:unknown?'unknown':'source_observation',literal,normalization:unknown?null:normalization,
      approval_verified:false,check:unknown?'UNDETERMINED':'SUPPORT_NOT_PROVED'};
     const updated={...asked,decisions:[...asked.decisions,decision],resolved:!unknown};
-    const confirmation={...row,literal,normalization,operator_confirmed:true,actor:'human',revision:r.revision+1};
+    const confirmation={...row,literal,normalization,operator_confirmed:true,actor:operatorActor(),revision:r.revision+1};
     const extra=unknown?{}:{reading_confirmations:[...(session.reading_confirmations??[]),confirmation]};
     const add=!unknown&&!row.original?[{box:row.box,text:literal,role:'size',kind:normalization.kind,detected:true}]:[];
     const {revision}=await save(updated,r.revision,extra,add);
@@ -545,7 +546,7 @@ export async function humanReview(store,r,a,base,{source,run,repair,local,bindSu
    if(typeof observation!=='string')return fail('CHOICE_INVALID');
    const previous=asked.decisions.at(-1);
    if(previous)return previous.observation===observation?{...base,...hold(asked)}:fail('QUESTION_ALREADY_ANSWERED');
-   const decision={revision:r.revision+1,question_id:asked.id,parameter:asked.parameter,actor:'human',
+   const decision={revision:r.revision+1,question_id:asked.id,parameter:asked.parameter,actor:operatorActor(),
     scope:observation==='unknown'?'unknown':'source_observation',observation,ref:asked.support_review.ref,
     confirmation:'operator_reported',approval_verified:false,check:'SUPPORT_NOT_PROVED'};
    const updated={...asked,decisions:[decision]};
@@ -593,7 +594,7 @@ export async function humanReview(store,r,a,base,{source,run,repair,local,bindSu
     if(!unknown&&(!selected||selected.decision!=='binding'||selected.ref!==q.operator_review.ref))return fail('ANSWER_SUPPORT_MISMATCH');
     const value=a.observed_value;
     if(value!==undefined&&(!Number.isFinite(value)||value<=0||value>1e6))return fail('ANSWER_VALUE_OR_UNIT');
-    const decision={revision:r.revision+1,question_id:q.id,parameter:q.parameter,actor:'human',
+    const decision={revision:r.revision+1,question_id:q.id,parameter:q.parameter,actor:operatorActor(),
      scope:unknown?'unknown':'source_observation',confirmation:'operator_reported',approval_verified:false,check:unknown?'UNDETERMINED':'OBSERVATION_ONLY',
      ...(!unknown&&{ref:selected.ref,letters:selected.letters}),
      ...(value!==undefined&&{value,unit:q.unit})};
@@ -609,7 +610,7 @@ export async function humanReview(store,r,a,base,{source,run,repair,local,bindSu
    }
    if(a.observed_value!==undefined)return fail('ANSWER_INVALID');
    if(!a.decision)return fail('ANSWER_REQUIRED');
-   const decision={revision:r.revision+1,question_id:q.id,parameter:q.parameter,actor:'human',scope:a.decision,letters:selected?.letters,observations:selected?.observations};
+   const decision={revision:r.revision+1,question_id:q.id,parameter:q.parameter,actor:operatorActor(),scope:a.decision,letters:selected?.letters,observations:selected?.observations};
    if(a.decision==='unknown'){
     if(a.value!==undefined||a.ref!==undefined||a.unit!==undefined)return fail('ANSWER_INVALID');
    }else{

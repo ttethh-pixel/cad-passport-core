@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {link,readFile,rename,unlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {verifiedOperatorActor} from './operator-provenance.mjs';
 
 const memory=new WeakMap();
 const catalogues=new WeakMap();
@@ -40,7 +41,7 @@ export function humanEvidence(record,target){
   q.support_review?.parameters?.some(p=>p.parameter===target.parameter)&&target.refs.includes(q.support_review.ref))&&
   q.drawing_id===record.drawing_id&&q.source_sha256===record.source.sha256).flatMap(q=>{
    const answer=q.decisions?.at(-1);
-   return (answer?.confirmation==='operator_reported'||answer?.actor==='human')&&answer.scope!=='unknown'&&answer.observation!=='does_not_apply'&&
+   return (verifiedOperatorActor(answer?.actor)||answer?.actor===undefined&&answer?.confirmation==='operator_reported')&&answer.scope!=='unknown'&&answer.observation!=='does_not_apply'&&
     (Number.isFinite(answer.value)||typeof answer.ref==='string')?
     [[answer.scope,answer.ref,answer.value,answer.unit,q.view_id]]:[];
  }));

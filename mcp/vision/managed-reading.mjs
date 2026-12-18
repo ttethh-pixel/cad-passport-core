@@ -18,6 +18,7 @@ import {supportForParameter,supportLocator} from './support-options.mjs';
 import {readbackPacket,remainingReadingReviews,scopedReadback,suspiciousReadings} from './reading-recheck.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {passportCheckpoint,readWithSingleRetry} from './passport-recovery.mjs';
+import {operatorActor,verifiedOperatorActor,evaluationReader} from './operator-provenance.mjs';
 
 const scopes=new WeakMap();
 const roles=['size','location','reference','note','unknown','count'];
@@ -166,6 +167,9 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   ready_for_construction:false};
  const ref={drawing_id:record.drawing_id,revision:record.revision};
  const session=record.ocr.managed_reading;
+ if(evaluationReader()&&(['answer_dimension','answer_dimensions','answer_graphics'].includes(a.action)||a.operator_confirmed===true))
+  return {...base,status:'EVALUATION_OPERATOR_REQUIRED',state:'stopped_resumable',fragments:[],
+   instruction:'В этом испытании ответ оператора вводится отдельным процессом после просмотра вырезки.'};
  if(a.action==='submit_readback'){
   if(!checkRevision(passportScope(record),a).ok)return {...base,status:'READBACK_CONTEXT_STALE',fragments:[]};
   const {src}=await source(store,record);
@@ -599,7 +603,7 @@ function answeredDraftQuestion(q,record,mark,support){
  const target={X:'x',Y:'y',Z:'thickness'}[support.axis];
  const decision=q.decisions?.at(-1);
  if(q.resolved||q.parameter!=='draft.'+target||q.drawing_id!==record.drawing_id||q.source_sha256!==record.source.sha256||
-    q.view_id&&q.view_id!==support.view_id||decision?.actor!=='human'||decision.scope!=='binding'||
+    q.view_id&&q.view_id!==support.view_id||!verifiedOperatorActor(decision?.actor)||decision.scope!=='binding'||
     decision.ref!==mark.ref||decision.value!==mark.value||decision.unit!==mark.unit)return false;
  const box=q.view_box??q.box;
  const contacts=support.outer_support?.contacts;
@@ -631,7 +635,7 @@ async function applyCatalogueSupport(store,r,a,base,run,local,question){
    const operatorChoice=item.id===question?.id;
    if(!operatorChoice&&!(prior.length===1&&prior[0]===item))return item;
    const decisions=operatorChoice?[...item.decisions,{revision:r.revision+1,question_id:item.id,parameter:a.parameter,
-    actor:'human',scope:'binding',ref:mark.ref,value:mark.value,unit:mark.unit,confirmation:'selected_support_pair',
+    actor:operatorActor(),scope:'binding',ref:mark.ref,value:mark.value,unit:mark.unit,confirmation:'selected_support_pair',
     approval_verified:true}]:item.decisions;
    return {...item,decisions,resolved:true,validated_revision:r.revision,validated_parameter:a.parameter,validated_support:support.id};
   });
