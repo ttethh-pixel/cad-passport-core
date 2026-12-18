@@ -3,6 +3,7 @@ import {holeDatum144} from './hole-datum144.mjs';
 import {dimensionGraph} from './graph.mjs';
 import {ringArrayProof144} from './ring-array-proof144.mjs';
 import {sleeveStations144,steppedSleeve144} from './stepped-sleeve144.mjs';
+import {threadedPlateGeometry} from './thread-geometry.mjs';
 
 const explanations={
  AMBIGUOUS_SOURCE:'Для параметра передано несколько исходных надписей.',
@@ -55,7 +56,7 @@ export function dimensionBindingEvidence(record,analysis,geometry,marks,src){
  const ir=record.body.passport.engineering,proofs={};
  const locationIds=new Set(record.audit.issues.filter(i=>i.code==='DIM_ROLE_NOT_SIZE'&&i.role==='location').map(i=>i.candidate_id));
  const [stock,cut]=Array.isArray(ir?.construction)?ir.construction:[];
- const locationGraph=stock?.type==='block'&&cut?.type==='hole'&&cut.axis==='Z'&&cut.through===true&&
+ const locationGraph=stock?.type==='block'&&['hole','thread_hole'].includes(cut?.type)&&cut.axis==='Z'&&cut.through===true&&
   ir.construction.length===2&&locationIds.size&&analysis.edges.length+locationIds.size<=500
   ?dimensionGraph(record,src,geometry,{includeLocations:true,locationIds}):undefined;
  return {proofs,bindings:ir?verifyDimensionBindings(record,analysis,geometry,marks,src,proofs,undefined,locationGraph):[]};
@@ -65,6 +66,11 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src,proofs={
  const {passport,features}=record.body,ir=passport.engineering;
  if(!record.ocr?.geometry_review||!ir)return [];
  const parameters=new Map(features.flatMap(f=>Object.entries(f.parameters).map(([key,p])=>[f.id+'.'+key,{p,f}])));
+ const threadCut=Array.isArray(ir.construction)?ir.construction[1]:undefined;
+ const savedThread=record.ocr.managed_reading?.thread_geometry_review;
+ const threadProof=threadCut?.type==='thread_hole'&&savedThread?.source_sha256===record.source.sha256&&locationGraph&&
+  threadedPlateGeometry(record,{...savedThread.original_draft,views:passport.views},geometry,locationGraph,src);
+ const typedThread=threadProof?.kind==='thread_geometry_proved'?threadProof.thread:undefined;
  const errors=[];
  const issue=(parameter,reason,ids=[],expected=[])=>{
   const candidates=[...new Set([...ids,...expected.map(ref=>ref.split('.')[0])])].map(id=>{
@@ -77,7 +83,7 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src,proofs={
    question:'Какой размер подтверждает '+parameter+' и где находятся его опоры? '+explanations[reason]});
  };
  const refs=new Map();
- for(const [key,{p}] of parameters){
+ for(const [key,{p,f}] of parameters){
   if(only&&key!==only)continue;
   const ids=p.candidate_ids??[];
   if(ids.length!==1){
@@ -86,6 +92,12 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src,proofs={
    continue;
   }
   if(p.status!=='confirmed')continue;
+  if(key===threadCut?.feature_id+'.designation'&&threadCut?.type==='thread_hole'){
+   if(!typedThread||p.unit!=='designation'||p.value!==typedThread.raw||p.source_ref!==typedThread.source_ref||
+      !isDeepStrictEqual(p.source_box,typedThread.box)||!isDeepStrictEqual(f.thread,threadCut.thread))
+    issue(key,'SOURCE_VALUE_UNIT_OR_FIELD',ids);
+   continue;
+  }
   const field=sourceField(key);
   const options=marks.filter(m=>m.candidate_id===ids[0]&&unitOf(p.unit)===m.unit&&close(p.value,m.value)&&
    (field===null?['value','depth'].includes(m.field):field===m.field)&&
@@ -119,6 +131,24 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src,proofs={
  const [stock,cut]=ops;
  const views=passport.views;
  const envelope=Array.isArray(size)&&size.length===3&&size.every(n=>Number.isFinite(n)&&n>0);
+ if(ops.length===2&&stock.type==='block'&&cut.type==='thread_hole'){
+  const designation=parameters.get(cut.feature_id+'.designation')?.p;
+  const fields=['type','side','nominal_diameter_mm','pitch_mm','fit','through','standard','source_ref'];
+  const valid=typedThread&&cut.axis==='Z'&&cut.through===true&&designation?.status==='confirmed'&&
+   designation.source_ref===typedThread.source_ref&&designation.value===typedThread.raw&&
+   fields.every(k=>cut.thread?.[k]===typedThread[k])&&centredDatum(ir,stock,threadProof.view_id,threadProof.coordinates);
+  for(const [i,axis] of ['X','Y','Z'].entries())check(stock.size?.[i],valid?threadProof.stock_refs[i]:undefined,stock.feature_id+'.size.'+axis,'OUTER_SUPPORT_MISMATCH');
+  for(const [i,axis] of ['X','Y'].entries())check(cut.center?.[i],valid?threadProof.coordinates[i].expression:undefined,cut.feature_id+'.center.'+axis,'CENTRE_AXIS_OR_DATUM_MISMATCH');
+  if(!valid)issue(cut.feature_id+'.designation','BORE_RIM_MISMATCH',designation?.candidate_ids??[]);
+  if(valid&&!errors.length){
+   proofs.thread=threadProof;
+   proofs.plate_basis_verified=true;
+   proofs.coordinate_locations=threadProof.coordinates.flatMap((c,i)=>{
+    const k=leaves(cut.center[i]).find(key=>refs.get(key)===c.offset_ref);
+    return k?[{parameter:k,candidate_id:c.offset_ref,view_id:threadProof.view_id,axis:c.axis.toUpperCase(),from:c.from,expression:c.expression}]:[];
+   });
+  }
+ }
  if(ops.length===2&&stock.type==='block'&&cut.type==='hole'&&cut.axis==='Z'&&cut.through===true){
   const draft={size_mm:size,ops:[['block'],['hole']]};
   let proof=envelope&&holeDatum144(draft,graph,geometry,marks,views,src);

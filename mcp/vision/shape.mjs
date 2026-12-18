@@ -1,4 +1,5 @@
 import {bindThreads} from './scenario-trace.mjs';
+import {isDeepStrictEqual} from 'node:util';
 import {parseMark} from './batch.mjs';
 import {semantics} from './layers.mjs';
 import {center,contains} from './regions.mjs';
@@ -97,7 +98,7 @@ export function catalogue(record){
  }
  return result;
 }
-const arities={block:[3],cylinder:[2],ring:[3],turn:[1],profile:[2,3],hole:[3,4],blind:[5,6],
+const arities={block:[3],cylinder:[2],ring:[3],turn:[1],profile:[2,3],hole:[3,4],thread_hole:[3,4],blind:[5,6],
  pattern:[5,6],pocket:[3],boss:[3],pad:[5]};
 const roles={block:['x','y','z'],cylinder:['diameter','height'],ring:['outer','inner','height']};
 function command(raw){
@@ -115,7 +116,7 @@ export function namedDimensions(size){
  return ['x','y','z'].map(k=>size[keys.find(name=>name.toLowerCase()===k)]);
 }
 
-export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions=[],sourceViewProofs=[]){
+export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions=[],sourceViewProofs=[],threadProof){
  if(object(draft?.size_mm))draft={...draft,size_mm:namedDimensions(draft.size_mm)};
  const {ops,size_mm,datum,description}=draft??{};
  expect(Array.isArray(ops)&&ops.length&&ops.length<=32,'ops: 1–32 operations required');
@@ -136,7 +137,9 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
  for(const [i,e] of evidence.entries()){
   expect(object(e)&&text(e.ref),'evidence['+i+'].ref required');
   expect(Number.isSafeInteger(e.op)&&e.op>=1,'evidence['+i+'].op expects an operation number starting at 1');
-  if(e.op>ops.length||!byId.has(e.ref))problem('UNKNOWN_EVIDENCE',e.op,{ref:e.ref,row:i+1});
+  const threadEvidence=threadProof?.kind==='thread_geometry_proved'&&threadProof.source_sha256===record.source.sha256&&
+   e.ref===threadProof.thread.source_ref&&ops[e.op-1]?.[0]==='thread_hole';
+  if(e.op>ops.length||!byId.has(e.ref)&&!threadEvidence)problem('UNKNOWN_EVIDENCE',e.op,{ref:e.ref,row:i+1});
  }
  const views=graphics.views.map(v=>{
   const selected=declared.get(v.id);
@@ -172,7 +175,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
    // The model may name the coordinate itself. Only resolve that alias when
    // its exact source occurs once in this operation; never match by a nominal.
    const coordinate=/^c([xy])(?:_\d+)*$/.exec(name);
-   const coordinateAlias=coordinate&&['hole','blind','pattern','pad'].includes(type)&&refs.get(value)===1?
+   const coordinateAlias=coordinate&&['hole','thread_hole','blind','pattern','pad'].includes(type)&&refs.get(value)===1?
     [coordinate[1],'c'+coordinate[1],key(coordinate[1]),key('c'+coordinate[1])]:[];
    const entries=evidence.filter(e=>e.ref===value&&e.op===index+1&&
     (e.parameter===undefined||e.parameter===name||e.parameter===key(name)||coordinateAlias.includes(e.parameter)));
@@ -184,7 +187,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
    // The full centered stock dimension is an existing source inside an
    // explicit offset-from-edge expression. Reuse its checked reading only;
    // the independent coordinate/base and final engineering checks still run.
-   if(!entries.length&&index===1&&ops[0][0]==='block'&&type==='hole'&&(p[3]??'Z')==='Z'&&coordinate&&refs.get(value)===1&&
+   if(!entries.length&&index===1&&ops[0][0]==='block'&&['hole','thread_hole'].includes(type)&&(p[3]??'Z')==='Z'&&coordinate&&refs.get(value)===1&&
       !evidence.some(e=>e.op===index+1&&e.ref===value)){
     const field=coordinate[1],expression=p[field==='x'?1:2];
     const half=Array.isArray(expression)&&expression[0]==='sub'&&expression.length===3?
@@ -269,6 +272,22 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
     if(type==='boss')span=null;
    }
    profiles.push(spec);
+  }else if(type==='thread_hole'){
+   const proof=threadProof,thread=proof?.thread;
+   expect(proof?.kind==='thread_geometry_proved'&&proof.source_sha256===record.source.sha256&&proof.feature_id===id&&
+    thread.source_ref===p[0]&&(p[3]??'Z')==='Z'&&proof.coordinates.every((c,i)=>isDeepStrictEqual(c.expression,p[i+1]))&&
+    isDeepStrictEqual(ops[0].slice(1),proof.stock_refs),'THREAD_GEOMETRY_PROOF_REQUIRED');
+   const rows=evidence.filter(e=>e.op===index+1&&e.ref===p[0]);
+   expect(rows.length===1&&rows[0].checked===true&&rows[0].view===proof.view_id,'THREAD_SOURCE_EVIDENCE_REQUIRED');
+   const t={feature_id:id,source_ref:thread.source_ref,type:thread.type,nominal_diameter_mm:thread.nominal_diameter_mm,pitch_mm:thread.pitch_mm,
+    fit:thread.fit,side:thread.side,through:true,...(thread.standard&&{standard:thread.standard})};
+   const req='r_'+id+'_designation',locator='Резьбовая выноска на окружности отверстия и сквозной проход на разрезе';
+   f.thread=t;f.required.push('designation');f.parameters.designation={value:thread.raw,unit:'designation',status:'confirmed',
+    candidate_ids:[thread.source_ref],source_ref:thread.source_ref,source_box:thread.box,locator,note:thread.raw,requirement_ids:[req]};
+   requirements.push({id:req,feature_id:id,description:locator,box:thread.box,expected_value:thread.raw});
+   links.push({parameter:key('designation'),ref:thread.source_ref,confirmed:true});
+   op.type='thread_hole';op.thread=t;op.axis='Z';op.through=true;op.center=[scalar(p[1],'cx'),scalar(p[2],'cy')];
+   f.view_ids.push(proof.view_id,proof.section.view_id);
   }else{
    op.type=type==='pattern'?'pattern':'hole';
    op.diameter=scalar(p[0],'diameter');

@@ -138,6 +138,16 @@ export function compile(record,ir){
     combine(cylinder(diameter,pad.length,pad.center),'Unite');
     box[2]=pad.extent;
     padChecks.push(pad.check);
+   }else if(type==='thread_hole'){
+    const designation=f.feature_id+'.designation',p=values.get(designation),thread=f.thread;
+    demand(p?.status==='confirmed'&&p.unit==='designation'&&typeof p.value==='string'&&thread?.side==='internal'&&
+     positive(thread.nominal_diameter_mm)&&positive(thread.pitch_mm)&&thread.through===true&&f.through===true&&f.axis==='Z','THREAD_INTENT_INVALID');
+    used.add(designation);active.add(designation);
+    const pt=vector(f.center,2),radius=thread.nominal_diameter_mm/2;
+    if(pt.some((v,i)=>v-radius<=box[i][0]||v+radius>=box[i][1])||!inMaterial(...pt,radius))issue('HOLE_OUTSIDE',pt);
+    // A typed thread intent has no executable substitute. Even the preceding
+    // stock operation must not leave the compiler as an accepted partial plan.
+    issue('THREAD_NATIVE_FIT_UNSUPPORTED',f.feature_id);
    }else if(['hole','pattern'].includes(type)){
     if(type==='hole'&&(f.count!==undefined||f.pcd!==undefined))issue('USE_PATTERN',f.feature_id);
     const axis=f.axis??'Z',k=axes.indexOf(axis),plane=[0,1,2].filter(i=>i!==k);

@@ -1,5 +1,6 @@
 import {dimensionGraph} from './graph.mjs';
 import {operatorSourceViews} from './source-view-proof.mjs';
+import {reviewThreadGeometry} from './thread-geometry-review.mjs';
 import {verifyDimensionBindings,dimensionBindingEvidence} from './dimension-bindings.mjs';
 import {repairInventoryCircle} from './inventory-repair.mjs';
 import {reviewRasterInventory,currentRasterInventory} from './inventory-raster-review.mjs';
@@ -127,7 +128,7 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   if(issued.resume_token)scopes.set(store,{id:record.drawing_id});
   return issued;
  }
- if(!['open','resume','next','submit','submit_readback','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory','review_datum','answer_datum','review_inventory','review_gap','answer_gap'].includes(a.action))
+ if(!['open','resume','next','submit','submit_readback','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory','review_datum','answer_datum','review_inventory','review_gap','answer_gap','review_thread_geometry'].includes(a.action))
   return stateCode('READING_ACTION_REQUIRED','Укажи действие для текущего сеанса.');
  let state=scopes.get(store);
  const explicit=a.action==='open'||a.action==='resume';
@@ -187,6 +188,10 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   const graph=dimensionGraph(record,context.src,g,{includeLocations:true});
   const check=()=>dimensionBindingEvidence(record,dimensionGraph(record,context.src,g),g,marks,context.src);
   return reviewRasterInventory(store,record,a,base,context.src,check,g,graph);
+ }
+ if(a.action==='review_thread_geometry'){
+  const context=await source(store,record),g=await drawing(context);
+  return reviewThreadGeometry(store,record,a,base,context.src,g);
  }
  if(['review_gap','answer_gap'].includes(a.action)){
   if(!checkRevision(passportScope(record),a).ok)return {...base,status:'GAP_QUESTION_STALE',fragments:[]};

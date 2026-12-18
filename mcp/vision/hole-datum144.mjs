@@ -7,7 +7,7 @@ const phase=(p,min,max)=>p>min+5&&p<max-5;
 const usable=edge=>edge.line?.extensions.every(Boolean)&&edge.mm>0&&edge.kind==='linear'&&
  !edge.flags.some(f=>['SCALE_OUTLIER','CHECK_ALTERNATE_LINE'].includes(f));
 
-function closedStockEnvelope(edges,view,width,height){
+export function closedStockEnvelope(edges,view,width,height){
  const axes=['x','y'].map((axis,i)=>edges.filter(e=>e.view_id===view&&e.line?.axis===axis&&usable(e)&&
   e.role!=='location'&&e.mm===[width,height][i]));
  if(axes.some(rows=>rows.length!==1))return null;

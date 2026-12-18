@@ -41,10 +41,25 @@ export function traceScenario(record,ir,trace){
  const features=record.body.features,ops=ir?.construction??[];
  for(const source of sources){
   const matches=features.filter(f=>f.thread?.source_ref===source.source_ref);
-  if(source.unsupported||matches.length!==1)error('THREAD_SOURCE_UNBOUND',matches[0]?.id,[source.source_ref]);
+  const intent=matches.length===1&&ops.some(o=>o.feature_id===matches[0].id&&o.type==='thread_hole');
+  if(matches.length!==1||source.unsupported&&!intent)error('THREAD_SOURCE_UNBOUND',matches[0]?.id,[source.source_ref]);
  }
  for(const f of features){
   const linked=trace.filter(t=>t.feature_id===f.id);
+  const intent=ops.find(o=>o.feature_id===f.id&&o.type==='thread_hole');
+  if(intent){
+   const source=sources.find(s=>s.source_ref===f.thread?.source_ref);
+   const fields=['type','nominal_diameter_mm','pitch_mm','fit','side','through','standard'];
+   if(!source||!isDeepStrictEqual(f.thread,intent.thread)||fields.some(k=>source[k]!==f.thread[k])||
+      f.parameters.designation?.value!==source.raw)error('THREAD_SOURCE_MISMATCH',f.id,[f.thread?.source_ref]);
+   else{
+    operations.push({operation:'internal_metric_thread',...f.thread,axis:intent.axis,center:intent.center,execution:'blocked'});
+    if(source.missing_fields?.length)error('THREAD_FIELDS_MISSING',f.id,source.missing_fields);
+    error('THREAD_PILOT_UNVERIFIED',f.id,['pilot_diameter_mm']);
+    error('THREAD_NATIVE_FIT_UNSUPPORTED',f.id,['fit','target_face','readback']);
+   }
+   continue;
+  }
   if(f.thread&&features.filter(x=>x.id===f.id).length!==1)error('DUPLICATE_FEATURE',f.id);
   if(!linked.length||linked.some(t=>!t.steps.length))error('FEATURE_OPERATION_MISSING',f.id);
   for(const key of f.required??[]){
