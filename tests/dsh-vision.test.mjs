@@ -26,12 +26,23 @@ test('overlapping original-scale tiles cover edges and preserve coordinates',()=
   assert.throws(()=>project([0,0,99,99],[10,10,8,9]));
 });
 
-test('Addressed readings save unambiguous rows, preserve small text and reject stale tickets',async t=>{
+for(const compact of [false,true])test(`${compact?'Compact':'Normal'} profile saves addressed readings and rejects stale tickets`,async t=>{
   const dir=await mkdtemp(path.join(os.tmpdir(),'tflex-addressed-'));
   const client=new McpClient(fileURLToPath(new URL('../mcp/engineer-server.mjs',import.meta.url)),
-    {env:{TFLEX_ASSISTANT_DATA:dir,TFLEX_BRIDGE_DATA:dir,TFLEX_EARLY_ZONES:'0'},args:['--dsh-vision']});
+    {env:{TFLEX_ASSISTANT_DATA:dir,TFLEX_BRIDGE_DATA:dir,TFLEX_EARLY_ZONES:compact?'1':'0'},
+     args:[compact?'--dsh-compact-passport':'--dsh-vision']});
   t.after(async()=>{client.close();await rm(dir,{recursive:true,force:true});});
-  await client.initialize();
+  const init=await client.initialize();
+  const tools=(await client.request('tools/list')).tools;
+  if(compact){
+    assert.equal(tools.length,4);
+    assert(Buffer.byteLength(init.instructions)<1500);
+    assert(Buffer.byteLength(JSON.stringify(tools))<25000);
+    const help=await client.tool('tflex_get_building_instructions');
+    assert(Buffer.byteLength(help.instructions)<3500);
+    const denied=await client.request('tools/call',{name:'tflex_build_cad_package',arguments:{}});
+    assert.equal(denied.structuredContent.error.message,'TOOL_UNAVAILABLE_IN_COMPACT_PASSPORT_PROFILE');
+  }else assert(tools.length>100);
   const image=new PNG({width:440,height:240});image.data.fill(255);
   const glyph=['01110','11011','00011','00110','01100','11000','11111'];
   for(const [left,scale] of [[45,4],[120,4],[195,4],[270,3],[345,4]]){
@@ -44,6 +55,10 @@ test('Addressed readings save unambiguous rows, preserve small text and reject s
   const call=(action,args)=>client.tool('tflex_passport_reading',{action,...args});
   const first=await call('next');
   assert.equal(first.items.length,4);
+  if(compact){
+    assert.equal(first.zone_review,undefined);
+    assert.deepEqual(first.fragments.map(item=>item.label_id),first.items.map(item=>item.label_id));
+  }
   const [a,b,c,d]=first.items.map(item=>item.label_id);
   const mixed=await call('submit',{ticket:first.ticket,readings:[[d,'2'],[b,'8'],[b,'9'],[a,'2']]});
   assert.equal(mixed.saved_rows,2);
@@ -60,8 +75,25 @@ test('Addressed readings save unambiguous rows, preserve small text and reject s
   assert.equal(legacy.saved_rows,1);
   assert(legacy.items.some(item=>item.label_id===c));
   assert.equal(legacy.ready_for_construction,false);
-  const status=await client.tool('tflex_analysis_status',{drawing_id:fresh.drawing_id,revision:legacy.revision});
-  assert(status.pending.length>0);
+  if(!compact){
+    const status=await client.tool('tflex_analysis_status',{drawing_id:fresh.drawing_id,revision:legacy.revision});
+    assert(status.pending.length>0);
+    return;
+  }
+  let complete=legacy;
+  for(let batch=0;batch<5&&['READING_ROWS','READING_REPAIR_ROW'].includes(complete.status);batch++){
+    complete=await call('submit',{ticket:complete.ticket,readings:complete.items.map(item=>[item.label_id,'2'])});
+    assert(complete.saved_rows>0);
+  }
+  assert.match(complete.status,/^ZONE_(BATCH_)?REQUIRED$/);
+  assert(complete.remaining>0);
+  assert.equal(complete.ready_for_construction,false);
+  const ge=await client.tool('tflex_shape_evidence',{drawing_id:fresh.drawing_id,revision:complete.revision,draft:{}});
+  assert.equal(ge.status,'GEOMETRY_PREVIEW');
+  assert.equal(ge.revision,complete.revision);
+  assert.equal(ge.ready_for_construction,false);
+  assert.deepEqual(ge.continuation.arguments,{action:'coverage'});
+  assert(Array.isArray(ge.datum_candidates));
 });
 
 test('Harness stdio returns actual images, records revisions, keeps conflicts and never starts CAD',async t=>{

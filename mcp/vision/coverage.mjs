@@ -1,11 +1,11 @@
 import {effectiveReadings,numericGraphicsDispositions} from '../reading-source.mjs';
 import {PNG} from 'pngjs';
-import {createHash} from 'node:crypto';
 import {tiles} from '../vision-sweep.mjs';
 import {dimensions} from './graphics.mjs';
 import {coverage116} from './recheck116.mjs';
 import {center,contains,clip,cropTransform,labelCrop,valid} from './regions.mjs';
-import {parseMark,mapRows} from './batch.mjs';
+import {parseMark,mapRows,compactReading,rotatedReadingFrame} from './batch.mjs';
+import {captionsNearEndpoint} from './detail-target.mjs';
 import {catalogue} from './shape.mjs';
 import {evidenceKey} from './human-review.mjs';
 import {dimensionGraph} from './graph.mjs';
@@ -14,6 +14,9 @@ import {inventoryRepairIsCurrent} from './inventory-repair.mjs';
 import {repairedClaim} from './claim-repair.mjs';
 import {numericArrowProof,numericGraphicsQuestion,classifyNumericGraphics} from './numeric-graphics-review.mjs';
 import {confirmedMetadata,confirmMetadata} from './sheet-metadata.mjs';
+import {applyInventory,inventoryStatuses} from './feature-inventory.mjs';
+import {provedGraphicsExclusions,repeatedObservations} from './evidence-identity.mjs';
+import {coverageTicket,readingRequest} from './passport-next.mjs';
 
 const zoneFeatureKinds=['cavity','section','profile','hole','other'];
 export const zoneFeatureKindHint='Допустимые visible.kind: '+zoneFeatureKinds.join(', ')+'. Рамку листа и вспомогательную графику описывай в observation.';
@@ -130,6 +133,13 @@ export function semantic(r,m=r.ocr?.managed_reading?.coverage){
  if(!m.complete||m.zones.some(z=>z.status==='pending'))issues.push({code:'ZONE_SWEEP_PENDING'});
  for(const z of m.zones)if(z.status==='unreadable'||z.status==='excluded'&&!z.reason?.trim())issues.push({code:'ZONE_UNRESOLVED',zone:z.id});
  const callouts=ledger(r,m);
+ for(const [label_id,observations] of Object.entries(m.addressed_readbacks??{})){
+  const observation=observations.at(-1);
+  if(observation?.status==='READBACK_CONFLICT'&&observation.source_sha256===r.source.sha256&&
+     callouts.some(l=>l.id===label_id&&key(l.box)===key(observation.box)&&
+      l.readings.some(row=>row.source===observation.ref&&row.raw===observation.original)))
+   issues.push({code:'READBACK_CONFLICT',id:label_id,ref:observation.ref,box:observation.box,view_id:observation.view_id});
+ }
  for(const l of callouts){
   if(l.readings.some(t=>t.thread)){
    if(!r.body.features.some(f=>f.thread?.source_ref===l.readings[0].source))issues.push({code:'THREAD_SOURCE_UNBOUND',id:l.id,zone:l.zone});
@@ -150,12 +160,15 @@ export function semantic(r,m=r.ocr?.managed_reading?.coverage){
   }
   if(l.status==='disputed')issues.push({code:'UNRESOLVED_CALLOUT',id:l.id,zone:l.zone});
  }
+ const duplicates=new Set(repeatedObservations(r,m).map(row=>row.id));
+ const exclusions=m.evidence.some(row=>row.status==='excluded')?provedGraphicsExclusions(r,m):new Set();
  for(const e of m.evidence){
-  if(e.status==='excluded'&&e.reason?.trim())continue;
+  if(duplicates.has(e.id)||e.status==='excluded'&&exclusions.has(e.id))continue;
   const f=r.body.features.find(f=>f.id===e.feature_id);
   const current=inventoryRepairIsCurrent(r,m,e);
   if(e.status!=='linked'||!f||!current||!f.view_ids.some(id=>r.body.passport.views.some(v=>v.reviewed&&v.id===id&&contains(v.box,center(e.box)))))
-   issues.push({code:'UNACCOUNTED_FEATURE',id:e.id,zone:e.zone,status:e.status,...(!current&&{reason:'FEATURE_LINK_STALE'})});
+   issues.push({code:'UNACCOUNTED_FEATURE',id:e.id,zone:e.zone,status:e.status,
+    ...(e.status==='excluded'?{reason:'EXCLUSION_PROOF_REQUIRED'}:!current?{reason:'FEATURE_LINK_STALE'}:{})});
  }
  const metadata=confirmedMetadata(r,m);
  for(const id of new Set(m.metadata_dispositions?.map(note=>note.label_id)??[])){
@@ -302,12 +315,12 @@ export function earlyZoneFrame(src,m,packet){
   ...packet.flatMap((item,i)=>details(src,item,labels[i],m))
  ]};
 }
-export async function zones(store,r,a,base,src,found,g){
+export async function zones(store,r,a,base,src,found,g,supportReview){
  const session=r.ocr.managed_reading;
  const m=structuredClone(session.coverage??mapSheet(r,src,found,g));
  const fail=status=>({...base,status,fragments:[]});
  if(m.sha256!==r.source.sha256)return fail('COVERAGE_SOURCE_CHANGED');
- const ticket=createHash('sha256').update(JSON.stringify([session.token,r.revision,m.sha256,'zones'])).digest('hex').slice(0,24);
+ const ticket=coverageTicket(r);
  const frame=process.env.TFLEX_ZONE_BATCH!=='0'&&coverageFrame(src,m.zones);
  const writing=['zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','confirm_metadata'].includes(a.action);
  const currentProgress=async()=>{
@@ -316,12 +329,21 @@ export async function zones(store,r,a,base,src,found,g){
  };
  const staleProgress=async()=>{
   const latest=await currentProgress();
-  return {...latest,status:'COVERAGE_STALE',next_status:latest.status};
+  return {...latest,status:'COVERAGE_STALE',next_status:latest.status,
+   ...(a.action==='inventory'&&latest.status==='COVERAGE_RECORDED'&&{
+    next:{action:'inventory',ticket:latest.ticket,revision:latest.revision},
+    continuation:readingRequest({action:'inventory',ticket:latest.ticket,revision:latest.revision},['entries or claims']),
+    instruction:'Запись не выполнена. Сверь id с текущим evidence и повтори только нужные строки с ticket и revision из next.'})};
  };
- if(writing&&a.ticket!==ticket)return staleProgress();
- let zoneResult;
+ const reviewAlias=['zone_batch','zone_submit'].includes(a.action)?a.zone_review_ticket:undefined;
+ if(writing&&((a.ticket??reviewAlias)!==ticket||reviewAlias!==undefined&&reviewAlias!==ticket))return staleProgress();
+ if(['zone_detail','zone_resolve'].includes(a.action)&&(
+    a.revision!==undefined&&a.revision!==r.revision||a.drawing_id!==undefined&&a.drawing_id!==r.drawing_id||
+    a.source_sha256!==undefined&&a.source_sha256!==r.source.sha256))return staleProgress();
+ let zoneResult,inventory;
  let graphics,numeric,metadata;
- let recovered=[];
+ let recovered=[],readingObservation;
+ let addressedReadback;
  if(a.action==='confirm_metadata'){
   metadata=confirmMetadata(r,m,src,a);
   if(metadata.status!=='METADATA_CONFIRMED'||metadata.cached)return {...base,ticket,...metadata,fragments:[]};
@@ -356,34 +378,107 @@ export async function zones(store,r,a,base,src,found,g){
    q.evidence_key===evidenceKey(r,q);
  });
  const needsDetail=entry=>entry?.status==='disputed'||!!conflict(entry);
+ const detailTarget=a.label_id??m.active_detail?.label_id;
+ const singleFrames=id=>{
+  const images=contextual(src,found,m,id);
+  const item=found.find(l=>l.id===id);
+  if(!item)return images;
+  const tight=images.find(f=>f.purpose==='detail')??{...labelCrop(src,item),purpose:'detail'};
+  return [tight,...rotatedReadingFrame(src,m,item,tight),...images.filter(f=>f.purpose!=='detail')];
+ };
+ if(a.action==='frame'){
+  let fragments=singleFrames(a.label_id);
+  if(a.label_id===undefined&&a.view_box!==undefined){
+   try{fragments=[{purpose:'support_review',...window(src,a.view_box)}];}
+   catch{return fail('DETAIL_BOX_INVALID');}
+  }
+  return fragments.length?{...base,ticket,status:'READING_FRAME',label_id:a.label_id,fragments}:fail('DETAIL_TARGET_UNKNOWN');
+ }
+ const redirect=entry=>{
+  const label=m.labels.find(l=>l.id===entry.id);
+  if(!label||entry.readings.some(row=>row.raw!=='?')||conflict(entry))return;
+  const alternatives=captionsNearEndpoint(m,label);
+  if(!alternatives.length)return;
+  const targets=ledger(r,m).filter(l=>alternatives.includes(l.id)&&needsDetail(l));
+  return {...base,ticket,status:'DETAIL_TARGET_REQUIRED',
+   detail_options:targets.map(target=>({label_id:target.id,box:target.box})),
+   ...(targets.length===1&&{next:{action:'zone_detail',ticket,label_id:targets[0].id}}),
+   instruction:targets.length===1?'Рамка находится у конца размерной линии. Запроси отдельную вырезку предложенной надписи. Ответ не записан.':
+    'У конца размерной линии нельзя однозначно выбрать непрочитанную надпись. Проверь предложенные рамки в контексте или оставь вопрос. Ответ не записан.',
+   fragments:targets.length===1?singleFrames(targets[0].id):contextual(src,found,m,entry.id)};
+ };
  if(a.action==='zone_resolve'){
-  const entry=ledger(r,m).find(l=>l.id===a.label_id);
-  if(!entry||!m.retries.includes(entry.id)||m.responses?.[entry.id]||!needsDetail(entry))return fail('RECHECK_NOT_REQUIRED');
+  const entry=ledger(r,m).find(l=>l.id===detailTarget);
+  const addressed=m.active_detail?.ref&&m.active_detail.label_id===entry?.id?m.active_detail:undefined;
+  if(!entry||!addressed&&(!m.retries.includes(entry.id)||m.responses?.[entry.id]||!needsDetail(entry)))return fail('RECHECK_NOT_REQUIRED');
+  const alternative=redirect(entry);
+  if(alternative)return alternative;
+  const raw=a.readings??a.rows;
+  const compact=raw?.length===1&&Array.isArray(raw[0])?raw[0]:undefined;
+  const savedFrame=m.detail_frames?.[entry.id];
+  const pin=m.active_detail;
+  if(!savedFrame||savedFrame.source_sha256!==r.source.sha256||key(savedFrame.box)!==key(entry.box)||
+     (pin?pin.revision!==r.revision||pin.label_id!==entry.id:a.label_id===undefined||savedFrame.revision!==r.revision))
+   return {...fail('DETAIL_FRAME_REQUIRED'),ticket,next:{action:'zone_detail',ticket,label_id:entry.id,...(addressed&&{ref:addressed.ref})}};
+  const invalid=()=>({...fail('INVALID_DETAIL_ROW'),ticket,detail:{label_id:entry.id,box:entry.box},
+   instruction:'Верни zone_resolve с этим ticket и text: прочитанная строка или "?". Рамка уже закреплена.'});
+  if(a.text!==undefined&&raw!==undefined||a.readings!==undefined&&a.rows!==undefined||
+     compact&&(compact[0]!==entry.id||compact.length<2||compact.length>3))return invalid();
+  const rows=a.text!==undefined?[compactReading(a.text)]:compact?[compactReading(compact[1],compact[2])]:raw;
   let row;
-  try{[row]=mapRows([entry],a.rows)}catch{return fail('INVALID_DETAIL_ROW')}
-  m.responses??={};
-  const q=conflict(entry);
-  const frame=m.detail_frames?.[entry.id];
-  m.responses[entry.id]={before:entry.readings,text:row.text,role:row.role,revision:r.revision,kind:row.kind,
-   ...(frame&&{label_id:entry.id,source_sha256:r.source.sha256,box:entry.box,frame_revision:frame.revision}),
-   ...(q&&{question_id:q.id,source_ref:q.operator_review.ref,kind:row.kind,source_sha256:r.source.sha256,
-    view_id:q.view_id,box:entry.box,review_only:true})};
-  if(entry.readings.length===1&&entry.readings[0].raw==='?'&&row.mark?.value_mm>0&&['size','location'].includes(row.role)&&!r.body.ignored_ids?.includes(entry.readings[0].source)){
-   recovered=[{text:row.text,kind:row.kind,role:row.role,detected:true,box:entry.box}];
-   const c=r.ocr.candidates.find(c=>c.id===entry.readings[0].source);
-   if(c.kind!=='note'||c.source!=='model_vision')return fail('UNSAFE_RECOVERY');
-   m.callouts=ledger({...r,ocr:{...r.ocr,candidates:r.ocr.candidates.map(x=>x===c?{...x,...recovered[0]}:x)}},m);
+  try{[row]=mapRows([entry],rows)}catch{return invalid()}
+  if(addressed){
+   if((a.ref!==undefined&&a.ref!==addressed.ref)||!entry.readings.some(r=>r.source===addressed.ref&&r.raw===addressed.original))return invalid();
+   const {revision,ref,original,view_id}=addressed;
+   const status=row.text===original?'SUPPORT_REVIEW_REQUIRED':'READBACK_CONFLICT';
+   addressedReadback={status,ref,original,observed:row.text,label_id:entry.id,box:entry.box,view_id,
+    source_sha256:r.source.sha256,frame_revision:revision};
+   m.addressed_readbacks??={};
+   m.addressed_readbacks[entry.id]=[...(m.addressed_readbacks[entry.id]??[]),addressedReadback];
+   delete m.active_detail;
+  }else{
+   m.responses??={};
+   const q=conflict(entry);
+   const frame=m.detail_frames?.[entry.id];
+   m.responses[entry.id]={before:entry.readings,text:row.text,role:row.role,revision:r.revision,kind:row.kind,
+    ...(frame&&{label_id:entry.id,source_sha256:r.source.sha256,box:entry.box,frame_revision:frame.revision}),
+    ...(q&&{question_id:q.id,source_ref:q.operator_review.ref,kind:row.kind,source_sha256:r.source.sha256,
+     view_id:q.view_id,box:entry.box,review_only:true})};
+   if(entry.readings.length===1&&entry.readings[0].raw==='?'&&row.mark?.value_mm>0&&['size','location'].includes(row.role)&&!r.body.ignored_ids?.includes(entry.readings[0].source)){
+    recovered=[{text:row.text,kind:row.kind,role:row.role,detected:true,box:entry.box}];
+    const c=r.ocr.candidates.find(c=>c.id===entry.readings[0].source);
+    if(c.kind!=='note'||c.source!=='model_vision')return fail('UNSAFE_RECOVERY');
+    readingObservation={label_id:entry.id,ref:c.id,box:entry.box,text:row.text,zone_id:entry.zone,
+     source_sha256:r.source.sha256};
+    m.callouts=ledger({...r,ocr:{...r.ocr,candidates:r.ocr.candidates.map(x=>x===c?{...x,...recovered[0]}:x)}},m);
+   }
   }
  }
  if(a.action==='zone_detail'){
   if(!m.complete)return fail('ZONE_SWEEP_PENDING');
   const entry=ledger(r,m).find(l=>l.id===a.label_id);
-  if(!needsDetail(entry)||m.retries.includes(a.label_id))return fail('RECHECK_NOT_REQUIRED');
-  m.retries.push(a.label_id);
+  let addressed;
+  if(a.ref!==undefined){
+   const c=entry?.readings.length===1&&entry.readings.find(row=>row.source===a.ref&&row.status==='accepted_reading');
+   const scoped=(supportReview?.support_options??[]).filter(option=>option.ref===a.ref);
+   if(!c||supportReview?.revision!==r.revision)return fail('READBACK_TARGET_MISMATCH');
+   const missing=(supportReview.support_missing??[]).some(row=>row.ref===a.ref);
+   if(!missing&&(!scoped.length||scoped.length===1&&scoped[0].status==='candidate'))return fail('RECHECK_NOT_REQUIRED');
+   const prior=m.addressed_readbacks?.[entry.id]?.findLast(row=>row.ref===a.ref&&row.original===c.raw&&row.source_sha256===r.source.sha256);
+   if(prior)return readbackResponse({...fail(prior.status),ticket},prior,singleFrames(entry.id));
+   addressed={ref:a.ref,original:c.raw,view_id:m.zones.find(z=>z.id===entry.zone)?.view_id};
+  }else if(!needsDetail(entry)||m.responses?.[entry.id])return fail('RECHECK_NOT_REQUIRED');
+  const alternative=redirect(entry);
+  if(alternative)return alternative;
+  const issued=m.active_detail;
+  if(issued?.label_id===entry.id&&issued.revision===r.revision&&issued.ref===addressed?.ref)
+   return detailResponse(base,ticket,entry.id,entry.box,singleFrames(entry.id),issued.ref);
+  if(!addressed&&!m.retries.includes(entry.id))m.retries.push(entry.id);
   if(found.some(l=>l.id===entry.id&&key(l.box)===key(entry.box))){
    const label=m.labels.find(l=>l.id===entry.id);
    (m.detail_frames??={})[entry.id]={revision:r.revision+1,source_sha256:r.source.sha256,box:label.box,context:label.context};
-  }
+   m.active_detail={label_id:entry.id,revision:r.revision+1,...addressed};
+  }else return fail('DETAIL_TARGET_UNKNOWN');
  }
  if(['zone_submit','zone_batch'].includes(a.action)){
   const batch=a.action==='zone_batch';
@@ -393,23 +488,20 @@ export async function zones(store,r,a,base,src,found,g){
  }
  if(a.action==='inventory'){
   if(!m.complete)return fail('ZONE_SWEEP_PENDING');
-  for(const item of a.entries??[]){
-   const e=m.evidence.find(t=>t.id===item.id);
-   if(!e||!['linked','unsupported','unresolved','excluded'].includes(item.status)||!item.reason?.trim()||item.reason.length>300)return fail('INVALID_FEATURE_REPORT');
-   if(item.status==='linked'&&!r.body.features.some(f=>f.id===item.feature_id)){
-    Object.assign(e,{status:'unresolved',reason:item.reason,proposed_feature_id:item.feature_id});
-    delete e.feature_id;
-   }else{
-    Object.assign(e,{status:item.status,reason:item.reason,feature_id:item.feature_id});
-    delete e.proposed_feature_id;
-   }
-  }
-  for(const claim of a.claims??[]){
-   if(!claim.id||!Array.isArray(claim.refs)||!Number.isFinite(claim.value)||typeof claim.kind!=='string')return fail('INVALID_CLAIM');
-   const v={id:claim.id,refs:claim.refs,value:claim.value,kind:claim.kind,formula:claim.formula,origin:claim.origin};
-   const i=m.claims.findIndex(t=>t.id===claim.id);if(i<0)m.claims.push(v);else m.claims[i]=v;
-  }
+  if(a.revision!==undefined&&a.revision!==r.revision||a.drawing_id!==undefined&&a.drawing_id!==r.drawing_id||
+     a.source_sha256!==undefined&&a.source_sha256!==r.source.sha256)return staleProgress();
+  inventory=applyInventory(r,m,a);
  }
+ const reportInventory=response=>({...response,
+  ...(inventory.errors.length&&{
+   status:inventory.entries.length||inventory.claims.length?'INVENTORY_PARTIAL':inventory.errors[0].code,
+   next:{action:'inventory',ticket:response.ticket},
+   continuation:readingRequest({action:'inventory',ticket:response.ticket,revision:response.revision},
+    [...new Set(inventory.errors.map(row=>row.collection))]),
+   instruction:'Исправь только строки из inventory_errors и отправь их с ключом из next. Спорные признаки сохраняй как unresolved.'}),
+  inventory_accepted:inventory.entries,inventory_claims_accepted:inventory.claims,
+  inventory_pending_links:inventory.pending_links,inventory_errors:inventory.errors});
+ if(inventory&&!inventory.entries.length&&!inventory.claims.length)return reportInventory(await currentProgress());
  const next=m.zones.find(z=>z.status==='pending');
  m.complete=!next;
  if(!recovered.length)m.callouts=ledger(r,m);
@@ -428,21 +520,44 @@ export async function zones(store,r,a,base,src,found,g){
   const current=await store.get(r.drawing_id);
   if(saved.revision!==current.revision)return staleProgress();
   const response=await zones(store,current,{action:'coverage'}, {...base,revision:saved.revision},src,found,g);
-  if(a.action==='zone_detail')return {...response,status:'ZONE_DETAIL',fragments:contextual(src,found,m,a.label_id)};
+  if(a.action==='zone_detail')return detailResponse({...base,revision:saved.revision},response.ticket,a.label_id,
+   m.detail_frames?.[a.label_id]?.box,singleFrames(a.label_id),m.active_detail.ref);
   if(graphics)return {...response,status:'GRAPHICS_REVIEWED',graphics};
   if(metadata)return {...response,...metadata};
   if(numeric)return graphicsQuestionResponse(response,response.ticket,numeric,src,a.include_image);
+  if(readingObservation)return {...response,reading_observation:readingObservation};
+  if(addressedReadback)return readbackResponse(response,addressedReadback,a.include_image===false?[]:singleFrames(addressedReadback.label_id));
+  if(inventory)return reportInventory(response);
   return zoneResult?{...response,zone_accepted:zoneResult.accepted,zone_errors:zoneResult.errors}:response;
  }
  const common={...base,ticket,zone_count:m.zones.length,remaining:m.zones.filter(z=>z.status==='pending').length};
  if(next&&frame)return {...common,status:'ZONE_BATCH_REQUIRED',
+  next:{action:'zone_batch',ticket},
+  continuation:readingRequest({action:'zone_batch',ticket},['reports']),
   zones:frame.selected.map(z=>({...z,evidence:m.evidence.filter(e=>e.zone===z.id)})),
   fragments:[{purpose:'zone_overview',zones:frame.selected.map(z=>z.id),...window(src,frame.box,1800)}],
   instruction:'Осмотри указанные зоны на общем кадре по координатам. Вызови zone_batch с ticket и reports. Для каждой осмотренной зоны укажи zone_id, outcome, observation до 600 символов и visible (признаки с рамками внутри этой зоны). Пустой visible для read требует empty=true и описания осмотренной зоны. Уточняй только зоны из zone_errors по новому ticket. Нечитаемое отметь unreadable. Ответы о надписях не закрывают зоны. '+zoneFeatureKindHint};
  if(next)return {...common,status:'ZONE_REQUIRED',zone:next,evidence:m.evidence.filter(e=>e.zone===next.id),fragments:[{zone:next.id,...window(src,next.box)}],
+  next:{action:'zone_submit',ticket,zone_id:next.id},
+  continuation:readingRequest({action:'zone_submit',ticket,zone_id:next.id},['outcome','observation','visible']),
   instruction:'Осмотри всю область, включая пропущенные выноски и полости. zone_submit с ticket, zone_id, outcome, observation и visible. '+zoneFeatureKindHint};
- return {...common,status:'COVERAGE_RECORDED',fragments:[],evidence:m.evidence,disputed:ledger(r,m).filter(l=>needsDetail(l)&&!m.retries.includes(l.id)).map(l=>l.id),awaiting_response:m.retries.filter(id=>!m.responses?.[id]),
-  issues:semantic(r,m),instruction:'Обход учтён. Это не подтверждение геометрии. inventory для признаков, next для очереди.'};
+ const response={...common,status:'COVERAGE_RECORDED',fragments:[],evidence:m.evidence,feature_duplicates:repeatedObservations(r,m),
+  continuation:readingRequest({action:'catalogue'}),
+  disputed:ledger(r,m).filter(l=>needsDetail(l)&&!m.retries.includes(l.id)).map(l=>l.id),awaiting_response:m.retries.filter(id=>!m.responses?.[id]),
+  issues:semantic(r,m),instruction:`Обход учтён. Для inventory используй ticket и entries с id из evidence. Статусы: ${inventoryStatuses.join(', ')}. Для linked укажи feature_id. При сомнении используй unresolved. Для очереди используй next.`};
+ return inventory?reportInventory(response):response;
+}
+
+const readbackQuestion='Что написано на вырезке и к каким двум опорам размерной линии относится надпись? Если связь не видна, укажи «По чертежу не определить».';
+function readbackResponse(response,readback,fragments){
+ return {...response,status:readback.status,readback,question:readbackQuestion,fragments,
+  continuation:{stop:readback.status,label_id:readback.label_id,ref:readback.ref,question:readbackQuestion}};
+}
+function detailResponse(base,ticket,label_id,box,fragments,ref){
+ return {...base,ticket,status:'ZONE_DETAIL',detail:{label_id,box,...(ref&&{ref})},
+  next:{action:'zone_resolve',ticket},
+  continuation:readingRequest({action:'zone_resolve',ticket},['text']),
+  instruction:'Прочитай закреплённую рамку. rotated_reading показывает ту же надпись после поворота, supports — окружение. Верни text или "?" с ticket.',fragments};
 }
 
 function graphicsQuestionResponse(base,ticket,numeric,src,includeImage){

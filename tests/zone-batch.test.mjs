@@ -130,7 +130,7 @@ test('Адресная досверка принятого чтения сохр
  assert.deepEqual(opened.disputed,[label.id]);
  const detail=await go({action:'zone_detail',ticket:opened.ticket,label_id:label.id});
  assert.equal(detail.status,'ZONE_DETAIL');
- assert.equal(detail.fragments[0].purpose,'supports');
+ assert.equal(detail.fragments[0].purpose,'detail');
  const submit=ticket=>go({action:'zone_resolve',ticket,label_id:label.id,rows:[{text:'14',kind:'linear',role:'location'}]});
  assert.equal((await submit(opened.ticket)).status,'COVERAGE_STALE');
  const saved=await submit(detail.ticket);
@@ -142,5 +142,38 @@ test('Адресная досверка принятого чтения сохр
  assert.deepEqual(r.ocr.candidates,[candidate]);
  assert.equal(state.questions[0].resolved,undefined);
  assert.equal((await submit(saved.ticket)).status,'RECHECK_NOT_REQUIRED');
+ assert.equal(r.revision,9);
+});
+
+test('Подозрительная рамка конца линии не получает текст соседней надписи',async()=>{
+ const src=new PNG({width:220,height:210});
+ const context=[0,0,220,210];
+ const labels=[[89,40,19,21],[55,62,72,47],[91,137,15,15]]
+  .map((box,i)=>({id:`L${i+1}`,box,context,zone:'z'}));
+ const coverage={sha256:'sheet',complete:true,labels,zones:[{id:'z',status:'read',box:context}],
+  evidence:[],claims:[],retries:['L1'],detail_frames:{L1:{revision:7,source_sha256:'sheet',box:labels[0].box}}};
+ const candidates=labels.map(({box},i)=>({id:`m${i+1}`,box,text:'?',kind:'note',role:'unknown',source:'model_vision'}));
+ let r={drawing_id:'drawing',revision:7,source:{sha256:'sheet'},body:{features:[],passport:{views:[]}},
+  ocr:{candidates,managed_reading:{coverage,token:'reading'}}};
+ const store={get:async()=>r,addModelReadings:async(id,revision,rows,{readingSession})=>{
+  assert.equal(revision,r.revision);
+  r={...r,revision:revision+1,ocr:{...r.ocr,managed_reading:readingSession,
+   candidates:r.ocr.candidates.map(row=>({...row,...rows.find(change=>String(change.box)===String(row.box))}))}};
+  return r;
+ }};
+ const go=a=>zones(store,r,a,{revision:r.revision},src,labels,null);
+ const {ticket}=await go({action:'coverage'});
+ const hint=await go({action:'zone_resolve',ticket,label_id:'L1',rows:[['L1','18','size']]});
+ assert.equal(hint.status,'DETAIL_TARGET_REQUIRED');
+ assert.equal(hint.next.label_id,'L2');
+ assert.equal(hint.fragments[0].purpose,'detail');
+ assert.equal(r.revision,7);
+ const frame=await go(hint.next);
+ const mismatch=await go({...frame.next,readings:[['L1','18']]});
+ assert.equal(mismatch.status,'INVALID_DETAIL_ROW');
+ assert.equal(r.revision,8);
+ await go({...frame.next,text:'18'});
+ assert.deepEqual(r.ocr.candidates.map(row=>row.text),['?','18','?']);
+ assert.equal((await go({...frame.next,text:'18'})).status,'COVERAGE_STALE');
  assert.equal(r.revision,9);
 });

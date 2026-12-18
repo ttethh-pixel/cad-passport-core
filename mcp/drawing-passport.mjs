@@ -9,6 +9,7 @@ import {analyzePassportDrawing, drawingFragment, readDrawingDimensionCandidates,
 
 import {effectiveReadings,numericGraphicsDispositions} from './reading-source.mjs';
 import {review as inspectSweep} from './vision-sweep.mjs';
+import {normalizeReading,observationFor} from './vision/passport-core/observations.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
 const json = async file => JSON.parse(await readFile(file,'utf8'));
@@ -766,9 +767,11 @@ export class DrawingPassports {
     const sheet=await json(path.join(directory,'sheet.json'));
     if (!Array.isArray(boxes)||!boxes.length||boxes.length>8)
       throw Error('Нужен список из 1–8 прямоугольников [x,y,w,h].');
+    boxes=boxes.map(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
+      Object.keys(item).length===1&&Object.hasOwn(item,'box')?item.box:item);
     let area=0;
     for (const box of boxes) {
-      if (!validBox(box,sheet)||!box.every(Number.isSafeInteger)) throw Error('Прямоугольник вне исходного листа: '+JSON.stringify(box));
+      if (!validBox(box,sheet)||!box.every(Number.isSafeInteger)) throw Error('INVALID_OCR_BOX: передай [x,y,w,h] целыми пикселями исходника '+sheet.width+'×'+sheet.height+'.');
       area+=box[2]*box[3];
     }
     if (area>4000000) throw Error('Суммарная область кропов превышает 4 000 000 пикселей.');
@@ -789,7 +792,7 @@ export class DrawingPassports {
       expected_result_shape:{readings:[{box:'label [x,y,w,h] in original source pixels',text:'as printed, e.g. "Ø60"',kind:'diameter',role:'size'}]},
       fragments,coordinate_format:'[x,y,w,h] in source pixels'};
   }
-  async addModelReadings(id,expected,readings,inspection) {
+  async addModelReadings(id,expected,readings,inspection,{partial=false}={}) {
     if (!Array.isArray(readings)||(!inspection&&!readings.length)||readings.length>64)
       throw Error('Нужен список readings из 1–64 записей {box, text}.');
     const directory=this.directory(id);
@@ -803,13 +806,21 @@ export class DrawingPassports {
     const ROLES=new Set(['size','location','equidistant','reference','count','note']);
     const KINDS=new Set(['linear','diameter','radius','angle','chamfer','thread','hole']);
     const pattern=/^\s*[Ø⌀ФΦR]?\s*[+\-−]?\d+(?:[.,]\d+)?\s*(?:×|x|mm|мм|°)?\s*$/iu;
-    const added=[],outcomes=[];
-    for (const reading of readings) {
+    const added=[],outcomes=[],errors=[];
+    for (const [index,input] of readings.entries()) {
+      const reading=partial?normalizeReading(input):input;
       const box=reading?.box, text=typeof reading?.text==='string'?reading.text.trim():'';
       const role=reading?.role;
-      if (!validBox(box,sheet)) throw Error('Некорректный box чтения: '+JSON.stringify(box));
-      if (!ROLES.has(role)) throw Error('Чтению нужен role из size|location|equidistant|reference|count|note.');
-      if (reading.kind!==undefined && !KINDS.has(reading.kind) && !(inspection&&reading.kind==='note'&&['note','reference'].includes(role))) throw Error('Неизвестный kind: '+reading.kind);
+      const reject=(field,message)=>{
+        if(!partial)throw Error(message);
+        errors.push({row:index+1,field,message});
+        outcomes.push({status:'rejected',id:null});
+      };
+      if (!validBox(box,sheet)){reject('box','Некорректный box чтения: '+JSON.stringify(box));continue;}
+      if (!ROLES.has(role)){reject('role','Чтению нужен role из size|location|equidistant|reference|count|note.');continue;}
+      if (reading.kind!==undefined && !KINDS.has(reading.kind) && !(inspection&&reading.kind==='note'&&['note','reference'].includes(role))){
+        reject('kind','Неизвестный kind: '+reading.kind);continue;
+      }
       if (role==='size'||role==='location'){
         // Preserve compound printed labels (M10×1,5, 2×45°, Ø20 H7), not just bare numbers.
         // They remain candidates; this is not a parser or approval of their nominal geometry.
@@ -821,9 +832,9 @@ export class DrawingPassports {
           inspection.row.question ||= 'Перечитать спорные обозначения из rejected по отдельности.';
           continue;
         }
-        if (!pattern.test(text)&&!compound) throw Error('Для role '+role+' нужно числовое обозначение: '+JSON.stringify(text));
+        if (!pattern.test(text)&&!compound){reject('text','Для role '+role+' нужно числовое обозначение: '+JSON.stringify(text));continue;}
       } else if (!text || text.length>120){
-        throw Error('Пустое или слишком длинное чтение для role '+role+'.');
+        reject('text','Пустое или слишком длинное чтение для role '+role+'.');continue;
       }
       const [x,y,w,h]=box;
       const duplicate=candidates.find(existing=>{
@@ -839,6 +850,8 @@ export class DrawingPassports {
         ...(reading.kind!==undefined&&{kind:reading.kind}),
         ...(Array.isArray(reading.targets)&&reading.targets.length&&{targets:reading.targets.filter(t=>typeof t==='string')}),
         ...(Number.isFinite(reading.confidence)?{confidence:reading.confidence}:{})};
+      const observation=(partial||inspection?.readingSession&&reading.detected)&&observationFor({...reading,text});
+      if(observation)candidate.observation=observation;
       if(inspection?.recoverUnread&&reading.detected&&['size','location'].includes(role)){
         const matches=candidates.filter(old=>old.box.every((n,i)=>n===box[i]));
         if(matches.length===1&&matches[0].text==='?'&&matches[0].kind==='note'&&
@@ -851,6 +864,9 @@ export class DrawingPassports {
       }
       candidates.push(candidate); added.push(candidate.id);outcomes.push({id:candidate.id,status:"read"});
     }
+    const partialResult=errors.length?{errors,stage:'reading',state:added.length?'partial':'technical_error'}:{};
+    if(partial&&!inspection&&!added.length)return {status:errors.length?'READING_ROWS_REJECTED':'READING_ALREADY_SAVED',
+      drawing_id:id,revision:previous.revision,added_candidate_ids:added,outcomes,...partialResult};
     const reviews=inspection?.serviceReviews??[];
     for(const {id,evidence} of reviews){
       const index=candidates.findIndex(c=>c.id===id);
@@ -886,7 +902,7 @@ export class DrawingPassports {
       try { await link(pending,path.join(directory,revisionFile(revision))); }
       catch (error) { if (error.code==='EEXIST') throw Error('Passport revision changed. Read the latest revision and retry.'); throw error; }
     } finally { await unlink(pending).catch(error=>{if(error.code!=='ENOENT') throw error;}); }
-    return {status:'succeeded',drawing_id:id,revision,added_candidate_ids:added,outcomes,
+    return {status:'succeeded',drawing_id:id,revision,added_candidate_ids:added,outcomes,...partialResult,
       candidates:candidates.map(({cid,...rest})=>rest),
       audit:{issues:audit.issues,uncertain:audit.uncertain,automatic_review:audit.automatic_review}};
   }
