@@ -15,6 +15,7 @@ import {correctedStockBody} from './nominal-correction.mjs';
 import {draftTicket,readingRequest} from './passport-next.mjs';
 import {humanEvidence,resumePassportAttempt,runPassportAttempt} from './passport-attempts.mjs';
 import {supportForParameter,supportLocator} from './support-options.mjs';
+import {readbackPacket,remainingReadingReviews,scopedReadback,suspiciousReadings} from './reading-recheck.mjs';
 
 const scopes=new WeakMap();
 const roles=['size','location','reference','note','unknown','count'];
@@ -78,7 +79,7 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   if(issued.resume_token)scopes.set(store,{id:record.drawing_id});
   return issued;
  }
- if(!['open','resume','next','submit','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory'].includes(a.action))
+ if(!['open','resume','next','submit','submit_readback','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory'].includes(a.action))
   return stateCode('READING_ACTION_REQUIRED','Укажи действие для текущего сеанса.');
  let state=scopes.get(store);
  const explicit=a.action==='open'||a.action==='resume';
@@ -116,6 +117,21 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   ready_for_construction:false};
  const ref={drawing_id:record.drawing_id,revision:record.revision};
  const session=record.ocr.managed_reading;
+ if(a.action==='submit_readback'){
+  if(!checkRevision(passportScope(record),a).ok)return {...base,status:'READBACK_CONTEXT_STALE',fragments:[]};
+  const {src}=await source(store,record);
+  const packet=readbackPacket(record,src,[],base,false);
+  const result=scopedReadback(record,packet,a);
+  if(!result.rows?.length)return {...base,status:result.status??'READBACK_ROWS_INVALID',errors:result.errors,fragments:[]};
+  try{
+   const saved=await store.addModelReadings(record.drawing_id,record.revision,[],{readingSession:{...session,
+    reading_rechecks:[...(session.reading_rechecks??[]),...result.rows]}});
+   const response=await managedReading(store,{action:'verify',revision:saved.revision,resume_token:session.token,include_image:a.include_image},
+    {source,labels,drawing,run,compactPrimary});
+   return {...response,reading_rechecks_saved:result.rows.map(row=>({label_id:row.label_id,literal:row.literal,normalization:row.normalization})),
+    reading_recheck_errors:result.errors};
+  }catch(error){if(!revisionConflict(error))throw error;return {...base,status:'READBACK_CONTEXT_STALE',fragments:[]};}
+ }
  if(sourceQuestionsOnly&&!['answer_dimension','answer_dimensions'].includes(a.action)){
   if(!['open','resume','next','verify'].includes(a.action))return {...base,status:'READING_CONTEXT_MISMATCH',fragments:[]};
   const {src}=await source(store,record);
@@ -195,6 +211,24 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
    answer:async args=>managedReading(store,{...args,action:'answer_dimension'},{source,labels,drawing,run,compactPrimary}),
    verify:async revision=>run('tflex_verify_passport',{drawing_id:record.drawing_id,revision}),
   });
+  if(result.status==='ANSWERS_SAVED'){
+   const latest=await store.get(record.drawing_id);
+   const confirmations=latest.ocr.managed_reading.reading_confirmations??[];
+   const recent=confirmations.slice(session.reading_confirmations?.length??0);
+   if(recent.length){
+    const marks=catalogue(latest);
+    const refs=[...new Set(recent.flatMap(row=>marks.filter(mark=>mark.field==='value'&&mark.unit==='mm'&&
+     JSON.stringify(mark.box)===JSON.stringify(row.box)).map(mark=>mark.ref)))];
+    if(refs.length){
+     const evidence=await run('tflex_shape_catalogue',{drawing_id:latest.drawing_id,revision:latest.revision,support_only:true});
+     const {src}=await source(store,latest);
+     const packet=await openSupportQuestions(store,latest,refs,evidence,src,{...base,revision:latest.revision},a.include_image!==false,
+      questionBindings(latest,evidence.support_options??[]));
+     if(packet.status==='HUMAN_DIMENSION_REQUIRED')return {...result,...packet,status:'ANSWERS_SAVED',ready_for_construction:false,
+      remaining:[...result.remaining.filter(row=>row.decision),...packet.questions.map(q=>({question_id:q.id,parameter:q.parameter}))]};
+    }
+   }
+  }
   if(result.status==='ANSWERS_SAVED'&&result.remaining.some(row=>!row.decision)){
    const next=await managedReading(store,{action:'resume',resume_token:session.token,include_image:a.include_image},
     {source,labels,drawing,run,compactPrimary});
@@ -294,12 +328,18 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
     continuation:{stop:'SCENARIO_BLOCKED',issue:result.compilation.scenario.issues[0]},
     instruction:'Остановись. Ошибка выпуска сценария. Сохрани паспорт без повторного чтения и опроса.'};
    if(!scanning&&!needsZones&&!result.ready_for_construction&&!unresolved(record)){
+    if(suspiciousReadings(record).length){
+     const context=await source(store,record);
+     const recheck=readbackPacket(record,context.src,await labels(context),base,a.include_image!==false);
+     if(recheck)return {...recheck,verification_issues:result.issues};
+    }
+    const readingRows=remainingReadingReviews(record);
     const refs=unboundSources(record,result.issues);
-    if(refs.length){
+    if(refs.length||readingRows.length){
      const evidence=await run('tflex_shape_catalogue',{...ref,support_only:true});
-     const {src}=await source(store,record);
-     const packet=await openSupportQuestions(store,record,refs.slice(0,64),evidence,src,base,a.include_image!==false,
-      questionBindings(record,evidence.support_options??[]));
+     const context=await source(store,record);
+     const packet=await openSupportQuestions(store,record,refs.slice(0,64),evidence,context.src,base,a.include_image!==false,
+      questionBindings(record,evidence.support_options??[]),readingRows);
      if(['HUMAN_DIMENSION_REQUIRED','HUMAN_DIMENSION_UNRESOLVED'].includes(packet.status))
       return {...packet,verification_issues:result.issues,remaining_source_count:Math.max(0,refs.length-64)};
     }
