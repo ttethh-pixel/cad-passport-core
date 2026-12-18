@@ -33,14 +33,18 @@ test('Штатный tool-call сохраняет корректную зону 
  const call=(action,args)=>c.tool('tflex_passport_reading',{action,...args});
  const q=await call('open',{drawing_id:p.drawing_id,source_sha256:r.source.sha256});
  assert.equal(q.status,'ZONE_BATCH_REQUIRED');
+ assert.deepEqual(q.next,{action:'zone_batch',ticket:q.ticket});
  const row={zone_id:'z2',outcome:'read',observation:'В контуре отверстие',visible:[{kind:'hole',box:[200,60,14,14]}]};
  const reports=[{...row,zone_id:'z1',observation:'Контур',visible:[{kind:'profile',box:[20,20,70,45]}]},
   row,{...row,outcome:'unreadable'}];
- const a=await call('zone_batch',{ticket:q.ticket,reports});
+ const conflict=await call('zone_batch',{ticket:q.ticket,zone_review_ticket:'other',reports});
+ assert.equal(conflict.status,'COVERAGE_STALE');
+ assert.equal(conflict.revision,q.revision);
+ const a=await call('zone_batch',{zone_review_ticket:q.ticket,reports});
  assert.equal(a.revision,q.revision+1);
  assert.deepEqual(a.zone_accepted,['z1']);
  assert.deepEqual(a.zone_errors.map(x=>x.code),['ZONE_REPORT_CONFLICT','ZONE_REPORT_CONFLICT']);
- const stale=await call('zone_batch',{ticket:q.ticket,reports:[row]});
+ const stale=await call('zone_batch',{zone_review_ticket:q.ticket,reports:[row]});
  assert.equal(stale.status,'COVERAGE_STALE');assert.equal(stale.ticket,a.ticket);
  assert.equal(stale.revision,a.revision);
  assert.deepEqual(stale.zones.map(z=>z.id),['z2']);
@@ -54,4 +58,41 @@ test('Штатный tool-call сохраняет корректную зону 
  const verify=await c.tool('tflex_verify_passport',{drawing_id:p.drawing_id,revision:b.revision});
  assert(!verify.ready_for_construction);
  assert(verify.issues.some(i=>i.code==='UNACCOUNTED_FEATURE'));
+
+ const {tools}=await c.request('tools/list');
+ const {properties}=tools.find(tool=>tool.name==='tflex_passport_reading').inputSchema;
+ assert.deepEqual(properties.entries.items.properties.status.enum,['linked','unsupported','unresolved','excluded']);
+ const inventory=await call('coverage');
+ const [profile,hole]=inventory.evidence;
+ const openProfile={id:profile.id,status:'unresolved',reason:'Требуется проверить опоры контура'};
+ const unresolvedClaim={id:'width',refs:[],value:10,kind:'scalar',origin:'unknown'};
+ const entries=[openProfile,{id:hole.id,status:'ignored',reason:'Отверстие'},
+  {id:'absent',status:'unresolved',reason:'Не найдено'}, {id:'duplicate'},{id:'duplicate'}];
+ const claims=[unresolvedClaim,{id:'malformed',refs:[null],value:12,kind:'scalar',origin:'read'}];
+ const mixed=await call('inventory',{ticket:inventory.ticket,entries,claims});
+ assert.equal(mixed.status,'INVENTORY_PARTIAL');
+ assert.equal(mixed.revision,inventory.revision+1);
+ assert.deepEqual(mixed.inventory_accepted,[profile.id]);
+ assert.deepEqual(mixed.inventory_claims_accepted,['width']);
+ assert.deepEqual(mixed.inventory_errors.map(({collection,index,field,reason})=>[collection,index,field,reason]),[
+  ['entries',1,'status','UNSUPPORTED_STATUS'],['entries',2,'id','UNKNOWN_EVIDENCE'],
+  ['entries',3,'id','DUPLICATE_ID'],['entries',4,'id','DUPLICATE_ID'],['claims',1,'refs','INVALID_SOURCE_REFS'],
+ ]);
+ assert.deepEqual(mixed.inventory_errors[0].allowed,properties.entries.items.properties.status.enum);
+ assert.equal(mixed.ready_for_construction,false);
+ assert.equal(mixed.evidence[1].status,'unresolved');
+ assert.deepEqual(mixed.next,{action:'inventory',ticket:mixed.ticket});
+ const old=await call('inventory',{ticket:inventory.ticket,entries:[openProfile]});
+ assert.equal(old.status,'COVERAGE_STALE');
+ assert.deepEqual(old.next,{action:'inventory',ticket:mixed.ticket,revision:mixed.revision});
+ const wrongRevision=await call('inventory',{ticket:mixed.ticket,revision:inventory.revision,entries:[openProfile]});
+ assert.equal(wrongRevision.status,'COVERAGE_STALE');
+ const repeated=await call('inventory',{ticket:mixed.ticket,entries:[openProfile],claims:[unresolvedClaim]});
+ assert.equal(repeated.revision,mixed.revision);
+ const stored=await read(repeated.revision);
+ assert.deepEqual(stored.ocr.managed_reading.coverage.claims,[unresolvedClaim]);
+ const blocked=await c.tool('tflex_verify_passport',{drawing_id:p.drawing_id,revision:repeated.revision});
+ assert.equal(blocked.ready_for_construction,false);
+ assert(blocked.issues.some(i=>i.code==='UNACCOUNTED_FEATURE'&&i.id===hole.id));
+ assert(blocked.issues.some(i=>i.code==='UNPROVED_CLAIM'&&i.id==='width'));
 });

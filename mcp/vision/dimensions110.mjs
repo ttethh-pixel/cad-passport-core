@@ -1,4 +1,5 @@
 import {dimensions} from './graphics.mjs';
+import {outerSupportsInView} from './split-outer-dimension.mjs';
 
 const inside=([x,y,w,h],[u,v],e=0)=>u>=x-e&&u<=x+w+e&&v>=y-e&&v<=y+h+e;
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -11,6 +12,12 @@ const structural=s=>['outer','inner','hidden'].includes(s.layer);
 function linear(o,v,segments,byId){
  const i=o.axis==='x'?0:1,j=1-i,b=v.box;
  const ends=o.anchors.map(p=>p[i]),eps=Math.max(3,Math.min(7,b[i+2]*.012));
+ if(o.outer_support){
+  const {contacts}=o.outer_support;
+  if(!outerSupportsInView(o,b))return;
+  return {view_id:v.id,axis:v.axes?.[i]??null,kind:'overall',supports:contacts.map((point_px,side)=>({side,point_px})),
+   span_px:round(ends[1]-ends[0]),outer_support:o.outer_support,shaft_segments:o.shaft_segments};
+ }
  if(Math.abs(ends[1]-ends[0])<2*eps||ends.some(x=>x<b[i]-eps||x>b[i]+b[i+2]+eps))return;
  const supports=[];
  for(const [k,x] of ends.entries()){

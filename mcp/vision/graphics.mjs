@@ -3,6 +3,7 @@ import {circleBudget117} from './chroma117.mjs';
 import cv from '@techstark/opencv-js';
 import {ringCandidates,traceArcs} from './radial.mjs';
 import {clip,valid,center,contains} from './regions.mjs';
+import {continuousOuterDimension,splitOuterDimensions} from './split-outer-dimension.mjs';
 export const ready=new Promise(resolve=>{if(cv.Mat)resolve();else cv.onRuntimeInitialized=()=>resolve();});
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const cos72=Float64Array.from({length:72},(_,i)=>Math.cos(i*Math.PI/36));
@@ -192,7 +193,8 @@ export function dimensions(src,{segments},labels){
       const score=(placement?2:0)+(t.axis==='oblique'?-3:0)+extensions.filter(Boolean).length*1.5+tips.filter(Boolean).length*.8+
         (k>=0&&k<=1?1:0)-Math.abs(offset/size-.46)*5-Math.abs(k-.5)*6-
         ((t.axis==='y'?w>h*1.15:h>w*1.15)?2:0);
-      options.push({segment:t.id,axis:t.axis,anchors:[t.a,t.b],arrow_evidence:tips,extensions,score:+score.toFixed(2)});
+      const option={segment:t.id,axis:t.axis,anchors:[t.a,t.b],arrow_evidence:tips,extensions,score:+score.toFixed(2)};
+      options.push(continuousOuterDimension(l.box,option,byAxis,(x,y,limit)=>ink(src,x,y,limit))??option);
     }
     // Short dimensions often use outside arrows. Split the shaft at nearby
     // perpendicular witness lines, independently of the number read by OCR.
@@ -217,6 +219,7 @@ export function dimensions(src,{segments},labels){
         }
       }
     }
+    options.push(...splitOuterDimensions(l.box,byAxis,(x,y,limit)=>ink(src,x,y,limit)));
     options.sort((a,b)=>b.score-a.score);
     const distinct=[];
     for(const o of options){

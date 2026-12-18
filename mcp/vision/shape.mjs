@@ -6,6 +6,7 @@ import {compile} from './compiler.mjs';
 import {auditOperations} from './operation-audit.mjs';
 import {checkRules} from './repair.mjs';
 import {enabled117} from './study117.mjs';
+import {supportForParameter,supportLocator} from './support-options.mjs';
 const fields={value:'value_mm',depth:'depth_mm',count:'quantity',pcd:'pitch_diameter_mm'};
 const text=s=>typeof s==='string'&&!!s.trim()&&s.length<=1200;
 const number=s=>typeof s==='number'&&Number.isFinite(s)&&Math.abs(s)<=1e6;
@@ -57,12 +58,20 @@ function hasLocator(locator,source){
   !/^(?:[MLSV]\d+|(?:BOX|BBOX)?\[[\d.]+\])$/u.test(s)&&/\p{L}/u.test(s);
 }
 
+function evidenceLocator(locator,source){
+ if(!Array.isArray(locator))return locator;
+ if(locator.length!==2||!locator.every(part=>hasLocator(part,source)))return;
+ const ends=locator.map(part=>part.trim());
+ if(ends[0].toLowerCase()===ends[1].toLowerCase())return;
+ return ends.join(' / ');
+}
+
 function anchorReason(source,owners,entries,unit,name,reused,type){
  if(source.through&&type==='blind'&&/^diameter(_|$)/.test(name))return 'THROUGH_CALL_OUT_CONFLICT';
  if(entries.length!==1)return entries.length?'AMBIGUOUS_EVIDENCE':'MISSING_EVIDENCE';
  const [e]=entries;
  if(reused&&!e.parameter)return 'AMBIGUOUS_PARAMETER';
- if(e.checked!==true||!hasLocator(e.locator,source))return 'MISSING_LOCATOR';
+ if(e.checked!==true||!hasLocator(evidenceLocator(e.locator,source),source))return 'MISSING_LOCATOR';
  if(source.hint==='possible_grid'||source.hint==='metadata')return 'CHECK_REGION';
  if(owners.length!==1)return owners.length?'AMBIGUOUS_VIEW':'OUTSIDE_VIEW';
  const [v]=owners;
@@ -106,7 +115,7 @@ export function namedDimensions(size){
  return ['x','y','z'].map(k=>size[keys.find(name=>name.toLowerCase()===k)]);
 }
 
-export function shapeDraft(record,graphics,draft,sleeveProjection){
+export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions=[]){
  if(object(draft?.size_mm))draft={...draft,size_mm:namedDimensions(draft.size_mm)};
  const {ops,size_mm,datum,description}=draft??{};
  expect(Array.isArray(ops)&&ops.length&&ops.length<=32,'ops: 1–32 operations required');
@@ -135,6 +144,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection){
   return {id:v.id,kind:known?selected.kind:'view',
    box:v.box,reviewed:known&&selected.reviewed===true,label:text(selected?.label)?selected.label:v.id};
  });
+ const usedSupports=new Map();
  if(!views.length)problem('VIEW_MISSING',0);
  for(const s of draft.views??[])if(!views.some(v=>v.id===s.id))problem('UNKNOWN_VIEW',0,s.id);
  let span;
@@ -160,9 +170,18 @@ export function shapeDraft(record,graphics,draft,sleeveProjection){
    const owners=source?views.filter(v=>contains(v.box,center(source.box))):[];
    const entries=evidence.filter(e=>e.ref===value&&e.op===index+1&&
     (e.parameter===undefined||e.parameter===name||e.parameter===key(name)));
+   const row=entries.length===1?entries[0]:undefined;
+   if(row&&Object.hasOwn(row,'support_id')){
+    const axis=index===0&&type==='block'&&['x','y','z'].includes(name)?name.toUpperCase():
+     index===0&&['ring','cylinder'].includes(type)&&name==='height'?'Z':undefined;
+    const support=axis&&source?.field==='value'&&supportForParameter(supportOptions,{...row,axis});
+    expect(support&&owners.length===1&&owners[0].id===support.view_id&&owners[0].reviewed,'SUPPORT_PARAMETER_OR_VIEW_MISMATCH');
+    usedSupports.set(row,{parameter:key(name),...support});
+    entries[0]={...row,checked:true,locator:supportLocator(support)};
+   }
    const reason=source&&anchorReason(source,owners,entries,unit,name,refs.get(value)>1,type);
    const confirmed=!!source&&!reason;
-   const locator=confirmed?entries[0].locator:type+' '+name;
+   const locator=confirmed?evidenceLocator(entries[0].locator,source):type+' '+name;
    if(!confirmed)problem(source?'CHECK_ANCHOR':'CHECK_LITERAL',index+1,{parameter:key(name),value,reason,
     views:owners.map(v=>v.id),options:labels.filter(t=>t.value===n&&t.unit===unit).map(t=>t.ref)});
    if(owners.length===1)f.view_ids.push(owners[0].id);
@@ -238,6 +257,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection){
   steps.push({id:'step_'+id,feature_ids:[id],operation:JSON.stringify(raw),check:'Сверить '+id+' с опорами на видах и проверить материал'});
   construction.push(op);
  }
+ expect(evidence.every(row=>!Object.hasOwn(row,'support_id')||usedSupports.has(row)),'SUPPORT_PARAMETER_MISMATCH');
  bindThreads(record,features,construction,draft.threads??[]);
  expect(requirements.length<=500,'REQUIREMENT_LIMIT');
  const unresolved=draft.unresolved??[];
@@ -249,5 +269,5 @@ export function shapeDraft(record,graphics,draft,sleeveProjection){
   passport:{views,steps,source_requirements:requirements,engineering,description,
    gaps:unresolved.map(question=>({question,box:[0,0,record.source.width,record.source.height]}))}};
  const plan=compile({...record,body},engineering);
- return {body,links,problems,plan,operation_audit:auditOperations(plan,size_mm)};
+ return {body,links,problems,plan,selected_supports:[...usedSupports.values()],operation_audit:auditOperations(plan,size_mm)};
 }

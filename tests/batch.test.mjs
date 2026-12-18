@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {batch,mapRows,pages,parseMark,renderBatch} from '../mcp/vision/batch.mjs';
+import {batch,mapRows,pages,parseMark,renderBatch,rotatedReadingFrame} from '../mcp/vision/batch.mjs';
 import {parameters,classifyRegions} from '../mcp/vision/evidence.mjs';
 import {PNG} from '../mcp/node_modules/pngjs/lib/png.js';
 
@@ -14,6 +14,23 @@ test('crops retain both boundaries, rotate vertical dimensions, and preserve con
    const [a,b,c,d]=found[i>>1].box;
    assert.ok(x<=a&&y<=b&&x+w>=a+c&&y+h>=b+d&&x+w<=src.width&&y+h<=src.height);
  }
+});
+test('Only the caption bracketed by vertical endpoints gets an alternate rotation',()=>{
+ const caption={id:'lettering',box:[55,62,72,47]};
+ const above={id:'above',box:[89,40,19,21]};
+ const below={id:'below',box:[91,137,15,15]};
+ const glyph={id:'small',box:[210,110,12,13]};
+ const labels=[above,caption,below,glyph];
+ const [tight]=renderBatch(src,[caption]);
+ const alternate=rotatedReadingFrame(src,{labels},caption,tight);
+ assert.equal(alternate.length,1);
+ assert.equal(alternate[0].rotation,90);
+ assert.equal(alternate[0].purpose,'rotated_reading');
+ assert.equal(alternate[0].label_id,caption.id);
+ assert.deepEqual(alternate[0].crop,tight.crop);
+ assert.deepEqual(rotatedReadingFrame(src,{labels:[above,caption]},caption,tight),[]);
+ const [small]=renderBatch(src,[glyph]);
+ assert.deepEqual(rotatedReadingFrame(src,{labels},glyph,small),[]);
 });
 test('overlapping tiles assign each crop just once',()=>{
  const items=Array.from({length:80},(_,i)=>({id:String(i),box:[i*30,i*20,12,18]}));

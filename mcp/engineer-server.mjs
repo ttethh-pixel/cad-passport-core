@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import './passport-preview143.mjs';
+import {unsupportedRequirementFields} from './vision/passport-core/outcome.mjs';
 import {namedSteppedSleeve} from './named-stepped-sleeve.mjs';
 import {namedRingPattern} from './named-ring-pattern.mjs';
 import {namedPassportStock} from './named-passport-stock.mjs';
@@ -73,7 +74,8 @@ import { docsTools, callDocsTool, configureDocsFromConnect } from './tflex-docs.
 
 const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDATA||os.tmpdir(),'TflexAssistant');
 const bridgeData=process.env.TFLEX_BRIDGE_DATA || data;
-const dsh=process.argv.includes('--dsh-vision');
+const compactPassport=process.argv.includes('--dsh-compact-passport');
+const dsh=compactPassport||process.argv.includes('--dsh-vision');
 const vision=dsh?await import('./vision/tools.mjs'):undefined;
 const raster=dsh?await import('./dsh-raster.mjs'):undefined;
 const drawingPassports=new DrawingPassports(path.join(data,'drawing-passports'),undefined,undefined,undefined,raster);
@@ -409,7 +411,7 @@ tools.push(
   },['drawing_id','revision','traces']),
   tool('tflex_read_drawing_dimension_candidates','Предложить числовые надписи по отдельным малым фрагментам исходного листа. Возвращает чтения, ориентиры в пикселях и оценку OCR. Не связывает числа с элементами и не подтверждает размеры.',passportRef,['drawing_id']),
   tool('tflex_ocr_with_model','Основной vision-first путь: получить кропы надписей, стрелок и опор с пиксельными якорями, чтобы их прочитала модель. Верни прочитанное через tflex_ocr_commit. Не изменяет геометрию CAD.',{...passportRef,boxes:{type:'array',items:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},minItems:1,maxItems:8},hint:text},['drawing_id','revision','boxes']),
-  tool('tflex_ocr_commit','Записать в паспорт чтения с кропов tflex_ocr_with_model. Каждое значение валидируется, якорится по box и сохраняется кандидатом engine=model новой ревизией. Передай kind (linear|diameter|radius|angle|chamfer|thread|hole) и role (size|location|equidistant|reference|count|note): equidistant/reference/location/count — НЕ конечный размер, они не связываются числовым номиналом. Остаётся кандидатом до сверки с геометрией.',{...passportRef,readings:{type:'array',minItems:1,maxItems:64,items:{type:'object',additionalProperties:false,properties:{box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},text:{type:'string'},kind:{type:'string',enum:['linear','diameter','radius','angle','chamfer','thread','hole']},role:{type:'string',enum:['size','location','equidistant','reference','count','note']},targets:{type:'array',items:text,maxItems:8},confidence:{type:'number',minimum:0,maximum:100}},required:['box','text','role']}}},['drawing_id','revision','readings'],false),
+  tool('tflex_ocr_commit','Записать в паспорт чтения с кропов tflex_ocr_with_model. Каждое значение валидируется, якорится по box и сохраняется кандидатом engine=model новой ревизией. Передай kind (linear|diameter|radius|angle|chamfer|thread|hole, count для совместимости) и role (size|location|equidistant|reference|count|note): equidistant/reference/location/count — НЕ конечный размер, они не связываются числовым номиналом. Остаётся кандидатом до сверки с геометрией.',{...passportRef,readings:{type:'array',minItems:1,maxItems:64,items:{type:'object',additionalProperties:false,properties:{box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},text:{type:'string'},kind:{type:'string',enum:['linear','diameter','radius','angle','chamfer','thread','hole']},role:{type:'string',enum:['size','location','equidistant','reference','count','note']},targets:{type:'array',items:text,maxItems:8},confidence:{type:'number',minimum:0,maximum:100}},required:['box','text','role']}}},['drawing_id','revision','readings'],false),
   tool('tflex_drawing_passport_overlay','Показать исходный лист с оранжевой подсветкой областей со штрихами вне разметки паспорта.',passportRef,['drawing_id']),
   tool('tflex_drawing_passport_fragments','Получить до трёх приоритетных фрагментов из автоматической проверки сохранённого паспорта. Для произвольного участка задайте box.',{
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}
@@ -1931,7 +1933,7 @@ async function dispatch(name,a={}){
     if(name==='tflex_build_cad_package'){
       const next=mutationQueue.then(()=>runPackage(a));mutationQueue=next.catch(()=>{});return next;
     }
-    if(vision.isVision(name))return vision.runVision(drawingPassports,name,a,previewModel);
+    if(vision.isVision(name))return vision.runVision(drawingPassports,name,a,previewModel,false,false,compactPassport);
     if(name==='tflex_tesseract_check'&&optionalOcrDisabled)throw Error('OPTIONAL_OCR_DISABLED: используйте вырезку и уточнение оператора');
     if(disabled.has(name))throw Error('Use tflex_vision_sweep in Harness');
     if(name==='tflex_vision_sweep'&&a.action==='detail'){
@@ -1944,6 +1946,15 @@ async function dispatch(name,a={}){
     if(name==='tflex_tesseract_check')return raster.secondOpinion(drawingPassports,a);
     if(name==='tflex_prepare_drawing_passport'){
       if(a.ocr_engine&&a.ocr_engine!=='model')throw Error('Harness uses model vision only');
+      if(compactPassport){
+        if(a.passport_mode&&a.passport_mode!=='fresh')throw Error('COMPACT_PROFILE_REQUIRES_FRESH');
+        const {drawing_id,revision,source,pdf,fragments}=await prepareInput(drawingPassports,{...a,ocr_engine:'model'});
+        vision.selectReadingSource(drawingPassports,drawing_id);
+        return {drawing_id,revision,source,pdf,passport_mode:'fresh',reading_mode:'model_vision',
+          reading_action:'tflex_passport_reading',ready_for_construction:false,fragments:fragments.slice(0,1),
+          continuation:{tool:'tflex_passport_reading',arguments:{action:'next'}},
+          instruction:'Вызови tflex_passport_reading с action=next. Сохраняй только увиденный текст в выданной рамке.'};
+      }
       lastModelMeasure=undefined;activePackage=undefined;packageReference=undefined;
       const ctx=await pdm.begin(a);
       if(ctx.stop){
@@ -2113,6 +2124,14 @@ async function dispatch(name,a={}){
     if(a.section_role!==undefined)return drawingPassports.saveSectionRole(a);
     if(a.axial_checkpoint!==undefined)return drawingPassports.saveAxialCheckpoint(a);
     if(a.axial_review!==undefined)return drawingPassports.saveAxialReview(a);
+    const issues=unsupportedRequirementFields(a.passport?.source_requirements);
+    if(issues.length){
+      const record=a.drawing_id?await drawingPassports.get(a.drawing_id):null;
+      return {status:'PASSPORT_REQUIREMENT_SCHEMA',state:'technical_error',stage:'schema',
+        drawing_id:record?.drawing_id,revision:record?.revision,ready_for_construction:false,issues,
+        continuation:{tool:'tflex_save_drawing_passport',arguments:record?{drawing_id:record.drawing_id,expected_revision:record.revision}:{},
+          required:['passport','features','candidate_ids']}};
+    }
     return drawingPassports.save(a);
   }
   if(name==='tflex_check_drawing_passport_update')return drawingPassports.checkUpdate(a);
@@ -2143,11 +2162,11 @@ async function dispatch(name,a={}){
   if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);
   if(name==='tflex_read_drawing_dimension_candidates')return drawingPassports.readDimensionCandidates(a.drawing_id,a.revision);
   if(name==='tflex_ocr_with_model')return drawingPassports.requestModelOcr(a.drawing_id,a.revision,a.boxes,a.hint);
-  if(name==='tflex_ocr_commit')return drawingPassports.addModelReadings(a.drawing_id,a.revision,a.readings);
+  if(name==='tflex_ocr_commit')return drawingPassports.addModelReadings(a.drawing_id,a.revision,a.readings,undefined,{partial:true});
   if(name==='tflex_read_drawing_radial_traces')return drawingPassports.readRadialTraces(a.drawing_id,a.revision,a.traces);
   if(name==='tflex_read_drawing_strokes')return drawingPassports.readStrokes(a.drawing_id,a.revision,a.boxes,a.include_circles===true);
   if(name==='tflex_drawing_passport_fragments')return drawingPassports.fragment(a.drawing_id,a.revision,a.box);
-  if(name==='tflex_get_building_instructions')return {status:'succeeded',instructions};
+  if(name==='tflex_get_building_instructions')return {status:'succeeded',instructions:compactPassport?compactGeometryInstructions:instructions};
   if(name==='tflex_find_recipes')return findRecipeGuides(a);
   if(name==='tflex_find_recipe_stages')return findRecipeStages(a);
   if(name==='tflex_find_build_routes')return findBuildRoutes(a,undefined,{
@@ -2705,15 +2724,38 @@ const serverVersion=dsh?JSON.parse(await readFile(new URL('./package.json',impor
 const building=(await readFile(new URL('./building-instructions.txt',import.meta.url),'utf8')).trim();
 const instructions=dsh?(await readFile(new URL('./dsh-instructions.txt',import.meta.url),'utf8')).trim()+'\n'+
   building.split('\n').filter(line=>!/ocr|tesseract|read_drawing_|tflex_drawing_fragment|tflex_analyze_drawing/iu.test(line)).join('\n'):building;
+const compactDescriptions={
+  tflex_prepare_drawing_passport:'Открыть исходный PNG, JPEG или PDF для нового паспорта. Для PDF можно указать pdf_page.',
+  tflex_passport_reading:'next выдаёт вырезки. submit с ticket и readings: [[label_id, текст], ...]. Для нечитаемого — "?". После надписей осмотри зоны по ответу MCP. Для узкой досверки используй zone_detail, затем zone_resolve с ticket и text. Затем catalogue, assess, commit и verify. resume восстанавливает черновик.',
+  tflex_shape_evidence:'Без draft покажи виды, оси и опоры. С draft проверь геометрию и привязки. Используй continuation.',
+  tflex_get_building_instructions:'Получить правила инженерной проверки после чтения надписей.',
+};
+const compactInstruction='Подготовь свежий паспорт. Начни с tflex_prepare_drawing_passport и tflex_passport_reading(next). '+
+ 'Сразу записывай только строки с выданных вырезок: [label_id, текст] или [label_id, "?"]. Можно сохранить часть пачки. '+
+ 'Опоры, обзор зон и геометрию проверяй после чтения по ответам MCP. Не выдавай догадку за измерение и не подтверждай ответ за человека. '+
+ 'Следуй continuation и добавляй только поля из required. При stop покажи сохранённый результат или вопрос оператору.';
+const compactGeometryInstructions=[
+  'После чтения и осмотра зон выполни catalogue. Вызови tflex_shape_evidence с drawing_id и revision без draft, чтобы получить виды, оси и пары опор.',
+  'Если каталог вернул support_writes, используй apply_support с выданными parameter, support_id, drawing_id, source_sha256 и revision. Координаты и locator из вырезки переписывать не нужно.',
+  'При отсутствии опор используй указанную вырезку. Передай только наблюдаемый текст. Совпадение числа не доказывает привязку. При stop покажи вопрос человеку.',
+  'Для assess и commit нужен draft с description, datum, size_mm в порядке XYZ, ops, views, evidence и unresolved. Пример записи операции по ссылкам: ["block", "ref_x", "ref_y", "ref_z"]. Используй только реальные ссылки из catalogue.',
+  'Для evidence передай op от единицы, parameter, ref, view, locator для обеих физических опор и checked только после сверки. Для views укажи id, kind, label, reviewed. Связи проекций и разрезов записывай по исходнику.',
+  'После commit используй verify с текущей revision и resume_token. Готовый сценарий возможен после верификации. Спорные поля сохраняй в unresolved.',
+  'Если получен пакет questions с answer_scope, покажи все вырезки. После явного ответа человека отправь answer_dimensions с answer_scope, operator_confirmed=true и answers по question_id.',
+].join('\n');
+const listedTools=compactPassport?tools.filter(t=>Object.hasOwn(compactDescriptions,t.name))
+  .map(t=>({...t,description:compactDescriptions[t.name]})):
+  dsh?tools.filter(t=>!disabled.has(t.name)&&(!optionalOcrDisabled||t.name!=='tflex_tesseract_check')):tools;
 async function message(m){
   if(!('id'in m))return;
   const reply={jsonrpc:'2.0',id:m.id};
   try{
-    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:serverVersion},instructions};
+    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:serverVersion},instructions:compactPassport?compactInstruction:instructions};
     else if(m.method==='ping')reply.result={};
-    else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)&&(!optionalOcrDisabled||t.name!=='tflex_tesseract_check')):tools};
+    else if(m.method==='tools/list')reply.result={tools:listedTools};
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
+      if(compactPassport&&!Object.hasOwn(compactDescriptions,m.params.name))throw Error('TOOL_UNAVAILABLE_IN_COMPACT_PASSPORT_PROFILE');
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
       if((['tflex_shape_catalogue','tflex_interpret_sheet','tflex_profile_bands','tflex_verify_passport','tflex_read_sheet_unit143','tflex_shape_evidence'].includes(m.params.name)&&result.fragments?.length)||['tflex_passport_reading','tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_dimension_page','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model','tflex_recheck_view'].includes(m.params.name)){
         const pictures=[];
