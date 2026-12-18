@@ -23,9 +23,12 @@ export function parseMark(raw){
 
 export function readTypedObservation(raw){
  const text=raw.trim();
- const thread=metric.exec(text);
+ // A trailing through modifier is part of the thread callout, not a second
+ // nominal or a standard. Keep fit case (internal/external) unchanged.
+ const through=/\s+(?:THRU|THROUGH|СКВОЗНОЕ|СКВОЗНАЯ|СКВОЗЬ)\s*$/iu.exec(text);
+ const thread=metric.exec(through?text.slice(0,through.index).trimEnd():text);
  if(thread)return {kind:'thread',type:'metric',nominal_diameter_mm:mm(thread[1]),
-  ...(thread[2]&&{pitch_mm:mm(thread[2])}),...(thread[3]&&{fit:thread[3]}),...(thread[4]&&{standard:thread[4]})};
+  ...(thread[2]&&{pitch_mm:mm(thread[2])}),...(thread[3]&&{fit:thread[3]}),...(thread[4]&&{standard:thread[4]}),...(through&&{through:true})};
  const angle=chamfer.exec(text);
  if(angle)return {kind:'chamfer',value_mm:mm(angle[1]),angle_deg:mm(angle[2])};
  const count=/^(\d+)\s*(?:отв\.?|holes?)?$/iu.exec(text);

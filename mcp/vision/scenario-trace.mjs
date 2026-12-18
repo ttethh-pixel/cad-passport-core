@@ -8,20 +8,29 @@ export function threadSources(record){
   const raw=c.text.trim();
   const m=readTypedObservation(raw);
   const item={source_ref:c.id,raw,box:c.box};
-  if(m?.kind!=='thread'||!m.pitch_mm||!/^[0-9]+[A-Z]$/u.test(m.fit??'')||!m.standard||
-     record.body.ignored_ids?.includes(c.id)||c.role!=='size')return {...item,unsupported:true};
+  if(m?.kind!=='thread')return {...item,unsupported:true,reason:'THREAD_SYNTAX_UNRECOGNIZED'};
   const {kind,...thread}=m;
-  return {...item,...thread,side:'internal'};
+  const side=/^[0-9]+[A-Z]$/u.test(m.fit??'')?'internal':/^[0-9]+[a-z]$/u.test(m.fit??'')?'external':undefined;
+  const missing_fields=['pitch_mm','fit','standard'].filter(field=>!thread[field]);
+  const unsupported=missing_fields.length||side!=='internal'||record.body.ignored_ids?.includes(c.id)||c.role!=='size';
+  return {...item,...thread,...(side&&{side}),...(unsupported&&{unsupported:true,missing_fields,
+   reason:missing_fields.length?'THREAD_FIELDS_MISSING':side!=='internal'?'THREAD_SIDE_UNSUPPORTED':'THREAD_SOURCE_NOT_CONFIRMED'})};
  });
 }
 const fields=['source_ref','type','standard','nominal_diameter_mm','pitch_mm','fit','side','feature_id'];
-const pick=t=>Object.fromEntries(fields.map(k=>[k,t[k]]));
+const pick=t=>({...Object.fromEntries(fields.map(k=>[k,t[k]])),...(t.through!==undefined&&{through:t.through})});
 export function bindThreads(record,features,construction,links){
  if(!Array.isArray(links))throw Error('INVALID_THREAD_LINKS');
  for(const link of links){
+  if(!link||typeof link.feature_id!=='string'||typeof link.source_ref!=='string')throw Error('THREAD_LINK_SCHEMA: expected feature_id and source_ref');
   const f=features.find(f=>f.id===link.feature_id),op=construction.find(o=>o.feature_id===f?.id);
   const match=threadSources(record).filter(t=>t.source_ref===link.source_ref);
-  if(!f||op?.type!=='hole'||f.thread||match.length!==1||match[0].unsupported)throw Error('INVALID_THREAD_LINK');
+  if(!f||op?.type!=='hole')throw Error('THREAD_TARGET_UNKNOWN: '+link.feature_id+'; hole feature IDs: '+construction.filter(o=>o.type==='hole').map(o=>o.feature_id).join(', '));
+  if(f.thread)throw Error('THREAD_TARGET_ALREADY_BOUND: '+f.id);
+  if(match.length!==1)throw Error('THREAD_SOURCE_UNKNOWN: '+link.source_ref);
+  if(match[0].unsupported)throw Error((match[0].reason??'THREAD_SOURCE_UNSUPPORTED')+': '+link.source_ref+
+   (match[0].missing_fields?.length?'; missing: '+match[0].missing_fields.join(', '):''));
+  if(match[0].through===true&&op.through!==true)throw Error('THREAD_THROUGH_MISMATCH: '+link.source_ref+' -> '+f.id);
   const t=pick({...match[0],feature_id:f.id});
   f.thread={...t};op.thread={...t};
  }
@@ -53,8 +62,8 @@ export function traceScenario(record,ir,trace){
    error('THREAD_SOURCE_MISMATCH',f.id,[t.source_ref]);continue;
   }
   if(matching.length!==1||op.type!=='hole'||!op.thread){error('THREAD_MISSING',f.id);continue}
-  if(!isDeepStrictEqual(t,op.thread)){
-   error('THREAD_MISMATCH',f.id,[...new Set([...fields,...Object.keys(op.thread)])].filter(k=>t[k]!==op.thread[k]));continue;
+  if(!isDeepStrictEqual(t,op.thread)||t.through===true&&op.through!==true){
+   error('THREAD_MISMATCH',f.id,[...new Set([...fields,...Object.keys(t),...Object.keys(op.thread)])].filter(k=>t[k]!==op.thread[k]||k==='through'&&t.through===true&&op.through!==true));continue;
   }
   const pilot=Object.entries(f.parameters).find(([k])=>op.diameter===f.id+'.'+k)?.[1];
   const raw=record.ocr.candidates.filter(c=>c.id===pilot?.source_ref);
@@ -67,7 +76,7 @@ export function traceScenario(record,ir,trace){
    error('THREAD_PILOT_UNVERIFIED',f.id);continue;
   }
   operations.push({operation:'internal_metric_thread',...t,pilot_ref:pilot.source_ref,pilot_mm:pilot.value,
-   after:cut.key,axis:tool.args.axis,center_mm:tool.args.center_mm,check:[...fields,'pilot_ref','pilot_mm','after','axis','center_mm']});
+   after:cut.key,axis:tool.args.axis,center_mm:tool.args.center_mm,check:[...fields,...(t.through!==undefined?['through']:[]),'pilot_ref','pilot_mm','after','axis','center_mm']});
   // An intent cannot be dispatched as a native command. No supported fit readback in this bridge.
   error('THREAD_NATIVE_FIT_UNSUPPORTED',f.id,['fit','target_face','readback']);
  }

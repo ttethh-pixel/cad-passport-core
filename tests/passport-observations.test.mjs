@@ -12,6 +12,9 @@ test('normalizes a legacy kind without promoting the observation to a parameter'
  assert.deepEqual(readTypedObservation('4×⌀6 ±0,05'),{kind:'diameter',quantity:4,value_mm:6,tolerance_mm:.05});
  assert.deepEqual(readTypedObservation('1×45°'),{kind:'chamfer',value_mm:1,angle_deg:45});
  assert.deepEqual(readTypedObservation('М6×1‑6H'),{kind:'thread',type:'metric',nominal_diameter_mm:6,pitch_mm:1,fit:'6H'});
+ assert.deepEqual(readTypedObservation('M6×1–6H THRU'),{kind:'thread',type:'metric',nominal_diameter_mm:6,pitch_mm:1,fit:'6H',through:true});
+ assert.deepEqual(readTypedObservation('М8×1,25-6H сквозное'),{kind:'thread',type:'metric',nominal_diameter_mm:8,pitch_mm:1.25,fit:'6H',through:true});
+ assert.equal(readTypedObservation('M6×1-6H THRU depth unknown'),null);
  assert.equal(readTypedObservation('6?'),null);
  assert.equal(source.kind,'count');
 });

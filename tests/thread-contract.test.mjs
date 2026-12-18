@@ -2,7 +2,24 @@ import assert from 'node:assert/strict';
 import {compiledPlan} from '../mcp/vision/tools.mjs';
 import {threadSources,bindThreads} from '../mcp/vision/scenario-trace.mjs';
 import {shapeDraft} from '../mcp/vision/shape.mjs';
+import {statement} from '../mcp/vision/coverage.mjs';
 import test from 'node:test';
+test('read a through metric callout without inventing an unprinted standard',()=>{
+ const r={ocr:{candidates:[{id:'t',kind:'thread',role:'size',text:'M6×1–6H THRU',box:[1,2,40,10]}]},body:{}};
+ const [source]=threadSources(r);
+ assert.equal(source.nominal_diameter_mm,6);assert.equal(source.pitch_mm,1);assert.equal(source.fit,'6H');
+ assert.equal(source.through,true);assert.equal(source.side,'internal');assert.equal(source.standard,undefined);
+ assert.equal(source.unsupported,true);assert.deepEqual(source.missing_fields,['standard']);
+ const read=statement(r.ocr.candidates[0]);assert.equal(read.status,'accepted_reading');assert.equal(read.thread_observation.fit,'6H');assert.equal(read.thread_observation.through,true);
+ const features=[{id:'f2'}],ops=[{type:'hole',feature_id:'f2',through:true}];
+ assert.throws(()=>bindThreads(r,features,ops,[{feature_id:'f2',ref:'t'}]),/THREAD_LINK_SCHEMA/);
+ assert.throws(()=>bindThreads(r,features,ops,[{feature_id:'hole1',source_ref:'t'}]),/THREAD_TARGET_UNKNOWN.*f2/);
+ assert.throws(()=>bindThreads(r,features,ops,[{feature_id:'f2',source_ref:'t'}]),/THREAD_FIELDS_MISSING.*standard/);
+ r.ocr.candidates[0].text='M8×1,25-6H ISO 68-1 THRU';
+ const [complete]=threadSources(r);assert.equal(complete.through,true);assert.equal(complete.pitch_mm,1.25);assert(!complete.unsupported);
+ assert.throws(()=>bindThreads(r,features,[{...ops[0],through:false}],[{feature_id:'f2',source_ref:'t'}]),/THREAD_THROUGH_MISMATCH/);
+ bindThreads(r,features,ops,[{feature_id:'f2',source_ref:'t'}]);assert.equal(ops[0].thread.through,true);
+});
 test('Проверка резьбы, источника, операции и защитного отказа',()=>{
 const {sample,cases}={
   "sample": {
@@ -395,6 +412,16 @@ other.body.features[1].parameters.pilot.value=6.8;
 delete other.body.features[1].thread;
 bindThreads(other,other.body.features,other.body.passport.engineering.construction,[{source_ref:'m1',feature_id:'tap'}]);
 assert.equal(compiledPlan(other).scenario.operations[0].pitch_mm,1.25);
+const through=structuredClone(sample);
+through.ocr.candidates[0].text+=' THRU';
+delete through.body.features[1].thread;delete through.body.passport.engineering.construction[1].thread;
+bindThreads(through,through.body.features,through.body.passport.engineering.construction,[{source_ref:'m1',feature_id:'tap'}]);
+const throughPlan=compiledPlan(through);
+assert.equal(throughPlan.scenario.operations[0].through,true);
+assert(throughPlan.scenario.operations[0].check.includes('through'));
+assert(!throughPlan.accepted);
+through.body.passport.engineering.construction[1].through=false;
+assert(compiledPlan(through).issues.some(i=>i.code==='THREAD_MISMATCH'));
 const plain=structuredClone(sample);plain.ocr.candidates.shift();delete plain.body.features[1].thread;delete plain.body.passport.engineering.construction[1].thread;
 assert(compiledPlan(plain).accepted);
 plain.body.features[1].required_operations=[{id:'other',args:{}}];

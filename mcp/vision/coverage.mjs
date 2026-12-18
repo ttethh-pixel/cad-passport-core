@@ -7,6 +7,7 @@ import {center,contains,clip,cropTransform,labelCrop,valid} from './regions.mjs'
 import {parseMark,mapRows,compactReading,rotatedReadingFrame} from './batch.mjs';
 import {captionsNearEndpoint} from './detail-target.mjs';
 import {catalogue} from './shape.mjs';
+import {readTypedObservation} from './passport-core/observations.mjs';
 import {evidenceKey} from './human-review.mjs';
 import {dimensionGraph} from './graph.mjs';
 import {calloutDispositions,detectArrowDispositions} from './callout-dispositions.mjs';
@@ -102,12 +103,13 @@ export function mapSheet(r,src,found,g){
 }
 export function statement(c){
  const raw=c.text,mark=parseMark(raw);
+ const typed=readTypedObservation(raw),threadObservation=typed?.kind==='thread'?typed:undefined;
  const thread=raw.match(/(?:^|\s|[x×])([MМ]\s*\d+(?:[.,]\d+)?(?:[x×]\d+(?:[.,]\d+)?)?(?:-\w+)?)/iu);
  const standard=raw.match(/(?:ГОСТ|ISO|DIN|ASME)\s*[\w.:-]+/iu);
  return {role:c.role,source:c.id,box:c.box,raw,origin:'read',mark,thread:thread?.[1],standard:standard?.[0],
-  through:mark?.through??(/\bTHR(?:U|OUGH)\b|сквоз/iu.test(raw)||undefined),
+  ...(threadObservation&&{thread_observation:threadObservation}),through:mark?.through??threadObservation?.through??(/\bTHR(?:U|OUGH)\b|сквоз/iu.test(raw)||undefined),
   tolerance:raw.match(/±\s*\d+(?:[.,]\d+)?/u)?.[0],status:c.role==='note'&&raw!=='?'||c.role==='reference'?'not_dimension':
-   mark&&['size','location'].includes(c.role)?'accepted_reading':'disputed'};
+   (mark||threadObservation)&&['size','location'].includes(c.role)?'accepted_reading':'disputed'};
 }
 export function ledger(r,m){
  const byBox=new Map();
