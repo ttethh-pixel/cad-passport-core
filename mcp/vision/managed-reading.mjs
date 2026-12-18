@@ -1,4 +1,5 @@
 import {dimensionGraph} from './graph.mjs';
+import {operatorSourceViews} from './source-view-proof.mjs';
 import {verifyDimensionBindings,dimensionBindingEvidence} from './dimension-bindings.mjs';
 import {repairInventoryCircle} from './inventory-repair.mjs';
 import {reviewRasterInventory,currentRasterInventory} from './inventory-raster-review.mjs';
@@ -215,14 +216,26 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
  }
  if(['resume','next','verify'].includes(a.action)&&unresolved(record)?.support_review){
   const {src}=await source(store,record);
+  const checkpoint=await resumePassportAttempt(store,record);
+  const pending=session.questions?.filter(q=>q.support_review&&!q.resolved)??[];
+  if(checkpoint?.draft&&pending.length){
+   const context=await source(store,record),g=await drawing(context);
+   const proofs=operatorSourceViews(record,src,g,checkpoint.draft);
+   if(pending.every(q=>proofs.some(p=>p.scope==='gapped_extension_observation'&&p.question_id===q.id)))
+    return managedReading(store,{action:'assess',revision:record.revision,resume_token:session.token,
+     draft_ticket:draftTicket(record),draft:checkpoint.draft,include_image:a.include_image},{source,labels,drawing,run,compactPrimary});
+  }
   return showDraftQuestions(store,record,src,base,a.include_image!==false);
  }
  if(a.action==='assess'&&unresolved(record)?.support_review){
   const checkpoint=await resumePassportAttempt(store,record);
   const unanswered=session.questions?.some(q=>q.support_review&&!q.resolved&&!q.decisions.length);
   if(unanswered&&checkpoint?.draft&&isDeepStrictEqual(checkpoint.draft,a.draft)){
-   const {src}=await source(store,record);
-   return showDraftQuestions(store,record,src,base,a.include_image!==false);
+   const context=await source(store,record),g=await drawing(context);
+   const proofs=operatorSourceViews(record,context.src,g,a.draft);
+   if(!session.questions.filter(q=>q.support_review&&!q.resolved&&!q.decisions.length).every(q=>
+    proofs.some(p=>p.scope==='gapped_extension_observation'&&p.question_id===q.id)))
+    return showDraftQuestions(store,record,context.src,base,a.include_image!==false);
   }
  }
  const scanning=review(record).pending.length>0;
@@ -537,7 +550,11 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   };
   if(a.action==='assess'||a.action==='verify'){
    const lookup=()=>run('tflex_shape_catalogue',{...ref,support_only:true});
-   return runPassportAttempt(store,record,a.action,a,execute,lookup,finish);
+   const sourceViewLookup=a.action==='assess'?async()=>{
+    const context=await source(store,record),g=await drawing(context);
+    return operatorSourceViews(record,context.src,g,a.draft);
+   }:undefined;
+   return runPassportAttempt(store,record,a.action,a,execute,lookup,finish,sourceViewLookup);
   }
   return finish(await execute());
  }

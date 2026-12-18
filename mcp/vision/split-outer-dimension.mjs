@@ -12,7 +12,7 @@ export function outerSupportsInView(option,box){
 
 // The extension lines can start slightly outside the actual outline. Recover
 // their attachment from two parallel faces meeting the same exterior wall.
-function outerContacts(lines,cross,axis,ends,shaft,gap,tolerance){
+function outerContacts(lines,cross,axis,ends,shaft,gap,tolerance,allowShaftGap=false){
  const j=1-axis;
  const atEnd=ends.map(end=>cross.filter(line=>Math.abs(centre(line,axis)-end)<=tolerance&&
   Math.abs(line.a[axis]-line.b[axis])<=tolerance));
@@ -28,7 +28,10 @@ function outerContacts(lines,cross,axis,ends,shaft,gap,tolerance){
   const attached=atEnd.map(faces=>{
    const witness=faces.filter(line=>{
     const span=interval(line,j),reach=span[sign>0?1:0];
-    return covers(span,shaft,tolerance)&&sign*(outer-reach)<=gap&&sign*(reach-shaft)>=6;
+    if(covers(span,shaft,tolerance)&&sign*(outer-reach)<=gap&&sign*(reach-shaft)>=6)return true;
+    if(!allowShaftGap)return false;
+    const near=span[sign>0?0:1],shaftGap=sign*(near-shaft),wallGap=sign*(outer-reach);
+    return shaftGap>=0&&shaftGap<=gap&&wallGap>=-tolerance&&wallGap<=gap&&sign*(reach-near)>=6;
    }).sort((a,b)=>b.length-a.length)[0];
    return witness;
   });
@@ -44,7 +47,11 @@ function outerContacts(lines,cross,axis,ends,shaft,gap,tolerance){
    atEnd.every(faces=>faces.some(face=>covers(interval(face,j),centre(line,j),tolerance)&&covers(interval(face,j),outer,tolerance))));
   if(!closes||insideEnvelope)continue;
   if(results.some(row=>Math.abs(row.outer-outer)<=tolerance))continue;
-  results.push({outer,wall:wall.id,extensions:attached.map(line=>line.id),contacts:ends.map(end=>point(axis,end,outer))});
+  const extension_gaps=attached.map(line=>{
+   const span=interval(line,j);
+   return [Math.max(0,sign*(span[sign>0?0:1]-shaft)),Math.max(0,sign*(outer-span[sign>0?1:0]))];
+  });
+  results.push({outer,wall:wall.id,extensions:attached.map(line=>line.id),contacts:ends.map(end=>point(axis,end,outer)),extension_gaps});
  }
  return results.length===1?results[0]:null;
 }
@@ -63,8 +70,9 @@ function splitArrow(ink,axis,tip,across,direction,length){
 
 export function continuousOuterDimension(box,option,byAxis,ink){
  const {axis,anchors,extensions}=option;
- const arrowPairObserved=option.arrow_evidence.every(Boolean);
- if(!['x','y'].includes(axis)||!extensions.every(Boolean)||new Set(extensions).size!==2)return;
+ const arrowPairObserved=option.arrow_evidence.length===2&&option.arrow_evidence.every(Boolean);
+ const missing=extensions.length===2&&extensions.some(id=>!id);
+ if(!['x','y'].includes(axis)||extensions.length!==2||(!missing&&new Set(extensions).size!==2)||missing&&!arrowPairObserved)return;
  const a=axis==='x'?0:1,b=1-a;
  const ends=anchors.map(p=>p[a]);
  const span=ends[1]-ends[0],shaft=Math.round((anchors[0][b]+anchors[1][b])/2);
@@ -78,10 +86,12 @@ export function continuousOuterDimension(box,option,byAxis,ink){
  // can have its reference sample inside a large arrowhead on a long shaft.
  if(!arrowPairObserved&&
     (!splitArrow(ink,a,ends[0],shaft,1,span*.6)||!splitArrow(ink,a,ends[1],shaft,-1,span*.6)))return;
- const proof=outerContacts(byAxis[axis],byAxis[a?'x':'y'],a,ends,shaft,Math.max(7,Math.min(22,width*.45)),4);
- if(!proof||proof.extensions.some((id,i)=>id!==extensions[i]))return;
+ const gapLimit=Math.max(7,Math.min(22,width*.45,missing?span*.18:Infinity));
+ const proof=outerContacts(byAxis[axis],byAxis[a?'x':'y'],a,ends,shaft,gapLimit,4,missing);
+ if(!proof||proof.extensions.some((id,i)=>extensions[i]&&id!==extensions[i]))return;
  const {wall,contacts,outer}=proof;
- return {...option,arrow_evidence:[true,true],outer_support:{wall,contacts,outline_at:outer},shaft_segments:[option.segment],
+ return {...option,extensions:proof.extensions,arrow_evidence:[true,true],outer_support:{wall,contacts,outline_at:outer,
+  ...(missing&&{extension_gaps:proof.extension_gaps})},shaft_segments:[option.segment],
   ...(arrowPairObserved&&{arrow_pair_observed:true})};
 }
 

@@ -150,7 +150,7 @@ export async function resumePassportAttempt(store,r){
  return checkpoint?.draft?{draft:structuredClone(checkpoint.draft),blockers:stopped(r,checkpoint).blockers}:null;
 }
 
-export async function runPassportAttempt(store,r,action,a,run,lookup,finish){
+export async function runPassportAttempt(store,r,action,a,run,lookup,finish,sourceViewLookup){
  const file=journalPath(store,r);
  const lock=file??store;
  const previous=queue.get(lock)??Promise.resolve();
@@ -168,11 +168,15 @@ export async function runPassportAttempt(store,r,action,a,run,lookup,finish){
    const binding=target=>action==='verify'?savedBinding(r,target.parameter):undefined;
    let options=[];
    if(rows.length||saved?.targets.some(binding))options=await currentOptions(store,r,lookup);
+   const recovered=sourceViewLookup&&saved?.targets.some(t=>t.reason==='OUTSIDE_VIEW')?await sourceViewLookup():[];
    const evidence=target=>{
     const confirmed=binding(target);
     const selected=confirmed?options.filter(o=>o.ref===confirmed.ref&&confirmed.views.includes(o.view_id))
      .map(o=>({ref:o.ref,view:o.view_id,support_id:o.id,parameter:target.parameter})):rows;
-    return {human:humanEvidence(r,target),geometry:geometricEvidence(target,selected,options),format:formatEvidence(target,draftRows)};
+    const viewEvidence=target.reason==='OUTSIDE_VIEW'?recovered.filter(p=>p.scope==='gapped_extension_observation'&&
+     p.source_sha256===r.source.sha256&&target.refs.includes(p.ref)&&(!p.parameter||p.parameter===target.parameter))
+     .map(p=>['source_view',p.ref,p.view_id,p.anchors_px,p.contacts_px]):[];
+    return {human:humanEvidence(r,target),geometry:[...geometricEvidence(target,selected,options),...order(viewEvidence)],format:formatEvidence(target,draftRows)};
    };
    const resumable=(target,now)=>now.human.some(answer=>!target.human.includes(answer))||
     target.attempts<2&&(now.geometry.some(support=>!target.geometry.includes(support))||

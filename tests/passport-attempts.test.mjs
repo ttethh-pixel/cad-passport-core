@@ -74,3 +74,16 @@ test('a verified datum decision reopens a relevant verification once, even after
  await call();assert.equal(count,2);
  r.revision++;assert.equal((await call()).terminal,true);assert.equal(count,2);
 });
+
+test('new exterior source geometry refreshes an OUTSIDE_VIEW checkpoint once for that exact source',async()=>{
+ const store={},r={drawing_id:'sheet',revision:7,source:{sha256:'hash'},body:{features:[]},ocr:{managed_reading:{questions:[]}}};
+ const draft={ops:[['block','m1','m2','m3']],evidence:[]};
+ let count=0,proofs=[];
+ const run=async()=>{count++;return {status:'succeeded',problems:[{code:'CHECK_ANCHOR',detail:{parameter:'f1.z',reason:'OUTSIDE_VIEW',value:'m3'}}]};};
+ const call=()=>runPassportAttempt(store,r,'assess',{draft},run,async()=>({revision:r.revision,support_options:[]}),async result=>result,async()=>proofs);
+ await call();assert.equal((await call()).terminal,true);assert.equal(count,1);
+ proofs=[{scope:'gapped_extension_observation',source_sha256:'hash',parameter:'f1.z',ref:'foreign',view_id:'V2',anchors_px:[[1,2],[1,10]],contacts_px:[[3,2],[3,10]]}];
+ assert.equal((await call()).terminal,true);assert.equal(count,1);
+ proofs[0].ref='m3';await call();assert.equal(count,2);
+ r.revision++;assert.equal((await call()).terminal,true);assert.equal(count,2);
+});

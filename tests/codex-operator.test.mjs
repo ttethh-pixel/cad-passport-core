@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {operatorActor,verifiedOperatorActor,evaluationReader} from '../mcp/vision/operator-provenance.mjs';
 import {shapeDraft} from '../mcp/vision/shape.mjs';
-import {answeredSourceViews} from '../mcp/vision/source-view-proof.mjs';
+import {answeredSourceViews,gappedSourceViews} from '../mcp/vision/source-view-proof.mjs';
 import {evidenceKey} from '../mcp/vision/human-review.mjs';
 
 test('test operator provenance is process-scoped; real human provenance stays distinct',()=>{
@@ -45,6 +45,24 @@ test('external source view membership requires the same reviewed observation and
  assert.equal(shapeDraft(record,{views:[view]},draft,undefined,[],[proof]).links.find(l=>l.parameter==='f1.z').confirmed,true);
  const wrongAxis=structuredClone(draft);wrongAxis.ops[0]=['block','m1',40,10];wrongAxis.evidence[0].parameter='x';
  assert.equal(shapeDraft(record,{views:[view]},wrongAxis,undefined,[],[proof]).links.find(l=>l.parameter==='f1.x').confirmed,false);
+});
+
+test('recovered exterior dimensions establish their unique source view without an operator answer',()=>{
+ const box=[120,40,15,15],anchors=[[115,10],[115,90]],extensions=['e1','e2'];
+ const record={drawing_id:'sheet',revision:4,source:{sha256:'source',width:200,height:100},
+  body:{features:[],passport:{views:[]},ignored_ids:[]},ocr:{candidates:[{id:'m1',text:'10',role:'size',kind:'linear',box}],managed_reading:{questions:[]}}};
+ const view={id:'V1',kind:'section',reviewed:true,box:[0,0,100,100]};
+ const line={anchors,extensions,arrow_evidence:[true,true],local_outer_support:{contacts:[[95,10],[95,90]],extension_gaps:[[5,6],[5,6]]}};
+ const edge={id:'m1',kind:'linear',box,view_id:'V1',flags:[],line};
+ const [proof]=gappedSourceViews(record,[view],{edges:[edge]});
+ assert.equal(proof.scope,'gapped_extension_observation');
+ assert.deepEqual(gappedSourceViews(record,[view,{...view,id:'V2'}],{edges:[edge]}),[]);
+ assert.deepEqual(gappedSourceViews(record,[view],{edges:[{...edge,flags:['CHECK_ALTERNATE_LINE']}]}),[]);
+ const draft={ops:[['block',30,40,'m1']],size_mm:[30,40,10],datum:{origin:'center',axes:'XYZ'},description:'Stock',
+  views:[{id:'V1',kind:'section',reviewed:true}],evidence:[{op:1,ref:'m1',parameter:'z',view:'V1',locator:'two outer walls',checked:true}]};
+ assert.equal(shapeDraft(record,{views:[view]},draft,undefined,[],[proof]).links.find(l=>l.parameter==='f1.z').confirmed,true);
+ const wrong=structuredClone(draft);wrong.evidence[0].view='V2';
+ assert.equal(shapeDraft(record,{views:[view]},wrong,undefined,[],[proof]).links.find(l=>l.parameter==='f1.z').confirmed,false);
 });
 
 test('coordinate alias resolves a unique source, preserving exact expression leaves and rejecting another axis',()=>{

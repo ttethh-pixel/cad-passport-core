@@ -176,7 +176,8 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
     [coordinate[1],'c'+coordinate[1],key(coordinate[1]),key('c'+coordinate[1])]:[];
    const entries=evidence.filter(e=>e.ref===value&&e.op===index+1&&
     (e.parameter===undefined||e.parameter===name||e.parameter===key(name)||coordinateAlias.includes(e.parameter)));
-   const sourceProof=!owners.length&&entries.length===1&&sourceViewProofs.find(proof=>proof.parameter===key(name)&&
+   const sourceProof=!owners.length&&entries.length===1&&sourceViewProofs.find(proof=>(proof.parameter===key(name)||
+    proof.scope==='gapped_extension_observation'&&proof.parameter===undefined&&refs.get(value)===1)&&
     proof.ref===value&&proof.view_id===entries[0].view&&proof.source_sha256===record.source.sha256);
    if(sourceProof)owners=views.filter(v=>v.id===sourceProof.view_id&&v.reviewed);
    let inheritedSource;
@@ -210,7 +211,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
    }
    const reason=source&&anchorReason(source,owners,entries,unit,name,refs.get(value)>1,type);
    const confirmed=!!source&&!reason;
-   if(confirmed&&sourceProof)usedSourceViews.push(sourceProof);
+   if(confirmed&&sourceProof)usedSourceViews.push({...sourceProof,parameter:key(name)});
    const locator=confirmed?evidenceLocator(entries[0].locator,source):type+' '+name;
    if(!confirmed)problem(source?'CHECK_ANCHOR':'CHECK_LITERAL',index+1,{parameter:key(name),value,reason,
     views:owners.map(v=>v.id),options:labels.filter(t=>t.value===n&&t.unit===unit).map(t=>t.ref)});

@@ -6,7 +6,7 @@ import {dimensionGraph} from '../mcp/vision/graph.mjs';
 import {projectedStock144} from '../mcp/vision/hole-datum144.mjs';
 import {continuousOuterDimension} from '../mcp/vision/split-outer-dimension.mjs';
 
-function fixture({transpose=false,missingLower=false,step=false,competing=false,continuous=false,missingArrow=false}={}){
+function fixture({transpose=false,missingLower=false,step=false,competing=false,continuous=false,missingArrow=false,shaftGap=0,wallGap=4}={}){
  const src=new PNG({width:180,height:180});
  src.data.fill(255);
  const convert=([x,y])=>transpose?[y,x]:[x,y];
@@ -21,7 +21,7 @@ function fixture({transpose=false,missingLower=false,step=false,competing=false,
  line(30,25,120,25);line(30,113,120,113);
  line(30,25,30,113);line(120,25,120,113);
  const bottom=step?94:113;
- line(124,25,165,25);line(missingLower?141:124,bottom,165,bottom);
+ line(120+wallGap,25,shaftGap?145-shaftGap:165,25);line(missingLower?141:120+wallGap,bottom,shaftGap?145-shaftGap:165,bottom);
  for(const x of competing?[145,158]:[145]){
   if(continuous)line(x,25,x,bottom);
   else{line(x,25,x,55);line(x,80,x,bottom);}
@@ -38,6 +38,32 @@ function fixture({transpose=false,missingLower=false,step=false,competing=false,
  return {src,geometry:{segments},label,views:[{id:'face',kind:'view',reviewed:true,
   box:transpose?[24,29,91,93]:[29,24,93,91]}]};
 }
+
+test('two exterior witnesses separated from both shaft and outline recover the physical contacts',()=>{
+ for(const transpose of [false,true]){
+  const {geometry,label}=fixture({transpose,continuous:true,shaftGap:7,wallGap:6});
+  const byAxis={x:geometry.segments.filter(s=>s.axis==='x'),y:geometry.segments.filter(s=>s.axis==='y')};
+  const shaft=geometry.segments[6];
+  const option={axis:shaft.axis,segment:shaft.id,anchors:[shaft.a,shaft.b],extensions:[null,null],arrow_evidence:[true,true],score:1};
+  const proof=continuousOuterDimension(label.box,option,byAxis,()=>false);
+  assert.deepEqual(proof?.outer_support.contacts,transpose?[[25,120],[113,120]]:[[120,25],[120,113]]);
+  assert.deepEqual(proof?.extensions,['s4','s5']);
+  assert.deepEqual(proof?.outer_support.extension_gaps,[[7,6],[7,6]]);
+  const absent={...byAxis,[transpose?'y':'x']:byAxis[transpose?'y':'x'].filter(s=>s.id!=='s5')};
+  assert.equal(continuousOuterDimension(label.box,option,absent,()=>false),undefined);
+  const wrong={...option,arrow_evidence:[true,false]};assert.equal(continuousOuterDimension(label.box,wrong,byAxis,()=>false),undefined);
+ }
+});
+
+test('large gaps and an unrelated stepped face do not recover missing witnesses',()=>{
+ for(const opts of [{shaftGap:7,wallGap:14},{shaftGap:15,wallGap:4},{shaftGap:7,wallGap:6,step:true}]){
+  const {geometry,label}=fixture({...opts,continuous:true});
+  const byAxis={x:geometry.segments.filter(s=>s.axis==='x'),y:geometry.segments.filter(s=>s.axis==='y')};
+  const shaft=geometry.segments[6];
+  const option={axis:shaft.axis,segment:shaft.id,anchors:[shaft.a,shaft.b],extensions:[null,null],arrow_evidence:[true,true],score:1};
+  assert.equal(continuousOuterDimension(label.box,option,byAxis,()=>false),undefined);
+ }
+});
 
 test('continuous shaft needs both wide arrowheads and both exterior walls',()=>{
  for(const transpose of [false,true]){
