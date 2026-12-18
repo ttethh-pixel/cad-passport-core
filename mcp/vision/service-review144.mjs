@@ -6,6 +6,27 @@ const normal=s=>s.trim().replace(/\s+/gu,' ').toUpperCase();
 const caption=/^(?:(?:TOP|FRONT|RIGHT|LEFT|REAR|BOTTOM|END) VIEW|AXIAL SECTION|ОСЕВОЙ РАЗРЕЗ|ВИД (?:СВЕРХУ|СПЕРЕДИ|СПРАВА|СЛЕВА|СЗАДИ|СНИЗУ))$/u;
 const sameBox=(a,b)=>a.every((value,index)=>value===b[index]);
 
+function openArrowFootprint(stroke,width,line){
+ if(line.arrow_evidence?.length!==2||!line.arrow_evidence.every(Boolean)||new Set(line.extensions).size!==2)return null;
+ const outer=(t,sign)=>{
+  for(let k=7;k>=2;k--)if(stroke(t,sign*k))return k;
+  return 0;
+ };
+ for(let base=11;base<=20;base++){
+  if(![0,1,2,3].every(d=>width(base+d)<=3&&[-1,0,1].some(k=>stroke(base+d,k))&&
+     outer(base+d,-1)<=2&&outer(base+d,1)<=2))continue;
+  const rows=Array.from({length:base-6},(_,i)=>[outer(i+6,-1),outer(i+6,1)]);
+  if(rows.some(([left,right],i)=>left<2||right<2||Math.abs(left-right)>2||i&&
+     [left,right].some((n,j)=>n<rows[i-1][j]-1||n>rows[i-1][j]+2)))continue;
+  if(rows.at(-1).some((n,i)=>n-rows[0][i]<2))continue;
+  // Beyond the diverging wings only the thin shaft is allowed.
+  if(rows.some(([left,right],i)=>[-1,1].some(sign=>stroke(i+6,sign*8))||
+     width(i+6)>left+right+1))continue;
+  return {base,rows};
+ }
+ return null;
+}
+
 function arrowAt(src,box,edge,i,confirmed){
  const line=edge.line,[x,y,w,h]=box,mid=center(box);
  const axis=line.axis==='x'?0:1,j=1-axis,[p,q]=[line.anchors[i],line.anchors[1-i]];
@@ -27,6 +48,20 @@ function arrowAt(src,box,edge,i,confirmed){
   // Only conclude this for a crop overlapping the flared part at its own support.
   const footprint=[...p];footprint[axis]+=sign*(base-2);
   if(footprint[0]<x-3||footprint[0]>x+w+3||footprint[1]<y-3||footprint[1]>y+h+3)continue;
+  return {source_ref:edge.id,tip_px:p,base_px:footprint};
+ }
+ const open=openArrowFootprint(stroke,width,line);
+ if(open){
+  const footprint=[...p];footprint[axis]+=sign*(open.base-2);
+  if(Math.abs(along-open.base/2)>box[2+axis]/2+3||footprint[0]<x-3||footprint[0]>x+w+3||
+     footprint[1]<y-3||footprint[1]>y+h+3)return null;
+  for(let u=x;u<x+w;u++)for(let v=y;v<y+h;v++){
+   if(!ink(src,u,v,185))continue;
+   const px=[u,v],t=(px[axis]-p[axis])*sign,k=px[j]-p[j];
+   if(Math.abs(k)<=2||t>=0&&t<=2||t>=3&&t<=5&&Math.abs(k)<=3)continue;
+   const wings=open.rows[t-6];
+   if(!wings||Math.abs(Math.abs(k)-wings[k<0?0:1])>2)return null;
+  }
   return {source_ref:edge.id,tip_px:p,base_px:footprint};
  }
  return null;

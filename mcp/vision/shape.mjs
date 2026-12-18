@@ -115,7 +115,7 @@ export function namedDimensions(size){
  return ['x','y','z'].map(k=>size[keys.find(name=>name.toLowerCase()===k)]);
 }
 
-export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions=[]){
+export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions=[],sourceViewProofs=[]){
  if(object(draft?.size_mm))draft={...draft,size_mm:namedDimensions(draft.size_mm)};
  const {ops,size_mm,datum,description}=draft??{};
  expect(Array.isArray(ops)&&ops.length&&ops.length<=32,'ops: 1–32 operations required');
@@ -144,7 +144,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
   return {id:v.id,kind:known?selected.kind:'view',
    box:v.box,reviewed:known&&selected.reviewed===true,label:text(selected?.label)?selected.label:v.id};
  });
- const usedSupports=new Map();
+ const usedSupports=new Map(),usedSourceViews=[];
  if(!views.length)problem('VIEW_MISSING',0);
  for(const s of draft.views??[])if(!views.some(v=>v.id===s.id))problem('UNKNOWN_VIEW',0,s.id);
  let span;
@@ -167,7 +167,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
    const source=byId.get(value),n=source?.value??value;
    expect(number(n),'UNKNOWN_DIMENSION '+String(value));
    const req='r_'+id+'_'+name;
-   const owners=source?views.filter(v=>contains(v.box,center(source.box))):[];
+   let owners=source?views.filter(v=>contains(v.box,center(source.box))):[];
    // A coordinate expression is expanded into scalar leaves (cx_0, cx_1_0).
    // The model may name the coordinate itself. Only resolve that alias when
    // its exact source occurs once in this operation; never match by a nominal.
@@ -176,6 +176,29 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
     [coordinate[1],'c'+coordinate[1],key(coordinate[1]),key('c'+coordinate[1])]:[];
    const entries=evidence.filter(e=>e.ref===value&&e.op===index+1&&
     (e.parameter===undefined||e.parameter===name||e.parameter===key(name)||coordinateAlias.includes(e.parameter)));
+   const sourceProof=!owners.length&&entries.length===1&&sourceViewProofs.find(proof=>proof.parameter===key(name)&&
+    proof.ref===value&&proof.view_id===entries[0].view&&proof.source_sha256===record.source.sha256);
+   if(sourceProof)owners=views.filter(v=>v.id===sourceProof.view_id&&v.reviewed);
+   let inheritedSource;
+   // The full centered stock dimension is an existing source inside an
+   // explicit offset-from-edge expression. Reuse its checked reading only;
+   // the independent coordinate/base and final engineering checks still run.
+   if(!entries.length&&index===1&&ops[0][0]==='block'&&type==='hole'&&(p[3]??'Z')==='Z'&&coordinate&&refs.get(value)===1&&
+      !evidence.some(e=>e.op===index+1&&e.ref===value)){
+    const field=coordinate[1],expression=p[field==='x'?1:2];
+    const half=Array.isArray(expression)&&expression[0]==='sub'&&expression.length===3?
+      [1,2].filter(i=>Array.isArray(expression[i])&&expression[i].length===2&&expression[i][0]==='half'&&expression[i][1]===value):[];
+    const stock=features[0].parameters[field];
+    if(half.length===1&&name==='c'+field+'_'+(half[0]-1)+'_0'&&stock?.source_ref===value){
+     const from=evidence.filter(e=>e.op===1&&e.ref===value&&(e.parameter===undefined||e.parameter===field||e.parameter==='f1.'+field));
+     const stockProof=usedSourceViews.find(proof=>proof.parameter==='f1.'+field&&proof.ref===value);
+     if(!owners.length&&stockProof)owners=views.filter(v=>v.id===stockProof.view_id&&v.reviewed);
+     if(stock.status==='confirmed'&&from.length===1&&from[0].checked!==false&&owners.some(v=>v.id===from[0].view)){
+      entries.push({op:index+1,ref:value,parameter:key(name),view:from[0].view,locator:stock.locator,checked:true});
+      inheritedSource='f1.'+field;
+     }
+    }
+   }
    const row=entries.length===1?entries[0]:undefined;
    if(row&&Object.hasOwn(row,'support_id')){
     const axis=index===0&&type==='block'&&['x','y','z'].includes(name)?name.toUpperCase():
@@ -187,6 +210,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
    }
    const reason=source&&anchorReason(source,owners,entries,unit,name,refs.get(value)>1,type);
    const confirmed=!!source&&!reason;
+   if(confirmed&&sourceProof)usedSourceViews.push(sourceProof);
    const locator=confirmed?evidenceLocator(entries[0].locator,source):type+' '+name;
    if(!confirmed)problem(source?'CHECK_ANCHOR':'CHECK_LITERAL',index+1,{parameter:key(name),value,reason,
     views:owners.map(v=>v.id),options:labels.filter(t=>t.value===n&&t.unit===unit).map(t=>t.ref)});
@@ -198,7 +222,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
    f.parameters[name]={value:n,unit,quantity:unit==='pcs'?'count':'length',status:confirmed?'confirmed':'ambiguous',
     ...origin,locator,note:source?.text??'Не подтверждено по листу',requirement_ids:[req]};
    requirements.push({id:req,feature_id:id,description:locator,...(source&&{box:source.box})});
-   links.push({parameter:key(name),ref:source?.ref,confirmed:!!confirmed});
+   links.push({parameter:key(name),ref:source?.ref,confirmed:!!confirmed,...(inheritedSource&&{inherited_source:inheritedSource})});
    return key(name);
   }
   function points(rows,n){
@@ -275,5 +299,5 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
   passport:{views,steps,source_requirements:requirements,engineering,description,
    gaps:unresolved.map(question=>({question,box:[0,0,record.source.width,record.source.height]}))}};
  const plan=compile({...record,body},engineering);
- return {body,links,problems,plan,selected_supports:[...usedSupports.values()],operation_audit:auditOperations(plan,size_mm)};
+ return {body,links,problems,plan,selected_supports:[...usedSupports.values()],source_view_proofs:usedSourceViews,operation_audit:auditOperations(plan,size_mm)};
 }

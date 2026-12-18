@@ -5,7 +5,25 @@ import {calloutDispositions,detectArrowDispositions} from '../mcp/vision/callout
 import {ledger,semantic} from '../mcp/vision/coverage.mjs';
 import {applyInventory} from '../mcp/vision/feature-inventory.mjs';
 import {repeatedObservations} from '../mcp/vision/evidence-identity.mjs';
+import {dimensionArrowEvidence} from '../mcp/vision/service-review144.mjs';
 const {PNG}=createRequire(new URL('../mcp/package.json',import.meta.url))('pngjs');
+
+test('open dimension arrow needs two diverging wings and a clean continuation of the shaft',()=>{
+ for(const transpose of [false,true]){
+  const src=new PNG({width:120,height:120});src.data.fill(255);
+  const point=(t,k)=>transpose?[30+k,30+t]:[30+t,30+k];
+  const draw=(t,k,value=0)=>{const [x,y]=point(t,k);src.data.fill(value,(y*src.width+x)*4,(y*src.width+x)*4+3);};
+  for(let t=0;t<80;t++)draw(t,0);
+  for(let t=3;t<=14;t++){const wing=Math.floor(t*.45);draw(t,wing);draw(t,-wing);}
+  const label=transpose?[22,34,17,10]:[34,22,10,17];
+  const edge={id:'m1',kind:'linear',box:[60,55,40,40],view_id:'V1',flags:[],line:{axis:transpose?'y':'x',length:80,
+   anchors:[point(0,0),point(80,0)],extensions:['first','second'],arrow_evidence:[true,true]}};
+  assert.equal(dimensionArrowEvidence(src,label,[edge])?.source_ref,'m1');
+  draw(9,8);assert.equal(dimensionArrowEvidence(src,label,[edge]),null);
+  draw(9,8,255);for(let t=6;t<=14;t++)draw(t,Math.floor(t*.45),255);
+  assert.equal(dimensionArrowEvidence(src,label,[edge]),null);
+ }
+});
 
 function drawing(){
  const src=new PNG({width:150,height:130});

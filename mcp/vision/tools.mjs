@@ -123,6 +123,7 @@ import {enabled113,lost113,select113} from './select113.mjs';
 import {link113} from './link113.mjs';
 import {pattern113} from './pattern113.mjs';
 import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
+import {operatorSourceViews} from './source-view-proof.mjs';
 import {dimensionBindingEvidence} from './dimension-bindings.mjs';
 import {targets,unresolved,cachedQuestion,hold,openSupportQuestions,showSupportQuestions,unboundSources} from './human-review.mjs';
 import {managedReading,selectReadingSource,readingContext} from './managed-reading.mjs';
@@ -952,7 +953,8 @@ export async function runVision(store,name,a,preview,answerCheck=false,reviewNom
   }
   if(name==='tflex_shape_evidence'){
     const g=await drawing(c);
-    const checked=reviewEvidence(r,c.src,g,a.draft,shapeDraft(r,g,a.draft,undefined,draftSupports),a.reading,a.offset,a.limit,a.include_datum_views);
+    const sourceViews=operatorSourceViews(r,c.src,g,a.draft);
+    const checked=reviewEvidence(r,c.src,g,a.draft,shapeDraft(r,g,a.draft,undefined,draftSupports,sourceViews),a.reading,a.offset,a.limit,a.include_datum_views);
     const first=checked.items[0];
     const continuation=first?{stop:'DRAFT_BINDING_REVIEW_REQUIRED',parameter:first.parameter,candidates:first.candidates,
       question:'Уточни обе опоры параметра на исходном виде или оставь его спорным.'}:checked.issues.length?
@@ -985,9 +987,10 @@ export async function runVision(store,name,a,preview,answerCheck=false,reviewNom
     if(cal?.blocked){audit.blocked=true;audit.blockers.push(cal.code);audit.advice+=' '+cal.advice;}
     if(audit.blocked)return {...base,status:'failed',feature_review:audit,can_recover:name==='tflex_assess_shape'&&recoverable114(a.draft,audit),error:{code:'FEATURE_CONFLICT'}};
     base.feature_review=audit;
-    const draft=shapeDraft(r,await drawing(c),a.draft,sleeve?.projection,draftSupports);
+    const g=await drawing(c),sourceViews=operatorSourceViews(r,c.src,g,a.draft);
+    const draft=shapeDraft(r,g,a.draft,sleeve?.projection,draftSupports,sourceViews);
     const projection_review=checkProportions((await sheet()).report,a.draft.size_mm);
-    if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems,selected_supports:draft.selected_supports,operation_audit:draft.operation_audit,
+    if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems,selected_supports:draft.selected_supports,source_view_proofs:draft.source_view_proofs,operation_audit:draft.operation_audit,
       projection_review};
     if(r.body.features.length)throw Error('Use tflex_resolve_analysis_issue to preserve existing features');
     const session=r.ocr.managed_reading;

@@ -196,7 +196,8 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
  }
  if(a.action==='assess'&&unresolved(record)?.support_review){
   const checkpoint=await resumePassportAttempt(store,record);
-  if(checkpoint?.draft&&isDeepStrictEqual(checkpoint.draft,a.draft)){
+  const unanswered=session.questions?.some(q=>q.support_review&&!q.resolved&&!q.decisions.length);
+  if(unanswered&&checkpoint?.draft&&isDeepStrictEqual(checkpoint.draft,a.draft)){
    const {src}=await source(store,record);
    return showDraftQuestions(store,record,src,base,a.include_image!==false);
   }
@@ -304,6 +305,18 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
     fragments:next.fragments,user_message:next.user_message,instruction:next.instruction,continuation:next.continuation,
     ...(next.draft_checkpoint&&{draft_checkpoint:true,technical_issues:next.technical_issues,draft_ticket:next.draft_ticket})};
   }
+  if(result.status==='ANSWERS_SAVED'&&result.accepted.some(row=>row.decision==='source_observation')&&
+     result.remaining.every(row=>row.decision)&&!sourceQuestionsOnly&&!scanning&&!needsZones){
+   const latest=await store.get(record.drawing_id);
+   const checkpoint=await resumePassportAttempt(store,latest);
+   if(checkpoint?.draft&&!latest.body.features.length){
+    const recheck=await managedReading(store,{action:'assess',revision:latest.revision,resume_token:session.token,
+     draft:checkpoint.draft,draft_ticket:draftTicket(latest),include_image:a.include_image},{source,labels,drawing,run,compactPrimary});
+    return {...result,revision:recheck.revision??result.revision,recheck,
+     ...(recheck.questions?.length&&{questions:recheck.questions,answer_scope:recheck.answer_scope,fragments:recheck.fragments}),
+     ...(recheck.continuation&&{continuation:recheck.continuation})};
+   }
+  }
   return result;
  }
  const local=async(revision,parameter)=>{
@@ -379,6 +392,22 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   if(a.action==='assess'&&!scanning&&!needsZones){
    const targets=assessQuestionTargets(record,result);
    const technical=assessFormatProblems(result);
+   if(!targets.length&&result.source_view_proofs?.length){
+    const proved=new Map(result.source_view_proofs.map(proof=>[proof.question_id,proof]));
+    const questions=session.questions?.map(q=>{
+     const proof=proved.get(q.id);
+     return proof&&!q.resolved?{...q,resolved:true,resolution:'SOURCE_VIEW_ESTABLISHED',source_view_proof:proof}:q;
+    });
+    if(questions?.some((q,i)=>q!==session.questions[i])){
+     const saved=await store.addModelReadings(record.drawing_id,record.revision,[],{readingSession:{...session,questions}});
+     const updated=await store.get(record.drawing_id,saved.revision),ticket=draftTicket(updated);
+     return {...base,...result,revision:saved.revision,ready_for_construction:false,draft_ticket:ticket,
+      ...(technical.length?{status:'DRAFT_EVIDENCE_SCHEMA',state:'technical_error',technical_issues:technical,
+       continuation:readingRequest({action:'assess',draft_ticket:ticket},['draft'])}:
+       {continuation:readingRequest({action:'commit',draft_ticket:ticket},['draft'])}),
+      instruction:'Источник и вид установлены по опорам. Сохрани инженерный черновик и выполни отдельную проверку привязок перед допуском.'};
+    }
+   }
    if(targets.length){
     const refs=[...new Set(targets.map(t=>t.ref))];
     const evidence=await run('tflex_shape_catalogue',{...ref,support_only:true});
