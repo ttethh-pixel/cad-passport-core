@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {repairInventoryCircle,inventoryRepairIsCurrent} from '../mcp/vision/inventory-repair.mjs';
 import {semantic,zones} from '../mcp/vision/coverage.mjs';
 import {projection} from '../mcp/vision/checks.mjs';
+import {automatic} from '../mcp/vision/analysis.mjs';
 
 const src={width:100,height:100};
 function fixture(){
@@ -94,6 +95,7 @@ test('primary circle link authorizes only the exact proved pair without extendin
  map.zones[0].raw_box=top;
  map.zones.push({id:'z2',view_id:'V2',raw_box:front,status:'read',inspection:{source_sha256:'sheet'}});
  observation.status='unresolved';delete observation.feature_id;
+ observation.proposed_feature_id='uncommitted-hole-name';
  observation.radius=15;observation.box=[25,25,31,31];
  proof.circle_px.radius=15;
  r.body.features.push({id:'stock',view_ids:['V1','V2'],parameters:{}});
@@ -111,13 +113,19 @@ test('primary circle link authorizes only the exact proved pair without extendin
   revision:r.revision,ready_for_construction:false
  },src,check);
  assert.equal((await go({feature_id:'stock'})).status,'INVENTORY_FEATURE_MISMATCH');
+ observation.proposed_feature_id='stock';
+ assert.equal((await go({})).status,'INVENTORY_FEATURE_MISMATCH');
+ observation.proposed_feature_id='uncommitted-hole-name';
  const linked=await go({});
  assert.equal(linked.status,'INVENTORY_LINK_BOUND');
  assert.equal(linked.repair.before.feature_id,undefined);
+ assert.equal(linked.repair.before.proposed_feature_id,'uncommitted-hole-name');
  assert.deepEqual(r.body.features[0].view_ids,['V1']);
  assert.equal((await go({})).cached,true);
  const {pair}=linked.repair.projections.find(p=>p.kind==='hole_span');
  assert.equal(projection(r,pair).status,'consistent_candidate');
+ const auto=()=>automatic(r,{edges:[],relations:[],scales:[]},{circles:[],segments:[]},src).pairs;
+ assert.deepEqual(auto(),linked.repair.projections.map(p=>p.pair));
  const forged=structuredClone(pair);forged.second.target[0]++;
  assert.throws(()=>projection(r,forged),/UNPROVED_PROJECTION_PAIR/);
  const stock=linked.repair.projections.find(p=>p.kind==='stock_span').pair;
@@ -125,6 +133,7 @@ test('primary circle link authorizes only the exact proved pair without extendin
  const falseStock=structuredClone(stock);falseStock.second.target[0]++;
  assert.throws(()=>projection(r,falseStock),/UNPROVED_PROJECTION_PAIR/);
  r.body.passport.engineering.construction[1].through=false;
+ assert.deepEqual(auto(),[]);
  assert.throws(()=>projection(r,pair),/Expected reviewed orthographic views/);
  assert(semantic(r).some(i=>i.reason==='FEATURE_LINK_STALE'));
 });

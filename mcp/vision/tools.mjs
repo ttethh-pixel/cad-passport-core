@@ -124,6 +124,7 @@ import {link113} from './link113.mjs';
 import {pattern113} from './pattern113.mjs';
 import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
 import {operatorSourceViews} from './source-view-proof.mjs';
+import {plateDatumCard} from './plate-datum-review.mjs';
 import {dimensionBindingEvidence} from './dimension-bindings.mjs';
 import {targets,unresolved,cachedQuestion,hold,openSupportQuestions,showSupportQuestions,unboundSources} from './human-review.mjs';
 import {managedReading,selectReadingSource,readingContext} from './managed-reading.mjs';
@@ -260,7 +261,7 @@ const specs={...analysisTools,
 specs.tflex_read_and_continue=['Сохрани rows предыдущей пачки и сразу верни следующую. Поля как у tflex_read_batch. Начни без полей пачки.',specs.tflex_read_batch[1]];
 export function registerVision(tool,ref){
   const managed=tool('tflex_passport_reading','Чтение нового чертежа с сохранением контекста. next выдаёт пачку. В submit отправь ticket и readings по label_id, пары [label_id, текст] или [label_id, текст, роль]. Можно отправить часть пачки. Старые rows по порядку тоже принимаются. frame возвращает одну вырезку по label_id или row. resume восстанавливает состояние по resume_token. После READING_COMPLETE вызови catalogue, затем assess и commit с draft, затем verify с текущими revision и resume_token. При nominal_recheck перечитай только указанный участок. repair_binding адресно сверяет parameter и принимает binding_ticket с ref один раз. При ZONE_REQUIRED осмотри изображение и вызови zone_submit с ticket, zone_id, outcome, observation, visible. zone_detail для спорного label_id. zone_resolve принимает ticket и text. При DETAIL_TARGET_REQUIRED используй next. После zone_resolve подтверждай подпись вида, название или единицы через confirm_metadata с label_id, metadata_kind и свежим контекстом. Для подписи укажи view_id, отметку operator_confirmed передавай только после явного ответа. После zone_resolve вызови select_reading с drawing_id, source_sha256, revision, question_id, label_id и ref из вопроса и досверки. Выбор не заменяет verify. review_graphics с ticket из coverage сохраняет доказанные стрелки. При числовом конфликте покажи вырезку, дождись явного ответа и передай его в answer_graphics вместе с label_id, question_id, ref, ticket, drawing_id, revision, source_sha256 и operator_confirmed. inventory сохраняет признаки и происхождение величин. bind_inventory с evidence_id и feature_id проверяет первичную связь окружности на двух видах. repair_inventory восстанавливает отдельную ссылку на доказанную окружность по evidence_id, drawing_id, revision и source_sha256. repair_claim с claim_id и тем же контекстом сверяет прочитанную надпись с текущим каталогом и опорами. Для спорного размера до оформления геометрии вызови ask_dimension с revision, resume_token, target и candidate_ids, при необходимости view_box. После HUMAN_DIMENSION_REQUIRED покажи user_message человеку и дождись ответа. Только затем answer_dimension с revision, question_id, choice (буква из choices или «По чертежу не определить») либо decision (unknown, value или binding), value и unit для числа, ref только при явном выборе источника.',{
-    action:{type:'string',enum:['open','resume','checkpoint','stop','next','submit','submit_readback','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','ask_support','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory'],
+    action:{type:'string',enum:['open','resume','checkpoint','stop','next','submit','submit_readback','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','ask_support','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory','review_datum','answer_datum'],
       description:'checkpoint показывает последнюю сохранённую редакцию, stop фиксирует штатную остановку, resume продолжает тот же паспорт. После READING_RECHECK_REQUIRED передай submit_readback с ticket, drawing_id, source_sha256, revision и readings [label_id, буквальная строка или "?"]. ask_support выдаёт вопросы по сохранённым надписям. Передай drawing_id, source_sha256, revision и candidate_ids. Если известен параметр паспорта, укажи parameter. Покажи отмеченную пару опор, если она есть. Передавай дословный вариант из answer_choices, а для answer_format=literal_or_unknown — надпись со слов человека в choice по question_id с актуальной областью и operator_confirmed только после ответа человека.'},
     support_id:{...str,description:'Для apply_support укажи parameter, drawing_id, source_sha256 и revision. Используй ID из текущего catalogue.'},
     answers:list(obj({question_id:str,choice:{...str,maxLength:64},decision:{...str,enum:['unknown','value','binding']},ref:str,value:num,unit:str,observed_value:num},['question_id']),16,1),
@@ -1121,6 +1122,11 @@ export async function runVision(store,name,a,preview,answerCheck=false,reviewNom
         !r.audit.missing.length&&!r.audit.uncertain.length;
       checkedRecord={...r,audit:{...r.audit,issues,complete_for_listed_features:complete}};
     }
+    if(proofs.plate_basis_verified&&!checkedRecord.ocr.datum){
+      // The legacy sweep datum is another representation of the already
+      // verified engineering datum. Do not create a fictitious OCR reading.
+      checkedRecord={...checkedRecord,ocr:{...checkedRecord.ocr,datum:ir.coordinate_system.origin}};
+    }
     const additions=ir&&automatic(r,analysis,geometry,c.src,a);
     if(ir)a={...a,...additions};
     if((a.sections?.length??0)>24)throw Error('Limit 24 section probes per verification');
@@ -1232,6 +1238,11 @@ export async function runVision(store,name,a,preview,answerCheck=false,reviewNom
     if(unreadDimensions.length){
       result.issues.push(...unreadDimensions.map(({label_id,box,reason})=>({code:'READING_RECHECK_REQUIRED',id:label_id,box,reason})));
       result.ready_for_construction=false;
+    }
+    if(proofs.plate_datum_candidate){
+      const card=plateDatumCard(r,proofs.plate_datum_candidate,c.src);
+      result.datum_review={question:card.question,answer_scope:card.answer_scope,continuation:card.continuation,...(card.decision&&{decision:card.decision})};
+      result.fragments=[...(result.fragments??[]),...card.fragments];
     }
     if(result.ready_for_construction&&(await store.get(r.drawing_id)).revision===r.revision)approved.set(r.drawing_id,r.revision);
     else {

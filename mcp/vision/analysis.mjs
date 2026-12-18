@@ -9,6 +9,7 @@ import {supports} from './supports.mjs';
 import {section} from './section.mjs';
 import {contours} from './contours.mjs';
 import {projection} from './checks.mjs';
+import {certifiedInventoryPairs} from './inventory-repair.mjs';
 import {isDeepStrictEqual} from 'node:util';
 const object={type:'object'},array={type:'array'},num={type:'number'},str={type:'string'};
 const region={box:{type:'array',items:{type:'integer'},minItems:4,maxItems:4}};
@@ -42,7 +43,7 @@ export function automatic(record,graph,g,src,request={}){
  const ir=record.body.passport.engineering??{},auto=supports(record,graph,g,ir,src);
  const unique=arr=>[...new Map(arr.map(x=>[JSON.stringify(x),x])).values()];
  return {rules:unique([...(ir.constraints??[]),...auto.rules,...(request.rules??[])]),
-  pairs:unique([...(ir.pairs??[]),...auto.pairs,...(request.pairs??[])]),
+  pairs:unique([...(ir.pairs??[]),...auto.pairs,...certifiedInventoryPairs(record),...(request.pairs??[])]),
   sections:unique([...(ir.sections??[]),...auto.sections,...(request.sections??[])]),review:auto.review};
 }
 export function documentIR(r,ir,validation,checks){

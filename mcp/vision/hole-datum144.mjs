@@ -7,8 +7,56 @@ const phase=(p,min,max)=>p>min+5&&p<max-5;
 const usable=edge=>edge.line?.extensions.every(Boolean)&&edge.mm>0&&edge.kind==='linear'&&
  !edge.flags.some(f=>['SCALE_OUTLIER','CHECK_ALTERNATE_LINE'].includes(f));
 
-function bindAxis(edges,axis,size,view,point){
- const same=edges.filter(e=>e.view_id===view&&e.line?.axis===axis&&usable(e));
+function closedStockEnvelope(edges,view,width,height){
+ const axes=['x','y'].map((axis,i)=>edges.filter(e=>e.view_id===view&&e.line?.axis===axis&&usable(e)&&
+  e.role!=='location'&&e.mm===[width,height][i]));
+ if(axes.some(rows=>rows.length!==1))return null;
+ const lines=axes.map(([edge])=>edge.line);
+ if(lines.some(line=>!line.arrow_evidence?.every(Boolean)||line.arrow_evidence.length!==2||new Set(line.extensions).size!==2))return null;
+ const spans=lines.map(line=>line.span),contacts=lines.map(line=>(line.outer_support??line.local_outer_support)?.contacts);
+ if(contacts.some((pair,i)=>pair?.length!==2||pair.some((p,j)=>!near(p[i],spans[i][j]))||
+    !spans[1-i].some(boundary=>pair.every(p=>near(p[1-i],boundary)))))return null;
+ return spans;
+}
+
+function outsidePrintedMark(circle,envelope,marks){
+ if(!envelope)return false;
+ const [x,y]=circle.center,r=circle.radius;
+ const outside=x+r<envelope[0][0]||x-r>envelope[0][1]||y+r<envelope[1][0]||y-r>envelope[1][1];
+ return outside&&marks.some(mark=>mark.field==='value'&&Number.isFinite(mark.value)&&Array.isArray(mark.box)&&
+  x-r>=mark.box[0]&&y-r>=mark.box[1]&&x+r<=mark.box[0]+mark.box[2]&&y+r<=mark.box[1]+mark.box[3]);
+}
+
+function sameExteriorDatum(span,part,side,geometry,view){
+ const full=span.line,offset=part.line;
+ if(full.extensions[side]===offset.extensions[side])return true;
+ const a=full.axis==='x'?0:1,b=1-a,axis=b?'y':'x';
+ const contacts=(full.outer_support??full.local_outer_support)?.contacts;
+ if(contacts?.length!==2||!full.arrow_evidence?.every(Boolean)||!offset.arrow_evidence?.every(Boolean))return false;
+ const contact=contacts[side],coordinate=full.span[side];
+ if(!near(contact[a],coordinate)||!contains(view.box,contact))return false;
+ const ids=[full.extensions[side],offset.extensions[side]];
+ const witnesses=ids.map(id=>geometry.segments?.find(line=>line.id===id));
+ const interval=line=>[Math.min(line.a[b],line.b[b]),Math.max(line.a[b],line.b[b])];
+ const aligned=line=>line?.axis===axis&&near(line.a[a],coordinate)&&near(line.b[a],coordinate);
+ if(witnesses.some((line,i)=>!aligned(line)||![full,offset][i].anchors[side]||
+    [full,offset][i].anchors[side][b]<interval(line)[0]-5||[full,offset][i].anchors[side][b]>interval(line)[1]+5))return false;
+ return (geometry.segments??[]).some(wall=>{
+  if(ids.includes(wall.id)||!aligned(wall)||!contains(view.box,wall.a)||!contains(view.box,wall.b))return false;
+  const [lo,hi]=interval(wall),gap=Math.max(7,Math.min(22,(hi-lo)*.08));
+  if(hi-lo<18)return false;
+  const reaches=witness=>{
+   const [start,end]=interval(witness);
+   return start<lo-5&&end<=lo+5&&lo-end<=gap?lo:
+    end>hi+5&&start>=hi-5&&start-hi<=gap?hi:null;
+  };
+  const first=reaches(witnesses[0]),second=reaches(witnesses[1]);
+  return first!==null&&second!==null&&near(first,contact[b]);
+ });
+}
+
+function bindAxis(edges,axis,size,view,point,geometry){
+ const same=edges.filter(e=>e.view_id===view.id&&e.line?.axis===axis&&usable(e));
  const outer=same.filter(e=>e.role!=='location'&&e.mm===size);
  if(outer.length!==1)return null;
  const [span]=outer;
@@ -20,7 +68,7 @@ function bindAxis(edges,axis,size,view,point){
   if(part.mm>=size||Math.abs(part.line.length/part.mm-scale)>.06*scale)continue;
   for(const side of [0,1]){
    const inner=1-side;
-   if(part.line.extensions[side]!==span.line.extensions[side]||
+   if(!sameExteriorDatum(span,part,side,geometry,view)||
       !near(part.line.span[side],span.line.span[side])||!near(part.line.span[inner],point))continue;
    // Drawing x increases to the right, drawing y increases upward.
    const fromMinimum=axis==='x'?side===0:side===1;
@@ -79,18 +127,30 @@ export function projectedStock144(geometry,views,graph,view,x,width,thickness){
     height:median(group.map(t=>t.b[1]-t.a[1]))}));
   for(const a of bounds)for(const b of bounds){
    const left=a.x,right=b.x;
-   const k=(a.height+b.height)/2/thickness;
-   if(!near(a.height,b.height)||Math.abs(k-x.scale)>.06*x.scale||right<=left||
+   if(!near(a.height,b.height)||right<=left)continue;
+   const landed=coord=>[...new Set(edges.filter(t=>t.axis==='x'&&near(t.a[1],coord)&&near(t.b[1],coord)&&
+     t.a[0]<=left+5&&t.b[0]>=right-5).map(t=>(t.a[1]+t.b[1])/2))];
+   const upper=landed(top),lower=landed(bottom);
+   if(!upper.length||!lower.length)continue;
+   const physicalTop=median(upper),physicalBottom=median(lower),height=physicalBottom-physicalTop;
+   const k=height/thickness;
+   // Parallel raster strokes of one thick wall are repeated detections, not
+   // separate faces. Use the physical centre of each wall for the scale.
+   if(height<=0||!near(a.height,height)||!near(b.height,height)||Math.abs(k-x.scale)>.06*x.scale||
       Math.abs(right-left-k*width)>Math.max(5,.03*k*width))continue;
-   const landed=coord=>edges.some(t=>t.axis==='x'&&near(t.a[1],coord)&&near(t.b[1],coord)&&
-     t.a[0]<=left+5&&t.b[0]>=right-5);
-   if(!landed(top)||!landed(bottom))continue;
    const first={view_id:view.id,origin:x.supports.overall[0],target:x.supports.overall[1],direction:'x',px_per_mm:x.scale};
-   const second={view_id:other.id,origin:[left,top],target:[right,top],direction:'x',px_per_mm:k};
-   sides.push({thickness_ref:dimension.id,pair:{feature_id:'f1',axis:'X',first,second},front_y_px:[top,bottom]});
+   const second={view_id:other.id,origin:[left,physicalTop],target:[right,physicalTop],direction:'x',px_per_mm:k};
+   sides.push({thickness_ref:dimension.id,pair:{feature_id:'f1',axis:'X',first,second},front_y_px:[physicalTop,physicalBottom]});
   }
  }
  return sides.length===1?sides[0]:null;
+}
+
+function compactHiddenDash(bits){
+ const runs=[];
+ for(const bit of bits){if(runs.at(-1)?.bit===bit)runs.at(-1).size++;else runs.push({bit,size:1});}
+ const full=runs.slice(1,-1),marks=full.filter(r=>r.bit).map(r=>r.size),gaps=full.filter(r=>!r.bit).map(r=>r.size);
+ return marks.length>=6&&gaps.length>=6&&marks.every(n=>n>=4&&n<=5)&&gaps.every(n=>n>=2&&n<=3);
 }
 
 function projectedBore(src,stock,circle,callout){
@@ -107,21 +167,29 @@ function projectedBore(src,stock,circle,callout){
   const candidates=[];
   for(let x=Math.round(expected)-4;x<=Math.round(expected)+4;x++){
    const lower=top+4,upper=bottom-5;
-   const bits=Array.from({length:upper-lower+1},(_,i)=>ink(src,x,lower+i,220));
+   let bits=Array.from({length:upper-lower+1},(_,i)=>ink(src,x,lower+i,220));
+   let style='regular';
+   if(!regularDashStroke127(bits)){
+    // At limited raster resolution a genuine dash can be four pixels long.
+    // Use a darker threshold to preserve its real gaps and reject a solid line.
+    bits=Array.from({length:upper-lower+1},(_,i)=>ink(src,x,lower+i,185));
+    if(!compactHiddenDash(bits))continue;
+    style='compact';
+   }
    const firstInk=bits.indexOf(true),lastInk=bits.lastIndexOf(true);
-   if(!regularDashStroke127(bits)||firstInk<0||firstInk>10||bits.length-1-lastInk>10)continue;
+   if(firstInk<0||firstInk>10||bits.length-1-lastInk>10)continue;
    const crowded=[-4,4].some(dx=>{
     let n=0;
     for(let y=lower;y<=upper;y++)if(ink(src,x+dx,y,220))n++;
     return n>.25*bits.length;
    });
-   if(!crowded)candidates.push(x);
+   if(!crowded)candidates.push({x,style});
   }
-  if(!candidates.length||candidates.at(-1)-candidates[0]>4)return null;
+  if(!candidates.length||candidates.at(-1).x-candidates[0].x>4||new Set(candidates.map(c=>c.style)).size!==1)return null;
   walls.push(candidates[Math.floor(candidates.length/2)]);
  }
- if(Math.abs(walls[1]-walls[0]-2*radius)>Math.max(4,.05*radius*2))return null;
- return {view_id:second.view_id,wall_x_px:walls,front_y_px:[top,bottom],review_only:true};
+ if(walls[0].style!==walls[1].style||Math.abs(walls[1].x-walls[0].x-2*radius)>Math.max(4,.05*radius*2))return null;
+ return {view_id:second.view_id,wall_x_px:walls.map(w=>w.x),front_y_px:[top,bottom],dash_style:walls[0].style,review_only:true};
 }
 
 export function holeDatum144(draft,graph,geometry,labels,views,src){
@@ -134,16 +202,20 @@ export function holeDatum144(draft,graph,geometry,labels,views,src){
   [callout.box[0]+callout.box[2]/2,callout.box[1]+callout.box[3]/2]));
  if(candidates.length!==1)return null;
  const [view]=candidates;
- const circles=geometry.circles.filter(c=>contains(view.box,c.center)&&c.support>=.8);
+ const candidatesCircles=geometry.circles.filter(c=>contains(view.box,c.center)&&c.support>=.8);
+ const envelope=closedStockEnvelope(graph.edges,view.id,width,height);
+ const printed=candidatesCircles.filter(c=>outsidePrintedMark(c,envelope,labels));
+ const circles=candidatesCircles.filter(c=>!printed.includes(c));
  if(circles.length!==1)return null;
  const [circle]=circles;
- const x=bindAxis(graph.edges,'x',width,view.id,circle.center[0]);
- const y=bindAxis(graph.edges,'y',height,view.id,circle.center[1]);
+ const x=bindAxis(graph.edges,'x',width,view,circle.center[0],geometry);
+ const y=bindAxis(graph.edges,'y',height,view,circle.center[1],geometry);
  if(!x||!y||Math.abs(x.scale-y.scale)>.06*Math.max(x.scale,y.scale))return null;
  const expected=callout.value*(x.scale+y.scale)/2;
  if(Math.abs(circle.radius*2-expected)>Math.max(5,.06*expected))return null;
  const projection=projectedStock144({...geometry,segments:geometry.segments??[]},views,graph,view,x,width,thickness);
  return {review_only:true,view_id:view.id,callout_ref:callout.ref,diameter_mm:callout.value,circle_px:circle,
+  ...(printed.length&&{excluded_printed_circles:printed.map(({center,radius})=>({center,radius}))}),
   basis:'X вправо, Y вверх, ноль в центре наружного прямоугольника. Сверь направление выноски и ось отверстия.',
   coordinates:[x,y],leader:radialLeader(geometry,view,callout,circle),
   stock_projection:projection,bore_projection:projectedBore(src,projection,circle,callout)};

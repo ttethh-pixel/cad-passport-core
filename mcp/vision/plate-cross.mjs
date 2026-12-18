@@ -41,10 +41,21 @@ function checkExtent(r,graph,g,marks,proof){
  const y=proof.coordinates[1].supports.overall.map(v=>v[1]);
  const landmarks=[pair.first.origin,pair.first.target];
  const sides=edge?.line?.extensions?.map(id=>g.segments.find(t=>t.id===id));
- if(!sides||sides.length!==2||!sides.every((t,i)=>t?.axis==='y'&&Math.abs(t.a[0]-landmarks[i][0])<=4&&
-   Math.abs(t.b[0]-landmarks[i][0])<=4&&Math.min(t.a[1],t.b[1])<=Math.min(...y)+4&&Math.max(t.a[1],t.b[1])>=Math.max(...y)-4)||
-   !y.every(v=>g.segments.some(t=>t.axis==='x'&&Math.abs(t.a[1]-v)<=4&&Math.abs(t.b[1]-v)<=4&&
-    Math.abs(t.a[0]-landmarks[0][0])<=4&&Math.abs(t.b[0]-landmarks[1][0])<=4)))return stop('UNPROVED_OUTSIDE_CORNERS');
+ const vertical=(t,i)=>t?.axis==='y'&&Math.abs(t.a[0]-landmarks[i][0])<=4&&Math.abs(t.b[0]-landmarks[i][0])<=4;
+ const fullHeight=t=>Math.min(t.a[1],t.b[1])<=Math.min(...y)+4&&Math.max(t.a[1],t.b[1])>=Math.max(...y)-4;
+ const contacts=(edge?.line?.outer_support??edge?.line?.local_outer_support)?.contacts;
+ const detached=contacts?.length===2&&edge.line.arrow_evidence?.length===2&&edge.line.arrow_evidence.every(Boolean)&&
+  sides?.length===2&&sides.every((t,i)=>{
+   const p=contacts[i],lo=Math.min(...y),hi=Math.max(...y),gap=Math.max(7,Math.min(22,(hi-lo)*.08));
+   if(!vertical(t,i)||Math.abs(p[0]-landmarks[i][0])>4||!g.segments.some(w=>w.id!==t.id&&vertical(w,i)&&fullHeight(w)))return false;
+   if(landmarks[i][1]<Math.min(t.a[1],t.b[1])-4||landmarks[i][1]>Math.max(t.a[1],t.b[1])+4)return false;
+   return Math.abs(p[1]-lo)<=4&&Math.min(t.a[1],t.b[1])<lo-5&&Math.max(t.a[1],t.b[1])<=lo+4&&lo-Math.max(t.a[1],t.b[1])<=gap||
+    Math.abs(p[1]-hi)<=4&&Math.max(t.a[1],t.b[1])>hi+5&&Math.min(t.a[1],t.b[1])>=hi-4&&Math.min(t.a[1],t.b[1])-hi<=gap;
+  });
+ const direct=sides?.length===2&&sides.every((t,i)=>vertical(t,i)&&fullHeight(t));
+ const walls=y.every(v=>g.segments.some(t=>t.axis==='x'&&Math.abs(t.a[1]-v)<=4&&Math.abs(t.b[1]-v)<=4&&
+  Math.abs(t.a[0]-landmarks[0][0])<=4&&Math.abs(t.b[0]-landmarks[1][0])<=4));
+ if((!direct&&!detached)||!walls)return stop('UNPROVED_OUTSIDE_CORNERS');
  info.source_extensions=edge.line.extensions;
  Object.assign(info,{ref,box:mark?.box,value:mark?.value,pair:{...pair,feature_id:f.id},walls:proof.bore_projection.wall_x_px});
  if(!mark||mark.kind!=='linear'||mark.unit!=='mm'||mark.field!=='value'||!edge||edge.view_id!==pair.first.view_id||
@@ -63,6 +74,17 @@ function checkExtent(r,graph,g,marks,proof){
  info.match=match;
  if(match.status!=='consistent_candidate'||[match.first,match.second].some(s=>Math.abs(s.mm-mark.value)>match.tolerance_mm))
   return stop('PROJECTED_SIZE_CONFLICT');
- if(edge.flags.includes('NO_INDEPENDENT_SCALE'))return stop('NO_INDEPENDENT_SCALE');
+ if(edge.flags.includes('NO_INDEPENDENT_SCALE')){
+  const {thickness_ref,front_y_px}=proof.stock_projection;
+  const thickness=marks.find(m=>m.ref===thickness_ref),vertical=graph.edges.find(e=>e.id===thickness_ref);
+  const independent=thickness_ref&&thickness_ref!==ref&&thickness?.kind==='linear'&&thickness.unit==='mm'&&thickness.field==='value'&&
+   thickness.value===ir.size_mm[2]&&vertical?.view_id===side.view_id&&vertical.mm===thickness.value&&vertical.kind==='linear'&&
+   vertical.line?.axis==='y'&&vertical.line.extensions?.length===2&&new Set(vertical.line.extensions).size===2&&vertical.line.extensions.every(Boolean)&&
+   vertical.line.arrow_evidence?.length===2&&vertical.line.arrow_evidence.every(Boolean)&&vertical.flags.every(f=>f==='NO_INDEPENDENT_SCALE')&&
+   front_y_px?.length===2&&vertical.line.span?.length===2&&front_y_px.every((p,i)=>Math.abs(p-vertical.line.span[i])<=5)&&
+   Math.abs((front_y_px[1]-front_y_px[0])/thickness.value-side.px_per_mm)<1e-6;
+  if(!independent)return stop('NO_INDEPENDENT_SCALE');
+  info.independent_scale_ref=thickness_ref;
+ }
  return {...info,verified:true,reason:'TWO_VIEW_SUPPORTS'};
 }

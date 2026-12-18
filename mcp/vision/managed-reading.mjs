@@ -19,6 +19,7 @@ import {readbackPacket,remainingReadingReviews,scopedReadback,suspiciousReadings
 import {isDeepStrictEqual} from 'node:util';
 import {passportCheckpoint,readWithSingleRetry} from './passport-recovery.mjs';
 import {operatorActor,verifiedOperatorActor,evaluationReader} from './operator-provenance.mjs';
+import {plateDatumCard,answerPlateDatum} from './plate-datum-review.mjs';
 
 const scopes=new WeakMap();
 const roles=['size','location','reference','note','unknown','count'];
@@ -123,7 +124,7 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   if(issued.resume_token)scopes.set(store,{id:record.drawing_id});
   return issued;
  }
- if(!['open','resume','next','submit','submit_readback','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory'].includes(a.action))
+ if(!['open','resume','next','submit','submit_readback','frame','catalogue','assess','commit','verify','repair_binding','apply_support','ask_dimension','answer_dimension','answer_dimensions','select_reading','coverage','zone_batch','zone_submit','zone_detail','zone_resolve','inventory','review_graphics','answer_graphics','repair_inventory','repair_claim','confirm_metadata','bind_inventory','review_datum','answer_datum'].includes(a.action))
   return stateCode('READING_ACTION_REQUIRED','Укажи действие для текущего сеанса.');
  let state=scopes.get(store);
  const explicit=a.action==='open'||a.action==='resume';
@@ -167,9 +168,17 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   ready_for_construction:false};
  const ref={drawing_id:record.drawing_id,revision:record.revision};
  const session=record.ocr.managed_reading;
- if(evaluationReader()&&(['answer_dimension','answer_dimensions','answer_graphics'].includes(a.action)||a.operator_confirmed===true))
+ if(evaluationReader()&&(['answer_dimension','answer_dimensions','answer_graphics','answer_datum'].includes(a.action)||a.operator_confirmed===true))
   return {...base,status:'EVALUATION_OPERATOR_REQUIRED',state:'stopped_resumable',fragments:[],
    instruction:'В этом испытании ответ оператора вводится отдельным процессом после просмотра вырезки.'};
+ if(['review_datum','answer_datum'].includes(a.action)){
+  if(!checkRevision(passportScope(record),a).ok)return {...base,status:'DATUM_QUESTION_STALE',fragments:[]};
+  const context=await source(store,record),g=await drawing(context),graph=dimensionGraph(record,context.src,g);
+  const {proofs}=dimensionBindingEvidence(record,graph,g,catalogue(record),context.src);
+  if(!proofs.plate_datum_candidate)return {...base,status:proofs.plate_basis_verified?'DATUM_ALREADY_VERIFIED':'DATUM_PROOF_NOT_ESTABLISHED',fragments:[]};
+  if(a.action==='review_datum')return {...base,...plateDatumCard(record,proofs.plate_datum_candidate,context.src,a.include_image!==false)};
+  return answerPlateDatum(store,record,a,base,proofs.plate_datum_candidate);
+ }
  if(a.action==='submit_readback'){
   if(!checkRevision(passportScope(record),a).ok)return {...base,status:'READBACK_CONTEXT_STALE',fragments:[]};
   const {src}=await source(store,record);

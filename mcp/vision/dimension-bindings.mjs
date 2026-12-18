@@ -123,6 +123,9 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src,proofs={
   const draft={size_mm:size,ops:[['block'],['hole']]};
   let proof=envelope&&holeDatum144(draft,graph,geometry,marks,views,src);
   const located=envelope&&locationGraph&&holeDatum144(draft,locationGraph,geometry,marks,views,src);
+  // Position readings can establish the physical bore and outer supports
+  // independently of whether the model has declared a usable coordinate frame.
+  if(!proof&&located?.leader)proof=located;
   if(located?.leader&&centredDatum(ir,stock,located.view_id,located.coordinates)){
    const checked=located.coordinates.flatMap((axis,i)=>{
     const expression=cut.center?.[i];
@@ -140,13 +143,26 @@ export function verifyDimensionBindings(record,graph,geometry,marks,src,proofs={
   proofs.plate=proof;
   if(proof&&centredDatum(ir,stock,proof.view_id,proof.coordinates))proofs.plate_basis_verified=true;
   const [x,y]=proof?.coordinates??[];
+  if(proof?.leader&&proof.stock_projection&&proof.bore_projection&&!proofs.plate_basis_verified&&
+     (stock.center===undefined||isDeepStrictEqual(stock.center,[0,0,0]))&&(!ir.frames||Array.isArray(ir.frames)&&!ir.frames.length)&&
+     stock.size?.length===3&&stock.size.every((value,i)=>convert(value)===[x.overall_ref,y.overall_ref,proof.stock_projection.thickness_ref][i])&&
+     convert(cut.diameter)===proof.callout_ref&&cut.center?.length===2&&cut.center.every((value,i)=>isDeepStrictEqual(convert(value),[x,y][i].expression))){
+   proofs.plate_datum_candidate={coordinate_system:{origin:'Центр прямоугольной заготовки',axes:'X=вправо, Y=вверх, Z=вдоль оси отверстия'},
+    previous:ir.coordinate_system??null,view_id:proof.view_id,second_view_id:proof.stock_projection.pair.second.view_id,
+    sources:[x.overall_ref,y.overall_ref,proof.stock_projection.thickness_ref,proof.callout_ref,x.offset_ref,y.offset_ref],
+    coordinates:proof.coordinates,projection:proof.stock_projection.pair,bore_projection:proof.bore_projection};
+  }
   for(const [i,axis] of ['X','Y','Z'].entries()){
    const expected=[x?.overall_ref,y?.overall_ref,proof?.stock_projection?.thickness_ref][i];
    check(stock.size?.[i],expected,stock.feature_id+'.size.'+axis,'OUTER_SUPPORT_MISMATCH');
   }
   check(cut.diameter,proof?.leader?proof.callout_ref:undefined,cut.feature_id+'.diameter','BORE_RIM_MISMATCH');
   for(const [i,axis] of ['X','Y'].entries()){
-   check(cut.center?.[i],[x,y][i]?.expression,cut.feature_id+'.center.'+axis,'CENTRE_AXIS_OR_DATUM_MISMATCH');
+   const value=cut.center?.[i],fallback=cut.feature_id+'.center.'+axis;
+   if(proof&&!proofs.plate_basis_verified&&(!only||leaves(value).includes(only)||fallback===only)){
+    if(only)proofs.evaluated=true;
+    issue(names(value,fallback),'CENTRE_AXIS_OR_DATUM_MISMATCH',leaves(value).flatMap(k=>parameters.get(k)?.p.candidate_ids??[]),leaves([x,y][i]?.expression));
+   }else check(value,[x,y][i]?.expression,fallback,'CENTRE_AXIS_OR_DATUM_MISMATCH');
   }
  }
  if(ops.length===2&&stock.type==='ring'&&cut.type==='pattern'&&cut.axis==='Z'&&cut.through===true){

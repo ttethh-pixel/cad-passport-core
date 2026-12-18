@@ -38,6 +38,36 @@ test('missing shared edge, competing annotations or another bore leave the datum
  assert.equal(assess(edges,geometry,labels,{...draft,ops:[draft.ops[0],['hole',8,0,0,'X']]}),null);
 });
 
+test('text-shaped circles outside an independently closed stock contour do not compete with its bore',()=>{
+ const withOutline=edges.map((e,i)=>i<2?{...e,line:{...e.line,arrow_evidence:[true,true],
+  local_outer_support:{contacts:i===0?[[100,100],[450,100]]:[[100,100],[100,300]]}}}:e);
+ const glyph={center:[40,70],radius:6,support:.95};
+ const glyphMark={ref:'printed-number',field:'value',value:9,unit:'mm',box:[30,60,20,20]};
+ const shape={circles:[...geometry.circles,glyph]};
+ assert.equal(assess(withOutline,shape,[...labels,glyphMark])?.circle_px.center[0],350);
+ assert.equal(assess(withOutline,shape,labels),null);
+ const inside={...glyph,center:[300,180]};
+ assert.equal(assess(withOutline,{circles:[...geometry.circles,inside]},[...labels,{...glyphMark,box:[290,170,20,20]}]),null);
+ assert.equal(assess(edges,shape,[...labels,glyphMark]),null);
+});
+
+test('separate extensions at opposite ends may identify the same continuous exterior datum',()=>{
+ const changed=edges.map((e,i)=>({ ...e,line:{...e.line,arrow_evidence:[true,true],
+  ...(i===0&&{extensions:['left-top','right-top'],local_outer_support:{contacts:[[100,100],[450,100]]}}),
+  ...(i===1&&{extensions:['top-left','bottom-left'],local_outer_support:{contacts:[[100,100],[100,300]]}}),
+  ...(i===2&&{extensions:['centre-x','right-bottom'],anchors:[[350,340],[450,340]]}),
+  ...(i===3&&{extensions:['centre-y','bottom-right'],anchors:[[480,230],[480,300]]})}}));
+ const s=(id,a,b)=>({id,axis:a[0]===b[0]?'y':'x',a,b});
+ const segments=[s('right-edge',[450,100],[450,300]),s('bottom-edge',[100,300],[450,300]),
+  s('right-top',[450,5],[450,90]),s('right-bottom',[450,310],[450,340]),
+  s('bottom-left',[5,300],[90,300]),s('bottom-right',[460,300],[490,300])];
+ const proof=assess(changed,{...geometry,segments});
+ assert.deepEqual(proof?.coordinates.map(x=>x.value_mm),[15,-6]);
+ assert.equal(assess(changed,{...geometry,segments:segments.filter(s=>s.id!=='right-edge')}),null);
+ assert.equal(assess(changed,{...geometry,segments:segments.map(s=>s.id==='right-bottom'?{...s,a:[450,340],b:[450,380]}:s)}),null);
+ assert.equal(assess(changed,{...geometry,segments:segments.map(s=>s.id==='bottom-right'?{...s,a:[460,310],b:[490,310]}:s)}),null);
+});
+
 test('diameter leader must leave the rim and end beside its own text',()=>{
  const marks=[{...labels[0],box:[415,181,30,18]}];
  const ray={id:'real-leader',axis:'oblique',a:[366,218],b:[416,200],length:53};
@@ -71,6 +101,18 @@ test('second view agrees on width using an independently dimensioned thickness',
  assert.equal(get(segments.map(s=>s.axis==='y'?{...s,b:[s.b[0],s.b[1]-20]}:s)).stock_projection,null);
 });
 
+test('thick contour strokes use the median physical walls, not the extreme vertical raster span',()=>{
+ const front={kind:'view',reviewed:true,id:'front',box:[560,170,500,180]};
+ const thickness={...edge('depth','y',12,[220,280],['upper','lower']),view_id:front.id};
+ const vertical=[{axis:'y',a:[620,218],b:[620,282]},{axis:'y',a:[970,218],b:[970,282]}];
+ const horizontal=[218,219,220,221,222,278,279,280,281,282].map(y=>({axis:'x',a:[620,y],b:[970,y]}));
+ const get=s=>holeDatum144(draft,{edges:[...edges,thickness]},{...geometry,segments:s},labels,[...views,front]).stock_projection;
+ assert.equal(get([...vertical,...horizontal])?.pair.second.px_per_mm,5);
+ assert.deepEqual(get([...vertical,...horizontal])?.front_y_px,[220,280]);
+ assert.equal(get([...vertical,...horizontal.slice(0,5)]),null);
+ assert.equal(get([...vertical,...horizontal.map(s=>({...s,b:[940,s.b[1]]}))]),null);
+});
+
 test('side projection requires regular hidden strokes at both predicted walls',()=>{
  const front={kind:'view',reviewed:true,id:'front',box:[560,170,500,180]};
  const thickness={...edge('depth','y',12,[220,280],['upper','lower']),view_id:front.id};
@@ -90,6 +132,10 @@ test('side projection requires regular hidden strokes at both predicted walls',(
  assert.equal(evaluate(draw=>dash(draw,850)),null);
  assert.equal(evaluate(draw=>{dash(draw,850);for(let y=224;y<=275;y++)draw(890,y);}),null);
  assert.equal(evaluate(draw=>{dash(draw,845);dash(draw,890);}),null);
+ const compact=(draw,x)=>{for(let y=224;y<=275;y++)if((y-224)%6<4)draw(x,y);};
+ assert.deepEqual(evaluate(draw=>{compact(draw,850);compact(draw,890);})?.wall_x_px,[850,890]);
+ assert.equal(evaluate(draw=>{compact(draw,850);for(let y=224;y<=275;y++)if((y-224)%5<4)draw(890,y);}),null);
+ assert.equal(evaluate(draw=>{compact(draw,850);for(let y=224;y<=275;y++)if((y-224)%6<(y<250?4:2))draw(890,y);}),null);
 });
 
 
@@ -120,6 +166,13 @@ test('a position reading proves only its signed coordinate formula on the review
  };
  const approved=prove(make());
  assert.deepEqual(approved.map(p=>[p.parameter,p.axis,p.from]),[['hole.x','X','max'],['hole.y','Y','min']]);
+ const unbound=make();unbound.body.passport.engineering.coordinate_system={origin:'Origin from model text',axes:'XYZ'};
+ const partial={};
+ const blockers=verifyDimensionBindings(unbound,{edges:edges.slice(0,2)},shape,marks,source,partial,undefined,{edges:locationEdges});
+ assert(partial.plate?.leader);assert.equal(partial.plate_basis_verified,undefined);
+ assert(!blockers.some(i=>['stock.x','stock.y','hole.dia'].includes(i.parameter)));
+ assert.equal(blockers.filter(i=>i.reason==='CENTRE_AXIS_OR_DATUM_MISMATCH').length,2);
+ assert.equal(partial.coordinate_locations,undefined);
  for(const change of [
   (r,ir,[stock])=>{stock.size[0]='hole.x'},
   (r,ir,[stock])=>{stock.size[2]='hole.x'},

@@ -52,6 +52,20 @@ export function inventoryProjectionRecord(record,pair){
  return record;
 }
 
+export function certifiedInventoryPairs(record){
+ const map=record.ocr?.managed_reading?.coverage;
+ if(!map||map.sha256!==record.source?.sha256)return [];
+ return (map.feature_repairs??[]).flatMap(link=>{
+  const observation=map.evidence.find(e=>e.id===link.observation_id);
+  if(link.link_kind!=='primary'||observation?.status!=='linked'||!inventoryRepairIsCurrent(record,map,observation)||
+     map.feature_repairs.findLast(row=>row.observation_id===link.observation_id)!==link)return [];
+  return (link.projections??[]).flatMap(({pair})=>{
+   try{return measureProjection(inventoryProjectionRecord(record,pair),pair).status==='consistent_candidate'?[pair]:[];}
+   catch{return [];}
+  });
+ });
+}
+
 function projectedCirclePairs(proof,stockId,holeId){
  const stock={...proof.stock_projection.pair,feature_id:stockId};
  const {first,second}=stock;
@@ -86,12 +100,14 @@ export async function repairInventoryCircle(store,record,a,base,src,check){
    {...fail(status),feature_id:known.id,cached:true,repair:prior}:fail('INVENTORY_PROOF_CHANGED');
  }
  const priorRef=observation.feature_id||observation.proposed_feature_id;
- if(primary?(observation.status!=='unresolved'||priorRef):!priorRef||observation.status!=='linked'&&!observation.proposed_feature_id)
+ if(primary?(observation.status!=='unresolved'||observation.feature_id):!priorRef||observation.status!=='linked'&&!observation.proposed_feature_id)
   return fail(primary?'INVENTORY_INITIAL_LINK_REQUIRED':'INVENTORY_PRIOR_LINK_REQUIRED');
  const {proofs,bindings}=await check();
  const proof=proofs.plate,construction=record.body.passport.engineering?.construction;
  const [stock,cut]=Array.isArray(construction)?construction:[];
  if(primary&&(!a.feature_id||a.feature_id!==cut?.feature_id))return fail('INVENTORY_FEATURE_MISMATCH');
+ if(primary&&observation.proposed_feature_id!==cut?.feature_id&&record.body.features.some(f=>f.id===observation.proposed_feature_id))
+  return fail('INVENTORY_FEATURE_MISMATCH');
  if(bindings.length||!proof?.leader||!proof.stock_projection||!proof.bore_projection||
     !cut||cut.type!=='hole'||cut.through!==true||cut.axis!=='Z')
   return fail('INVENTORY_PROOF_REQUIRED');
@@ -126,8 +142,11 @@ export async function repairInventoryCircle(store,record,a,base,src,check){
   source_ref:proof.callout_ref,leader:proof.leader,coordinates:proof.coordinates.map(p=>p.supports),
   ...(primary&&{link_kind:'primary',basis:proof.basis,coordinate_mm:proof.coordinates.map(p=>p.value_mm),
    diameter_mm:proof.diameter_mm,projections})};
- const updated={...map,feature_repairs:[...(map.feature_repairs??[]),repair],evidence:map.evidence.map(e=>
-  e===observation?{...e,status:'linked',feature_id:feature.id}:e)};
+ const updated={...map,feature_repairs:[...(map.feature_repairs??[]),repair],evidence:map.evidence.map(e=>{
+  if(e!==observation)return e;
+  const {proposed_feature_id,...current}=e;
+  return {...current,status:'linked',feature_id:feature.id};
+ })};
  try{
   const readingSession={...session,coverage:updated};
   const saved=await store.addModelReadings(record.drawing_id,record.revision,[],{readingSession});
