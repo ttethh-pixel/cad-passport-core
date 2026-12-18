@@ -4,7 +4,7 @@ import {repairInventoryCircle} from './inventory-repair.mjs';
 import {repairReadClaim} from './claim-repair.mjs';
 import {zones,mapSheet,contextual,packetFrames,earlyZoneFrame,applyZoneReports,ledger,zoneFeatureKindHint,semantic} from './coverage.mjs';
 import {humanReview,answerDimensionBatch,unresolved,cachedQuestion,operatorReadingQuestion,operatorBindingReviews,selectReading,
- openSupportQuestions,showSupportQuestions} from './human-review.mjs';
+ openSupportQuestions,showSupportQuestions,unboundSources} from './human-review.mjs';
 import {checkRevision,sameSupportEvidence} from './passport-core/v1.mjs';
 import {passportScope} from './passport-context.mjs';
 import {createHash,randomUUID} from 'node:crypto';
@@ -121,7 +121,7 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
   const {src}=await source(store,record);
   return showSupportQuestions(store,record,src,base,a.include_image!==false);
  }
- if(a.action==='resume'&&unresolved(record)?.support_review){
+ if(['resume','next','verify'].includes(a.action)&&unresolved(record)?.support_review){
   const {src}=await source(store,record);
   return showSupportQuestions(store,record,src,base,a.include_image!==false);
  }
@@ -293,6 +293,17 @@ export async function managedReading(store,a,{source,labels,drawing,run,compactP
    if(result.compilation?.scenario?.issues?.length)return {...base,...result,status:'SCENARIO_BLOCKED',ready_for_construction:false,fragments:[],
     continuation:{stop:'SCENARIO_BLOCKED',issue:result.compilation.scenario.issues[0]},
     instruction:'Остановись. Ошибка выпуска сценария. Сохрани паспорт без повторного чтения и опроса.'};
+   if(!scanning&&!needsZones&&!result.ready_for_construction&&!unresolved(record)){
+    const refs=unboundSources(record,result.issues);
+    if(refs.length){
+     const evidence=await run('tflex_shape_catalogue',{...ref,support_only:true});
+     const {src}=await source(store,record);
+     const packet=await openSupportQuestions(store,record,refs.slice(0,64),evidence,src,base,a.include_image!==false,
+      questionBindings(record,evidence.support_options??[]));
+     if(['HUMAN_DIMENSION_REQUIRED','HUMAN_DIMENSION_UNRESOLVED'].includes(packet.status))
+      return {...packet,verification_issues:result.issues,remaining_source_count:Math.max(0,refs.length-64)};
+    }
+   }
    if(result.nominal_recheck){
     const {box,source_ref}=result.nominal_recheck;
     const addressed=Object.values(session.coverage?.addressed_readbacks??{}).flatMap(history=>history.slice(-1))

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {humanReview,openSupportQuestions,showSupportQuestions} from '../mcp/vision/human-review.mjs';
+import {humanReview,openSupportQuestions,showSupportQuestions,unboundSources} from '../mcp/vision/human-review.mjs';
 import {passportScope} from '../mcp/vision/passport-context.mjs';
 import {sameSupportEvidence} from '../mcp/vision/passport-core/v1.mjs';
 
@@ -25,6 +25,8 @@ test('an addressed question preserves the reading and never proves the geometry 
    {id:'m2',text:'24',kind:'linear',role:'size',box:[555,330,25,15]},
   ]}};
  const original=structuredClone(record);
+ assert.deepEqual(unboundSources(record,[{code:'UNBOUND',items:['m1','m2','unknown','m1']}]),['m1','m2']);
+ assert.deepEqual(unboundSources(record,[{code:'INVALID_RULES',items:['m1']}]),[]);
  const store={
   get:async()=>structuredClone(record),
   addModelReadings:async(id,revision,rows,{readingSession})=>{
@@ -35,7 +37,9 @@ test('an addressed question preserves the reading and never proves the geometry 
    return {revision:++record.revision};
   }
  };
- const open=(refs)=>openSupportQuestions(store,record,refs,{},src,passportScope(record),false);
+ const open=(refs)=>openSupportQuestions(store,record,refs,{views:[{id:'section-candidate',box:[500,0,220,480]}],
+  support_options:[{ref:'m2',view_id:'V2',anchors_px:[[515,250],[710,250]],extension_ids:['a','b'],status:'review'}]},
+  src,passportScope(record),false);
  const packet=()=>showSupportQuestions(store,record,src,passportScope(record),false);
  const answer=(scope,id,choice,fields={})=>humanReview(store,record,
   {...scope,action:'answer_dimension',question_id:id,choice,operator_confirmed:true,...fields},passportScope(record),{});
@@ -49,6 +53,8 @@ test('an addressed question preserves the reading and never proves the geometry 
  assert.equal(hole.support_review.quantity,4);
  assert.equal(hole.support_review.geometry,'unverified');
  assert.deepEqual(hole.answer_choices,['Да','Нет','По чертежу не определить']);
+ assert(length.box[0]<=515&&length.box[0]+length.box[2]>=710);
+ assert.equal(length.support_review.geometry,'unverified');
  assert.equal((await open(['m1'])).questions[0].id,hole.id);
  assert.equal(record.revision,3);
 
