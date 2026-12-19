@@ -190,7 +190,7 @@ export function shapeDraft(record,graphics,draft,sleeveProjection,supportOptions
    const origin=source?{candidate_ids:[source.candidate_id],source_ref:source.ref,source_box:source.box}:{};
    f.required.push(name);
    f.parameters[name]={value:n,unit,quantity:unit==='pcs'?'count':'length',status:confirmed?'confirmed':'ambiguous',
-    ...origin,locator,note:source?.text??'Не подтверждено по листу',requirement_ids:[req]};
+    ...origin,...(confirmed&&{provenance:{kind:'read',...(inheritedSource&&{from:[inheritedSource],formula:'identity'})}}),locator,note:source?.text??'Не подтверждено по листу',requirement_ids:[req]};
    requirements.push({id:req,feature_id:id,description:locator,...(source&&{box:source.box})});
    links.push({parameter:key(name),ref:source?.ref,confirmed:!!confirmed});
    return key(name);

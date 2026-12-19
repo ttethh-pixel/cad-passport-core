@@ -1,3 +1,5 @@
+import {provenanceIssues} from './passport-core/geometry.mjs';
+import {effectiveReadings} from '../reading-source.mjs';
 import {traceScenario} from './scenario-trace.mjs';
 import {auditMaterial} from './material-audit.mjs';
 import {profile,revolved,origins} from './profiles.mjs';
@@ -10,6 +12,8 @@ const eq=(a,b)=>Math.abs(a-b)<1e-6;
 const positive=x=>Number.isFinite(x)&&x>0;
 function demand(ok,msg){if(!ok)throw Error(msg);}
 export function compile(record,ir){
+ const provenance=provenanceIssues(record.body,{confirmedRefs:new Set(record.ocr?effectiveReadings(record).filter(r=>r.source_readback?.actor==='human').map(r=>r.id):[])});
+ if(provenance.length)return {steps:[],issues:provenance,accepted:false};
  const trace=[];
  const steps=[],issues=[],used=new Set(),covered=new Set(),paths=new Set(),regions=[],holes=[];
  const values=new Map(record.body.features.flatMap(f=>Object.entries(f.parameters).map(([k,v])=>[f.id+'.'+k,v])));
