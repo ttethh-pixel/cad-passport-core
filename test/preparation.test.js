@@ -179,13 +179,15 @@ test('equally plausible distinct pairs cannot be selected automatically by a mod
   assert.equal(first.ready_for_passport,false);
   const q=first.questions[0];
   assert.equal(q.candidates.length,2);
+  const reordered=structuredClone(evidence);reordered.support_options.reverse();
+  assert.equal(preparePassport(reordered,proposal).questions[0].evidence_key,q.evidence_key);
   const answer={scope:evidence.scope,question_id:q.id,evidence_key:q.evidence_key,choice:'select',ref:'m4',support_id:evidence.support_options[0].id,operator_confirmed:true};
   const accepted=applyPreparationAnswer(evidence,proposal,first,answer);
-  assert.equal(accepted.result.ready_for_passport,true);
+  assert.equal(accepted.result.ready_for_passport,false); // the alternate reading still needs disposition
   assert.equal(accepted.result.body.features[0].parameters.x.value,66);
-  assert.equal(preparePassport(evidence,accepted.proposal,accepted.result.operatorSelections).ready_for_passport,true);
+  assert.equal(preparePassport(reordered,accepted.proposal,accepted.result.operatorSelections).body.features[0].parameters.x.value,66);
   const altered=structuredClone(evidence);altered.support_options[0].anchors_px[0][0]++;
-  assert.equal(preparePassport(altered,accepted.proposal,accepted.result.operatorSelections).ready_for_passport,false);
+  assert.equal(preparePassport(altered,accepted.proposal,accepted.result.operatorSelections).body.features[0].parameters.x.value,null);
 });
 
 test('an identical nominal on a different axis does not satisfy the width requirement',()=>{
@@ -209,4 +211,14 @@ test('two competing support pairs for the same reading stay non-selectable until
   const answer={scope:evidence.scope,question_id:q.id,evidence_key:q.evidence_key,operator_confirmed:true,choice:'select',
     ref:'m4',support_id:evidence.support_options[0].id};
   assert.equal(applyPreparationAnswer(evidence,proposal,result,answer).reason,'SUPPORT_NOT_PROVED');
+});
+
+test('removing a parameter requirement or a reading assignment cannot hide a compound hole group',()=>{
+  const {evidence,proposal}=kompas();
+  evidence.required_parameters=evidence.required_parameters.filter(r=>r.parameter!=='Holes.Diameter_count');
+  const result=preparePassport(evidence,proposal);
+  assert(result.issues.some(i=>i.code==='CONTOUR_PARAMETER_CATALOGUE_REQUIRED'));
+  assert(result.issues.some(i=>i.code==='READING_FIELD_UNASSIGNED'&&i.ref==='Diameter'&&i.field==='count'));
+  assert.equal(result.body.features[1].parameters.Diameter_nominal.value,null);
+  assert.equal(result.ready_for_passport,false);
 });

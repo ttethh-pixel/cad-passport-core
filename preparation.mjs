@@ -11,7 +11,9 @@ const validBox=(box,sheet)=>Array.isArray(box)&&box.length===4&&box.every(Number
 const keyOf=value=>value?.parameter;
 const fieldOf=(row,role)=>row?.fields.find(f=>f.role===role);
 const sourceField=(ref,field)=>field==='nominal'?ref:ref+'.'+field;
-const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?
+  Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+const digest=value=>createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const reviewedView=(views,id)=>views.find(v=>v.id===id&&v.reviewed&&['view','section','detail','isometry'].includes(v.kind));
 const within=(box,outer)=>box[0]>=outer[0]&&box[1]>=outer[1]&&box[0]+box[2]<=outer[0]+outer[2]&&box[1]+box[3]<=outer[1]+outer[3];
 
@@ -69,6 +71,12 @@ function resolveGroups(evidence,readings,issues){
   const circles=evidence.contours.filter(c=>c.kind==='circle'&&c.status==='observed');
   const valid=new Set();
   for(const group of evidence.groups){
+    const groupRequirements=evidence.required_parameters.filter(r=>r.proof==='group'&&r.source_ref===group.source&&
+      group.feature_ids.includes(r.parameter.split('.')[0]));
+    if(group.feature_ids.length!==1||!['nominal','count'].every(field=>groupRequirements.some(r=>r.field===field))){
+      issues.push({code:'CONTOUR_PARAMETER_CATALOGUE_REQUIRED',source:group.source});
+      continue;
+    }
     const row=readings.get(group.source);
     const count=fieldOf(row,'count');
     if(row?.status!=='read'||row.kind!=='diameter'||!group.view_ids.includes(row.view_id)||count?.value!==group.count||count.unit!=='pcs'){
@@ -136,7 +144,7 @@ export function preparePassport(evidence,proposal,operatorSelections=[]){
     }).map(s=>{
       const check=checkSupportId(evidence.support_options,{support_id:s.id,ref:s.ref,view:s.view_id,axis:s.axis},{overallPair:true});
       return {...candidateFor(readings.get(s.ref),s,req.field),selectable:check.ok,...(!check.ok&&{reason:check.reason})};
-    });
+    }).sort((a,b)=>a.ref.localeCompare(b.ref)||a.support_id.localeCompare(b.support_id));
     const eligible=considered.filter(c=>c.selectable);
     const supportQuestion=question(evidence.scope,req,'SUPPORT_NOT_PROVED',considered);
     const operatorChoice=Array.isArray(operatorSelections)&&operatorSelections.find(d=>d.operator_confirmed===true&&
@@ -190,6 +198,10 @@ export function preparePassport(evidence,proposal,operatorSelections=[]){
   }
   const body={candidate_ids:[...readings.keys()],ignored_ids:[...readings.values()].filter(r=>r.status==='excluded').map(r=>r.id),
     features:[...features.values()],passport:{views:structuredClone(evidence.views),gaps:questions.map(q=>({parameter:q.parameter,reason:q.reason}))}};
+  const used=new Set([...parameters.values()].filter(p=>p.status==='confirmed').map(p=>p.source_ref));
+  for(const row of readings.values())if(row.status==='read')for(const field of row.fields){
+    if(!used.has(sourceField(row.id,field.role)))issues.push({code:'READING_FIELD_UNASSIGNED',ref:row.id,field:field.role,view_id:row.view_id,box:row.box});
+  }
   // Existing core verifies arithmetic, sources and cycles for proved parameters.
   issues.push(...provenanceIssues(body));
   const ready=!issues.length&&!questions.length;
