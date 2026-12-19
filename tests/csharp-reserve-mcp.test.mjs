@@ -17,6 +17,8 @@ const stub=process.env.TFLEX_RESERVE_TEST_STUB;
 const skip=!(fixture&&revision&&stub);
 
 async function lab(t,mode){
+  const profile=mode.startsWith('profile-'),explicitProfile=mode==='profile-reserve';
+  if(profile)mode=mode.slice('profile-'.length);
   const root=await mkdtemp(join(tmpdir(),'tflex-csharp-reserve-'));
   const drawing_id=basename(fixture),operation_id=randomUUID(),document_id='isolated-test';
   const instance_id=randomUUID(),pid=process.pid,calls=[];
@@ -33,12 +35,13 @@ async function lab(t,mode){
     const {args:a}=JSON.parse(text);calls.push(a);
     let result={status:'succeeded'};
     if(a.action==='connect')result={...result,pid,instance_id,csharp_reserve_version:mode==='old'?0:1,
-      csharp_reserve_templates:['centered-block-v1'],csharp_reserve_test_profile:mode==='profile-reserve'};
+      csharp_reserve_templates:['centered-block-v1'],csharp_reserve_test_profile:profile&&mode!=='untrusted'};
     if(a.action==='context')result=context;
     if(a.action==='run'){
       primary={status:'failed',operation_id:a.operation_id,id:a.id,request_hash:a.request_hash,
         error:{code:mode==='permission'?'PDM_POLICY_DENIED':'NOT_IMPLEMENTED'},cad_entered:false,mutation_started:false};
       if(mode==='normal')primary={...primary,status:'succeeded'};
+      if(mode==='primary-unknown')primary={...primary,status:'outcome_unknown',cad_entered:undefined,mutation_started:undefined};
       if(mode==='changed')context.document.revision++;
       result=primary;
     }
@@ -63,10 +66,10 @@ async function lab(t,mode){
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   await writeFile(join(root,'instances',pid+'.json'),JSON.stringify({pid,instance_id,url:`http://127.0.0.1:${server.address().port}/command`,secret:randomUUID()}));
   const c=new McpClient(fileURLToPath(new URL('../mcp/engineer-server.mjs',import.meta.url)),{args:['--dsh-vision'],env:{
-    TFLEX_ASSISTANT_DATA:root,TFLEX_BRIDGE_DATA:root,TFLEX_CSHARP_RESERVE:mode==='off'?'0':'1',TFLEX_DISABLE_OPTIONAL_OCR:'1',
-    TFLEX_CSHARP_RESERVE_AUTHORIZATION:mode==='profile-reserve'?'':JSON.stringify({drawing_id,revision:mode==='stale'?revision+1:revision,document_id,
+    TFLEX_ASSISTANT_DATA:root,TFLEX_BRIDGE_DATA:root,TFLEX_CSHARP_RESERVE:mode==='off'?'0':profile&&!explicitProfile?undefined:'1',TFLEX_DISABLE_OPTIONAL_OCR:'1',
+    TFLEX_CSHARP_RESERVE_AUTHORIZATION:profile?undefined:JSON.stringify({drawing_id,revision:mode==='stale'?revision+1:revision,document_id,
       expected_revision:0,template:'centered-block-v1',operation_id}),
-    TFLEX_CSHARP_RESERVE_PROFILE_AUTHORIZATION:mode==='profile-reserve'?JSON.stringify({drawing_id,revision,instance_id,template:'centered-block-v1'}):''}});
+    TFLEX_CSHARP_RESERVE_PROFILE_AUTHORIZATION:profile&&mode!=='no-approval'?JSON.stringify({drawing_id,revision:mode==='stale'?revision+1:revision,instance_id:mode==='foreign'?'wrong-instance':instance_id,template:'centered-block-v1'}):undefined}});
   t.after(async()=>{c.close();server.close();await rm(root,{recursive:true,force:true,maxRetries:4});});
   await c.initialize();await c.tool('tflex_connect',{process_id:pid});
   if(mode==='unverified'){
@@ -89,13 +92,15 @@ async function lab(t,mode){
   return {c,calls,plan,args,result};
 }
 
-for(const mode of ['reserve','profile-reserve','normal','off','old','permission','unknown','changed','stale','bad-measure','not-isolated','passport-stale','unverified']){
+for(const mode of ['reserve','profile-reserve','normal','off','old','permission','unknown','changed','stale','bad-measure','not-isolated','passport-stale','unverified',
+  'profile-default','profile-off','profile-old','profile-normal','profile-unknown','profile-primary-unknown','profile-no-approval','profile-foreign','profile-untrusted','profile-stale']){
   test('MCP fixed C# reserve: '+mode,{skip},async t=>{
     const session=await lab(t,mode);if(!session)return;
     const {c,calls,plan,args,result}=session;
     const reserveCalls=()=>calls.filter(a=>a.action==='reserve_step').length;
-    assert.equal(reserveCalls(),['reserve','profile-reserve','bad-measure'].includes(mode)?1:0);
-    if(mode==='reserve'||mode==='profile-reserve'){
+    const expectsReserve=['reserve','profile-reserve','profile-default','bad-measure'].includes(mode);
+    assert.equal(reserveCalls(),expectsReserve?1:0);
+    if(['reserve','profile-reserve','profile-default'].includes(mode)){
       assert.equal(result.status,'succeeded');assert.equal(result.reserve.attempted,true);
       const completed=await c.tool('tflex_next_build_step',{plan_id:plan.plan_id,operation_id:args.operation_id});
       assert.equal(completed.status,'succeeded');
@@ -105,11 +110,12 @@ for(const mode of ['reserve','profile-reserve','normal','off','old','permission'
       const readback=payload(await c.request('tools/call',{name:'tflex_operation_status',arguments:{operation_id:args.operation_id}}));
       assert.equal(readback.status,'outcome_unknown');
     }
-    if(['off','old','permission','changed','stale','not-isolated'].includes(mode))assert.equal(result.status,'failed');
-    if(mode==='unknown')assert.equal(result.status,'outcome_unknown');
+    if(['off','old','permission','changed','stale','not-isolated','profile-off','profile-old','profile-no-approval','profile-foreign','profile-untrusted','profile-stale'].includes(mode))assert.equal(result.status,'failed');
+    if(['unknown','profile-unknown','profile-primary-unknown'].includes(mode))assert.equal(result.status,'outcome_unknown');
+    if(['normal','profile-normal'].includes(mode)){assert.equal(result.status,'succeeded');assert(!result.reserve?.attempted);}
     const repeated=payload(await c.request('tools/call',{name:'tflex_run',arguments:args}));
     assert.equal(repeated.status,result.status);
-    assert.equal(reserveCalls(),['reserve','profile-reserve','bad-measure'].includes(mode)?1:0);
+    assert.equal(reserveCalls(),expectsReserve?1:0);
     assert.equal(calls.filter(a=>a.action==='run').length,1);
     const {tools}=await c.request('tools/list');assert(!tools.some(tool=>tool.name==='tflex_execute_csharp'));
   });

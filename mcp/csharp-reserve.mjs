@@ -12,8 +12,14 @@ export function reserveArguments(operation){
   return {size_mm:size};
 }
 
+export function reserveEnabled(env,connection){
+  if(env.TFLEX_CSHARP_RESERVE==='1')return true;
+  return env.TFLEX_CSHARP_RESERVE===undefined&&connection?.csharpReserve===true&&
+    connection.csharpReserveTestProfile===true&&!!env.TFLEX_CSHARP_RESERVE_PROFILE_AUTHORIZATION;
+}
+
 export function reserveAuthorization(env,passport,operation,connection){
-  if(env.TFLEX_CSHARP_RESERVE!=='1'||!passport)return false;
+  if(!reserveEnabled(env,connection)||!passport)return false;
   if(connection?.csharpReserve&&connection.csharpReserveTestProfile&&env.TFLEX_CSHARP_RESERVE_PROFILE_AUTHORIZATION){
     try{
       const approval=JSON.parse(env.TFLEX_CSHARP_RESERVE_PROFILE_AUTHORIZATION);
@@ -21,6 +27,8 @@ export function reserveAuthorization(env,passport,operation,connection){
          approval.template===reserveTemplate&&approval.instance_id===connection.instance_id)return true;
     }catch{return false;}
   }
+  // Legacy individual-step authorization remains deliberately opt-in.
+  if(env.TFLEX_CSHARP_RESERVE!=='1')return false;
   let approval;
   try{approval=JSON.parse(env.TFLEX_CSHARP_RESERVE_AUTHORIZATION??'null');}catch{return false;}
   return approval?.drawing_id===passport.drawing_id&&approval.revision===passport.revision&&

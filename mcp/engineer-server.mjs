@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import './passport-preview143.mjs';
 import {unsupportedRequirementFields} from './vision/passport-core/outcome.mjs';
-import {reserveTemplate,reserveArguments,reserveAuthorization,reserveEmptyContext,reserveUnsupported,reserveGeometry} from './csharp-reserve.mjs';
+import {reserveTemplate,reserveArguments,reserveEnabled,reserveAuthorization,reserveEmptyContext,reserveUnsupported,reserveGeometry} from './csharp-reserve.mjs';
 import {namedSteppedSleeve} from './named-stepped-sleeve.mjs';
 import {namedRingPattern} from './named-ring-pattern.mjs';
 import {namedPassportStock} from './named-passport-stock.mjs';
@@ -1318,7 +1318,7 @@ async function run(args,{verifiedSectionChamfer=false,verifiedRevolution=false}=
   catch(e){const result={...row,status:'outcome_unknown',error:{message:e.message},note:'Не повторять мутацию; сначала operation_status и reconcile.'};await record(result);return result;}
 }
 async function runWithPassportReserve(a,options){
-  if(process.env.TFLEX_CSHARP_RESERVE!=='1'||a.id!=='create_block'||!connection||!vision||records.has(a.operation_id))
+  if(!reserveEnabled(process.env,connection)||a.id!=='create_block'||!connection||!vision||records.has(a.operation_id))
     return run(a,options);
   const parameters=reserveArguments(a);
   const requested={id:a.id,args:validateOperation(a.id,a.args),document_id:a.document_id,expected_revision:a.expected_revision};

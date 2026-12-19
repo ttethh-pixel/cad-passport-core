@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reserveTemplate,reserveArguments,reserveAuthorization,reserveEmptyContext,reserveUnsupported,reserveGeometry} from '../mcp/csharp-reserve.mjs';
+import {reserveTemplate,reserveArguments,reserveEnabled,reserveAuthorization,reserveEmptyContext,reserveUnsupported,reserveGeometry} from '../mcp/csharp-reserve.mjs';
 
 const op={id:'create_block',args:{x_mm:21,y_mm:32,z_mm:7,center_mm:[0,0,0]},document_id:'test',expected_revision:1,operation_id:'first'};
 const passport={drawing_id:'sheet',revision:5};
@@ -20,6 +20,17 @@ test('test-profile authorization binds automatic routing to the verified bridge 
   assert(!reserveAuthorization(local,passport,op,{...bridge,instance_id:'foreign'}));
   assert(!reserveAuthorization(local,{...passport,revision:6},op,bridge));
   assert(!reserveAuthorization({...local,TFLEX_CSHARP_RESERVE:'0'},passport,op,bridge));
+  const automatic={TFLEX_CSHARP_RESERVE_PROFILE_AUTHORIZATION:JSON.stringify(profile)};
+  assert(reserveEnabled(automatic,bridge));
+  assert(reserveAuthorization(automatic,passport,op,bridge));
+  assert(!reserveAuthorization(automatic,passport,op,{...bridge,csharpReserve:false}));
+  assert(!reserveAuthorization(automatic,passport,op,{...bridge,csharpReserveTestProfile:false}));
+  assert(!reserveAuthorization(automatic,passport,op,{...bridge,instance_id:'foreign'}));
+  assert(!reserveAuthorization(automatic,{...passport,revision:6},op,bridge));
+  assert(!reserveAuthorization({...automatic,TFLEX_CSHARP_RESERVE:'0'},passport,op,bridge));
+  assert(!reserveAuthorization({...automatic,TFLEX_CSHARP_RESERVE:''},passport,op,bridge));
+  assert(!reserveAuthorization({TFLEX_CSHARP_RESERVE_AUTHORIZATION:JSON.stringify(approval)},passport,op,bridge));
+  assert(!reserveAuthorization({},passport,op,bridge));
 });
 
 test('C# template is opt-in, scoped to passport, document, step and exact contained operation',()=>{
