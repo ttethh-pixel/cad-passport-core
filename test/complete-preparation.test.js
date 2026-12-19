@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {prepareCompletePassport,preparePassport,applyCompletePreparationAnswer} from 'cad-passport-core';
+import {prepareCompletePassport,preparePassport,applyCompletePreparationAnswer,reconcileSourceReading} from 'cad-passport-core';
+import {savedTflexReconciliation} from './fixtures/tflex-reconciliation.mjs';
 const fixture=name=>JSON.parse(readFileSync(new URL('fixtures/'+name+'.json',import.meta.url),'utf8'));
 const box=([x,y,r,b])=>[x,y,r-x,b-y];
 const resultParameters=r=>Object.fromEntries(r.body.features.flatMap(f=>Object.entries(f.parameters).map(([k,p])=>[f.id+'.'+k,p.value])));
@@ -73,9 +74,13 @@ function tflex(){
     return {...support(d,l.axis),kind:'coordinate',frame_id:frames[i].id,from:l.from,contour_ids:[circle.id],
       anchors_px:i===0?d.supports_px:[...d.supports_px].reverse(),extension_ids:i===0?d.extensions:[...d.extensions].reverse()};
   });
+  const selectedReading=reconcileSourceReading(savedTflexReconciliation(r));
+  assert.equal(selectedReading.ok,true);
   const readings=coverage.map(c=>{
     const selected=c.readings?.find(x=>x.status==='accepted_reading');
-    if(selected){const item=r.candidates.find(x=>x.id===selected.source);assert(item);return {id:item.id,raw:item.text,role:item.role,
+    if(selected){const item=r.candidates.find(x=>x.id===selected.source);assert(item);
+      const effective=item.id===selectedReading.candidate.id?selectedReading.candidate.raw:item.text;
+      return {id:item.id,raw:effective,role:item.role,
       kind:item.kind,box:item.box,view_id:item.id==='r15'?'V2':'V1',scope,sheet_id:'L1'};}
     const numeric=r.numeric_graphics.find(n=>n.label_id===c.id&&n.decision?.operator_confirmed);
     assert(c.status==='not_dimension'&&(c.disposition||numeric));

@@ -44,7 +44,10 @@ export function coordinateFrame(evidence,frameId,parameters){
   if(!checkRevision(evidence.scope,frame.scope).ok||!view||!profile||!contained(view.box,profile.box)||
     !['X','Y','Z'].includes(axis)||![0,1].includes(index)||![1,-1].includes(sign)||
     !stock||stock.status!=='confirmed'||stock.unit!=='mm'||stock.value<=0||binding?.view_id!==view_id||binding.axis!==axis||
-    !pair(binding.anchors_px)||!binding.anchors_px.every(p=>inside(view.box,p)))return failure('COORDINATE_FRAME_UNPROVED');
+    !pair(binding.anchors_px)||!binding.anchors_px.every(p=>inside(view.box,p))&&
+    !(binding.source_view_proof?.ok&&binding.source_view_proof.view_id===view_id&&
+      isDeepStrictEqual(binding.source_view_proof.anchors_px,binding.anchors_px)&&binding.source_view_proof.contacts_px.every(p=>inside(view.box,p))))
+    return failure('COORDINATE_FRAME_UNPROVED');
   const [lo,hi]=binding.anchors_px.map(p=>p[index]).sort((a,b)=>a-b);
   if(!near(lo,profile.box[index])||!near(hi,profile.box[index]+profile.box[index+2])||hi<=lo||
     !near(binding.anchors_px[0][1-index],binding.anchors_px[1][1-index]))return failure('COORDINATE_OUTER_SUPPORT_MISMATCH');
@@ -81,7 +84,10 @@ export function coordinateCandidate(evidence,requirement,option,row,parameters){
   const matching=members.filter(c=>point(c.center)&&near(c.center[index],target)).map(c=>c.id).sort();
   if(!isDeepStrictEqual(matching,[...option.contour_ids].sort()))return failure('COORDINATE_TARGET_MISMATCH');
   return {ok:true,frame_id:option.frame_id,from:option.from,contour_ids:option.contour_ids,stock_parameter:frame.frame.stock_parameter,
-    scale_px_per_mm:scale,datum_px:datum,target_px:target};
+    scale_px_per_mm:scale,datum_px:datum,target_px:target,pixel_axis:index,sign,
+    base_profile_id:option.base_profile_id,base_contact_px:option.base_contact_px,
+    stock_anchors_px:structuredClone(frame.stock.binding.anchors_px),profile_box:structuredClone(profile.box),
+    contour_geometry:members.filter(c=>matching.includes(c.id)).map(c=>({id:c.id,center:c.center,radius:c.radius,box:c.box})).sort((a,b)=>a.id.localeCompare(b.id))};
 }
 
 // Every listed coordinate, including derived mirror coordinates, is checked

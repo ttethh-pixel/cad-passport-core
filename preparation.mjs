@@ -3,14 +3,16 @@ import {checkRevision,checkSupportId} from './v1.mjs';
 import {contourIssues,evaluateFormula,provenanceIssues} from './geometry.mjs';
 import {normalizeSourceObservation} from './source-observations.mjs';
 import {coordinateCandidate,geometryCompleteness} from './coordinate-geometry.mjs';
+import {checkExteriorSupport} from './exterior-support.mjs';
 
-export const preparationVersion='1.1.0';
+export const preparationVersion='1.2.0';
 const identity=value=>typeof value==='string'&&value.trim().length>0;
 const unique=values=>Array.isArray(values)&&values.every(identity)&&new Set(values).size===values.length;
 const validBox=(box,sheet)=>Array.isArray(box)&&box.length===4&&box.every(Number.isFinite)&&
   box[0]>=0&&box[1]>=0&&box[2]>0&&box[3]>0&&box[0]+box[2]<=sheet.width&&box[1]+box[3]<=sheet.height;
 const keyOf=value=>value?.parameter;
 const fieldOf=(row,role)=>row?.fields.find(f=>f.role===role);
+const centerInView=(row,view)=>{const [x,y,w,h]=row.box,[a,b,c,d]=view.box;return x+w/2>=a&&x+w/2<=a+c&&y+h/2>=b&&y+h/2<=b+d;};
 const sourceField=(ref,field)=>field==='nominal'?ref:ref+'.'+field;
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?
   Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
@@ -142,15 +144,19 @@ export function preparePassport(evidence,proposal,operatorSelections=[]){
     const considered=evidence.support_options.filter(s=>{
       const row=readings.get(s.ref);
       return (req.proof==='overall'&&s.kind!=='coordinate'||req.proof==='coordinate'&&s.kind==='coordinate')&&req.field==='nominal'&&row?.status==='read'&&row.kind==='linear'&&
-        row.view_id===req.view_id&&s.view_id===req.view_id&&s.axis===req.axis&&
+        (row.view_id===req.view_id||req.proof==='overall'&&row.view_id==null&&evidence.source_geometry)&&s.view_id===req.view_id&&s.axis===req.axis&&
         reviewedView(evidence.views,req.view_id)&&(!req.source_ref||req.source_ref===s.ref)&&
         fieldOf(row,req.field)?.unit==='mm';
     }).map(s=>{
       const coordinateOptions=evidence.support_options.filter(o=>o.kind==='coordinate'&&o.ref===s.ref&&o.view_id===s.view_id&&o.axis===s.axis&&o.status==='candidate');
-      const check=req.proof==='coordinate'?(coordinateOptions.length===1?coordinateCandidate(evidence,req,s,readings.get(s.ref),parameters):
+      let check=req.proof==='coordinate'?(coordinateOptions.length===1?coordinateCandidate(evidence,req,s,readings.get(s.ref),parameters):
         {ok:false,reason:'COORDINATE_SUPPORT_AMBIGUOUS'}):
         checkSupportId(evidence.support_options,{support_id:s.id,ref:s.ref,view:s.view_id,axis:s.axis},{overallPair:true});
-      return {...candidateFor(readings.get(s.ref),s,req.field),selectable:check.ok,...(check.ok&&req.proof==='coordinate'&&{coordinate:check}),...(!check.ok&&{reason:check.reason})};
+      const row=readings.get(s.ref),view=reviewedView(evidence.views,s.view_id);
+      const needsExterior=req.proof==='overall'&&(evidence.geometry_review||evidence.source_geometry)&&(row.view_id==null||!centerInView(row,view));
+      const exterior=check.ok&&needsExterior?checkExteriorSupport(evidence,s,row.original):null;
+      if(exterior&&!exterior.ok)check=exterior;
+      return {...candidateFor(row,s,req.field),selectable:check.ok,...(exterior?.ok&&{source_view_proof:exterior}),...(check.ok&&req.proof==='coordinate'&&{coordinate:check}),...(!check.ok&&{reason:check.reason})};
     }).sort((a,b)=>a.ref.localeCompare(b.ref)||a.support_id.localeCompare(b.support_id));
     const eligible=considered.filter(c=>c.selectable);
     const supportQuestion=question(evidence.scope,req,'SUPPORT_NOT_PROVED',considered);

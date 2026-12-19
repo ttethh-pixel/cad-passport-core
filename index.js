@@ -18,3 +18,6 @@ export {typedContourIssues} from './typed-contours.js';
 export {parseMark,readTypedObservation,normalizeReading,observationFor,observationVersion} from './observations.mjs';
 export {normalizeSourceObservation} from './source-observations.mjs';
 export {preparePassport,prepareCompletePassport,applyCompletePreparationAnswer,applyPreparationAnswer,preparationVersion} from './preparation.mjs';
+
+export {checkExteriorSupport} from './exterior-support.mjs';
+export {reconcileSourceReading} from './source-reconciliation.mjs';

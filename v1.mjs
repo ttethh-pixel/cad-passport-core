@@ -49,6 +49,7 @@ export function checkClarification(current,request,question,currentEvidenceKey){
 export function sameSupportEvidence(saved,current){
  if(!saved||!current||current.status!=='candidate'||!identity(saved.ref)||!identity(saved.view_id)||!identity(saved.kind)||!pair(saved.anchors_px)||
     saved.kind==='overall'&&(!['X','Y','Z'].includes(saved.axis)||!completePair(saved)||!completePair(current)))return false;
- return ['ref','view_id','projection_view_id','axis','kind','anchors_px','supports','extension_ids','outer_support','shaft_segments']
+ return ['ref','view_id','projection_view_id','axis','kind','anchors_px','supports','extension_ids','outer_support','shaft_segments',
+  'arrow_evidence','flags','source_view_proof',...(saved.kind==='coordinate'?['frame_id','from','contour_ids','base_profile_id','base_contact_px']:[])]
   .every(key=>isDeepStrictEqual(saved[key],current[key]));
 }

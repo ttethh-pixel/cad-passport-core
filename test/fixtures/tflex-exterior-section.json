@@ -1,0 +1,219 @@
+{
+  "scope": {
+    "drawing_id": "593044a4-cb36-4229-b698-08d28cf9ab69",
+    "source_sha256": "9ced02151feeb3852be09aa09cf3c7c11997b3fa8cfb7560098c4a226731b053",
+    "revision": 12
+  },
+  "sheet": {
+    "id": "L1",
+    "width": 1500,
+    "height": 1050
+  },
+  "views": [
+    {
+      "id": "V1",
+      "kind": "view",
+      "label": "TOP VIEW",
+      "reviewed": true,
+      "box": [
+        281,
+        85,
+        1099,
+        565
+      ]
+    },
+    {
+      "id": "V2",
+      "kind": "section",
+      "label": "SECTION A-A",
+      "reviewed": true,
+      "box": [
+        380,
+        725,
+        645,
+        235
+      ]
+    }
+  ],
+  "reading": {
+    "id": "m17",
+    "text": "16",
+    "angle": 0,
+    "box": [
+      1024,
+      829,
+      40,
+      37
+    ],
+    "role": "size",
+    "engine": "model",
+    "source": "model_vision",
+    "kind": "linear",
+    "observation": {
+      "kind": "linear",
+      "value_mm": 16
+    }
+  },
+  "thread_reading": {
+    "id": "m18",
+    "text": "M6×1-6H THRU",
+    "angle": 0,
+    "box": [
+      1084,
+      230,
+      174,
+      24
+    ],
+    "role": "size",
+    "engine": "model",
+    "source": "model_vision",
+    "kind": "thread"
+  },
+  "option": {
+    "segment": "S98",
+    "axis": "y",
+    "anchors": [
+      [
+        1010,
+        770
+      ],
+      [
+        1010,
+        930
+      ]
+    ],
+    "arrow_evidence": [
+      true,
+      true
+    ],
+    "extensions": [
+      "S141",
+      "S142"
+    ],
+    "score": 0.21,
+    "outer_support": {
+      "wall": "S80",
+      "contacts": [
+        [
+          930,
+          770
+        ],
+        [
+          930,
+          930
+        ]
+      ],
+      "outline_at": 930,
+      "extension_gaps": [
+        [
+          10,
+          10
+        ],
+        [
+          10,
+          10
+        ]
+      ]
+    },
+    "shaft_segments": [
+      "S98"
+    ],
+    "arrow_pair_observed": true
+  },
+  "segments": [
+    {
+      "a": [
+        930,
+        769
+      ],
+      "b": [
+        930,
+        931
+      ],
+      "axis": "y",
+      "length": 162,
+      "id": "S80"
+    },
+    {
+      "a": [
+        1010,
+        770
+      ],
+      "b": [
+        1010,
+        930
+      ],
+      "axis": "y",
+      "length": 160,
+      "id": "S98"
+    },
+    {
+      "axis": "x",
+      "a": [
+        940,
+        770
+      ],
+      "b": [
+        1000,
+        770
+      ],
+      "length": 60,
+      "id": "S141"
+    },
+    {
+      "axis": "x",
+      "a": [
+        940,
+        930
+      ],
+      "b": [
+        1000,
+        930
+      ],
+      "length": 60,
+      "id": "S142"
+    }
+  ],
+  "confirmed_view_proof": {
+    "ref": "m17",
+    "view_id": "V2",
+    "source_sha256": "9ced02151feeb3852be09aa09cf3c7c11997b3fa8cfb7560098c4a226731b053",
+    "anchors_px": [
+      [
+        1010,
+        770
+      ],
+      [
+        1010,
+        930
+      ]
+    ],
+    "contacts_px": [
+      [
+        930,
+        770
+      ],
+      [
+        930,
+        930
+      ]
+    ],
+    "extension_ids": [
+      "S141",
+      "S142"
+    ],
+    "extension_gaps": [
+      [
+        10,
+        10
+      ],
+      [
+        10,
+        10
+      ]
+    ],
+    "scope": "gapped_extension_observation",
+    "question_id": "2f3594c1-bd34-4b63-b87a-cb6b8f730a5d",
+    "parameter": "f1.z"
+  }
+}
