@@ -1,0 +1,31 @@
+{
+  "scope": {"drawing_id":"fixture-plate","source_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","revision":7},
+  "request_scope": {"drawing_id":"fixture-plate","source_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","revision":7},
+  "body": {
+    "candidate_ids":["m-width","m-holes"],"ignored_ids":[],
+    "features":[
+      {"id":"stock","view_ids":["top"],"required":["width","half"],"parameters":{
+        "width":{"value":40,"unit":"mm","status":"confirmed","candidate_ids":["m-width"],"source_ref":"m-width","source_box":[45,101,25,12],"provenance":{"kind":"read"}},
+        "half":{"value":20,"unit":"mm","status":"derived","provenance":{"kind":"calculated","from":["stock.width"],"formula":"half"}}
+      }},
+      {"id":"holes","view_ids":["top"],"depends_on":["stock"],"required":["diameter","count","offset"],"parameters":{
+        "diameter":{"value":6,"unit":"mm","status":"confirmed","candidate_ids":["m-holes"],"source_ref":"m-holes","source_box":[130,12,40,12],"provenance":{"kind":"read"}},
+        "count":{"value":4,"unit":"pcs","status":"confirmed","candidate_ids":["m-holes"],"source_ref":"m-holes.count","source_box":[130,12,40,12],"provenance":{"kind":"read"}},
+        "offset":{"value":20,"unit":"mm","status":"derived","provenance":{"kind":"calculated","from":["stock.half"],"formula":"identity"}}
+      }}
+    ],
+    "passport":{"views":[{"id":"top","kind":"view","reviewed":true,"box":[0,0,180,120]}],"steps":[{"id":"stock-step","feature_ids":["stock"]},{"id":"holes-step","feature_ids":["holes"]}]}
+  },
+  "required_groups":[{"source":"m-holes","count":4,"feature_ids":["holes"]}],
+  "groups":[{"source":"m-holes","box":[130,12,40,12],"count":4,"planned":4,"feature_ids":["holes"]}],
+  "observations":[
+    {"id":"c1","feature_id":"holes","view_id":"top","center":[30,30],"radius":6,"box":[24,24,12,12]},
+    {"id":"c2","feature_id":"holes","view_id":"top","center":[80,30],"radius":6,"box":[74,24,12,12]},
+    {"id":"c3","feature_id":"holes","view_id":"top","center":[30,85],"radius":6,"box":[24,79,12,12]},
+    {"id":"c4","feature_id":"holes","view_id":"top","center":[80,85],"radius":6,"box":[74,79,12,12]}
+  ],
+  "support_options":[{"id":"width-support","ref":"m-width","view_id":"top","axis":"X","kind":"overall","status":"candidate","anchors_px":[[10,100],[110,100]],"extension_ids":["left-extension","right-extension"]}],
+  "required_parameters":[{"parameter":"stock.width","source_ref":"m-width"},{"parameter":"stock.half","from":["stock.width"]},{"parameter":"holes.diameter","source_ref":"m-holes"},{"parameter":"holes.count","source_ref":"m-holes.count"},{"parameter":"holes.offset","from":["stock.half"]}],
+  "required_bindings":[{"parameter":"stock.width","ref":"m-width","view":"top","axis":"X"}],
+  "bindings":[{"parameter":"stock.width","support_id":"width-support","ref":"m-width","view":"top","axis":"X"}]
+}

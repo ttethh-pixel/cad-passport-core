@@ -1,6 +1,11 @@
 import {isDeepStrictEqual} from 'node:util';
 
-export const version='1.0.0';
+export const version='1.1.0';
+const identity=value=>typeof value==='string'&&!!value.trim();
+const uniqueIds=values=>Array.isArray(values)&&values.every(identity)&&new Set(values).size===values.length;
+const point=value=>Array.isArray(value)&&value.length===2&&value.every(Number.isFinite);
+const box=value=>Array.isArray(value)&&value.length===4&&value.every(Number.isFinite)&&value[0]>=0&&value[1]>=0&&value[2]>0&&value[3]>0;
+const inside=(outer,p)=>p[0]>=outer[0]&&p[1]>=outer[1]&&p[0]<=outer[0]+outer[2]&&p[1]<=outer[1]+outer[3];
 const close=(a,b)=>Math.abs(a-b)<=1e-8*Math.max(1,Math.abs(a),Math.abs(b));
 const keyOf=(f,k)=>`${f.id}.${k}`;
 const facts=body=>new Map((body.features??[]).flatMap(f=>Object.entries(f.parameters??{}).map(([k,p])=>[keyOf(f,k),{feature:f,parameter:k,p}])));
@@ -26,8 +31,41 @@ function evaluate(formula,values){
  return NaN;
 }
 
+// Strict transfer checks are opt-in so historical Harness records remain readable.
+function portableBodyIssues(body){
+ const issues=[],issue=(reason,details={})=>issues.push({code:'PORTABLE_BODY_CONTRACT',reason,...details});
+ if(!Array.isArray(body?.features)||!body.features.length||!uniqueIds(body.features.map(f=>f?.id))||
+    body.features.some(f=>f.id.includes('.')||!f.parameters||typeof f.parameters!=='object'||Array.isArray(f.parameters))){
+  issue('FEATURE_ID_OR_PARAMETERS_INVALID');return issues;
+ }
+ if(!uniqueIds(body.candidate_ids)||!uniqueIds(body.ignored_ids??[])||(body.ignored_ids??[]).some(id=>!body.candidate_ids.includes(id))){issue('READING_CATALOGUE_INVALID');return issues;}
+ const views=body.passport?.views;
+ if(!Array.isArray(views)||!uniqueIds(views.map(v=>v?.id))||views.some(v=>!box(v.box)||typeof v.reviewed!=='boolean')){issue('VIEW_CATALOGUE_INVALID');return issues;}
+ const reviewed=new Set(views.filter(v=>v.reviewed&&['view','section','detail','isometry'].includes(v.kind)).map(v=>v.id));
+ const readings=new Set(body.candidate_ids.filter(id=>!body.ignored_ids?.includes(id)));
+ for(const f of body.features){
+  const details={feature_id:f.id};
+  if(!uniqueIds(f.view_ids)||!f.view_ids.length||f.view_ids.some(id=>!reviewed.has(id)))issue('FEATURE_VIEW_UNPROVED',details);
+  if(!uniqueIds(f.required)||f.required.some(k=>!Object.hasOwn(f.parameters,k)))issue('REQUIRED_PARAMETER_MISSING',details);
+  for(const [name,p] of Object.entries(f.parameters)){
+   const target={...details,parameter:name};
+   if(!identity(name)||name.includes('.')||!p||!identity(p.unit)||!['confirmed','derived','assumed'].includes(p.status)||
+     !(Number.isFinite(p.value)||identity(p.value))){issue('PARAMETER_UNPROVED',target);continue;}
+   if(!p.provenance){issue('PROVENANCE_REQUIRED',target);continue;}
+   if(['read','confirmed'].includes(p.provenance.kind)){
+    const id=p.candidate_ids?.[0];
+    if(!Array.isArray(p.candidate_ids)||p.candidate_ids.length!==1||!readings.has(id)||!box(p.source_box)||
+      ![id,...['count','pcd','depth'].map(field=>id+'.'+field)].includes(p.source_ref))issue('READING_REFERENCE_UNPROVED',target);
+   }
+   if(p.provenance.kind==='assumed')issue('ASSUMPTION_REQUIRES_REVIEW',target);
+  }
+ }
+ return issues;
+}
+
 // The caller still validates source/geometry. Arithmetic cannot confirm an unproved input.
-export function provenanceIssues(body,{confirmedRefs=new Set()}={}){
+export function provenanceIssues(body,{confirmedRefs=new Set(),requireProvenance=false}={}){
+ if(requireProvenance){const contract=portableBodyIssues(body);if(contract.length)return contract;}
  const rows=facts(body),graph=graphOf(rows),issues=[];
  for(const [id,{feature,parameter,p}] of rows){
   const proof=p?.provenance;if(!proof)continue;const parents=linked(p);
@@ -98,8 +136,16 @@ export function invalidateDependentFacts(previous,body,{oldReadings=[],readings=
 }
 
 // Input observations are already scoped to reviewed views, with exclusions proven by the adapter.
-export function contourIssues({groups,observations}){
+export function contourIssues({groups,observations}={}){
  const issues=[];
+ if(!Array.isArray(groups)||!Array.isArray(observations))return [{code:'CONTOUR_INPUT_INVALID'}];
+ if(!uniqueIds(groups.map(g=>g?.source)))issues.push({code:'CONTOUR_GROUP_REFERENCE_INVALID'});
+ if(!uniqueIds(observations.map(o=>o?.id)))issues.push({code:'CONTOUR_OBSERVATION_REFERENCE_INVALID'});
+ for(const g of groups)if(!g||!box(g.box)||!uniqueIds(g.feature_ids)||!Number.isSafeInteger(g.count)||g.count<1||!Number.isSafeInteger(g.planned)||g.planned<0)
+  issues.push({code:'CONTOUR_GROUP_INVALID',source:g?.source});
+ for(const o of observations)if(!o||!identity(o.view_id)||!identity(o.feature_id)||!point(o.center)||!box(o.box)||!inside(o.box,o.center))
+  issues.push({code:'CONTOUR_OBSERVATION_INVALID',id:o?.id,view_id:o?.view_id,feature_id:o?.feature_id});
+ if(issues.length)return issues;
  for(const group of groups){
   const linked=observations.filter(o=>group.feature_ids.includes(o.feature_id));
   if(group.planned!==group.count)issues.push({code:'CONTOUR_PLANNED_COUNT',source:group.source,feature_ids:group.feature_ids,expected:group.count,actual:group.planned});

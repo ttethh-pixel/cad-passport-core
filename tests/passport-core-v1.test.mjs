@@ -9,7 +9,7 @@ const support={id:selected.support_id,ref:selected.ref,view_id:selected.view,axi
 const question={id:'decision-1',drawing_id:'sheet',source_sha256:'image',issued_revision:12,evidence_key:'scoped-evidence'};
 
 test('the pure module checks the current sheet and selects the exact pair',()=>{
- assert.equal(version,'1.1.0');
+ assert.equal(version,'1.2.0');
  assert.deepEqual(checkRevision(current,{...current}),{ok:true});
  assert.deepEqual(checkSupportId([support],selected,{overallPair:true}),{ok:true,support});
  assert.equal(checkRevision(current,{...current,drawing_id:'other'}).reason,'DRAWING_MISMATCH');
