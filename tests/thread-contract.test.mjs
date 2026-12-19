@@ -422,6 +422,34 @@ assert(throughPlan.scenario.operations[0].check.includes('through'));
 assert(!throughPlan.accepted);
 through.body.passport.engineering.construction[1].through=false;
 assert(compiledPlan(through).issues.some(i=>i.code==='THREAD_MISMATCH'));
+// Fully specified offline contracts for a future native API path. CAD execution
+// remains prohibited because this bridge cannot write/read the selected fit.
+for(const item of [{d:6,p:1,pilot:5,xy:[0,0]},{d:8,p:1.25,pilot:6.8,xy:[3,-2]}]){
+ const fixture=structuredClone(sample),f=fixture.body.features[1],op=fixture.body.passport.engineering.construction[1];
+ fixture.ocr.candidates[0].text=`M${item.d}×${item.p}-6H ISO 261 THRU`;
+ fixture.ocr.candidates[1].text=`Ø${item.pilot}`;f.parameters.pilot.value=item.pilot;
+ delete f.thread;delete op.thread;
+ bindThreads(fixture,fixture.body.features,fixture.body.passport.engineering.construction,[{source_ref:'m1',feature_id:'tap'}]);
+ if(item.xy[0]){
+  for(const [i,k] of ['dx','dy'].entries()){
+   const id='m'+(6+i),n=Math.abs(item.xy[i]);fixture.ocr.candidates.push({id,role:'size',kind:'linear',text:String(n),box:[10,80+i*15,60,12]});
+   f.parameters[k]={value:n,status:'confirmed',unit:'mm',source_ref:id,candidate_ids:[id]};
+  }
+  op.center=['tap.dx',['neg','tap.dy']];
+ }
+ op.thread_target={kind:'internal_cylindrical_wall',feature_id:'tap',axis:'Z',center_mm:item.xy,pilot_diameter_mm:item.pilot,axial_span_mm:[-2.5,2.5]};
+ const plan=compiledPlan(fixture),request=plan.scenario.operations[0];
+ assert.equal(plan.scenario.parameters_verified,true,JSON.stringify(plan.issues));
+ assert.deepEqual(plan.issues.map(i=>i.code),['THREAD_NATIVE_FIT_UNSUPPORTED']);
+ assert.deepEqual(plan.steps,[]);assert.equal(plan.accepted,false);
+ assert.deepEqual(request.target_face,op.thread_target);assert.equal(request.depth_mm,5);assert.equal(request.fit,'6H');assert.equal(request.pitch_mm,item.p);assert.equal(request.nominal_diameter_mm,item.d);assert.equal(request.through,true);
+ for(const patch of [{feature_id:'blank'},{kind:'external_cylindrical_wall'},{center_mm:[item.xy[0]+1,item.xy[1]]},{axial_span_mm:[-2.5,1.5]},{pilot_diameter_mm:item.d}]){
+  const wrong=structuredClone(fixture);Object.assign(wrong.body.passport.engineering.construction[1].thread_target,patch);
+  const result=compiledPlan(wrong);assert(!result.accepted&&!result.steps.length);assert(result.issues.some(i=>i.code==='THREAD_TARGET_FACE_MISMATCH'));assert.equal(result.scenario.operations.length,0);
+ }
+ const lost=structuredClone(fixture);delete lost.body.passport.engineering.construction[1].thread.fit;
+ const result=compiledPlan(lost);assert(!result.accepted&&!result.steps.length);assert(result.issues.some(i=>i.code==='THREAD_MISMATCH'));
+}
 const plain=structuredClone(sample);plain.ocr.candidates.shift();delete plain.body.features[1].thread;delete plain.body.passport.engineering.construction[1].thread;
 assert(compiledPlan(plain).accepted);
 plain.body.features[1].required_operations=[{id:'other',args:{}}];

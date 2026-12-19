@@ -35,6 +35,19 @@ export function bindThreads(record,features,construction,links){
   f.thread={...t};op.thread={...t};
  }
 }
+// A target is a geometric locator for a future native face, never a guessed face ID.
+// The native bridge must resolve and independently measure the actual face after cutting.
+function threadTarget(trace,cut,tool,op,pilot){
+ const stock=trace.flatMap(t=>t.steps).find(s=>s.key===cut.args.target_ref?.$step);
+ if(stock?.id!=='create_block'||tool.args.axis!=='Z'||op.through!==true)return undefined;
+ const {center_mm,diameter_mm}=tool.args;
+ const z=stock.args.center_mm[2],h=stock.args.z_mm;
+ if(!Array.isArray(center_mm)||center_mm.length!==3||!Number.isFinite(z)||!Number.isFinite(h)||h<=0||
+   diameter_mm!==pilot||Math.abs(center_mm[2]-z)>1e-6||Math.abs(tool.args.height_mm-h-2)>1e-6)return undefined;
+ return {kind:'internal_cylindrical_wall',feature_id:op.feature_id,axis:'Z',center_mm:center_mm.slice(0,2),
+  pilot_diameter_mm:pilot,axial_span_mm:[z-h/2,z+h/2]};
+}
+
 export function traceScenario(record,ir,trace){
  const issues=[],operations=[],sources=threadSources(record);
  const error=(code,id,fields)=>issues.push({code,feature_id:id,fields,stage:'scenario'});
@@ -90,8 +103,16 @@ export function traceScenario(record,ir,trace){
    !cut||cut.args.tool_ref?.$step!==tool.key){
    error('THREAD_PILOT_UNVERIFIED',f.id);continue;
   }
+  let target;
+  if(op.thread_target!==undefined){
+   target=threadTarget(trace,cut,tool,op,pilot.value);
+   if(t.through!==true||!target||!isDeepStrictEqual(target,op.thread_target)){
+    error('THREAD_TARGET_FACE_MISMATCH',f.id,['thread_target']);continue;
+   }
+  }
   operations.push({operation:'internal_metric_thread',...t,pilot_ref:pilot.source_ref,pilot_mm:pilot.value,
-   after:cut.key,axis:tool.args.axis,center_mm:tool.args.center_mm,check:[...fields,...(t.through!==undefined?['through']:[]),'pilot_ref','pilot_mm','after','axis','center_mm']});
+   ...(target&&{target_face:target,depth_mm:target.axial_span_mm[1]-target.axial_span_mm[0],execution:'blocked'}),
+   after:cut.key,axis:tool.args.axis,center_mm:tool.args.center_mm,check:[...fields,...(t.through!==undefined?['through']:[]),'pilot_ref','pilot_mm','after','axis','center_mm',...(target?['target_face','depth_mm']:[])]});
   // An intent cannot be dispatched as a native command. No supported fit readback in this bridge.
   error('THREAD_NATIVE_FIT_UNSUPPORTED',f.id,['fit','target_face','readback']);
  }
