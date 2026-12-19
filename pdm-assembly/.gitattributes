@@ -1,3 +1,0 @@
-# Preserve exact bytes used by SHA-256 in the engineering passports.
-passports/**/*.json -text whitespace=cr-at-eol
-passports/**/*.csv -text whitespace=cr-at-eol

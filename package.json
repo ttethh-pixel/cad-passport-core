@@ -1,0 +1,27 @@
+{
+  "name": "cad-passport-core",
+  "version": "0.1.0",
+  "description": "Portable CAD drawing passport evidence and dependency checks",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./geometry": "./geometry.mjs",
+    "./v1": "./v1.mjs"
+  },
+  "files": [
+    "index.js",
+    "geometry.mjs",
+    "v1.mjs",
+    "typed-contours.js",
+    "test",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/core.test.js"
+  }
+}

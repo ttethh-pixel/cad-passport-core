@@ -1,0 +1,624 @@
+{
+  "views": [
+    {
+      "id": "A",
+      "region": {
+        "sheet": "L1",
+        "box": [
+          60,
+          80,
+          600,
+          700
+        ]
+      },
+      "kind": "view",
+      "label": "Вид спереди",
+      "reviewed": true
+    },
+    {
+      "id": "Artifact",
+      "region": {
+        "sheet": "L1",
+        "box": [
+          790,
+          640,
+          920,
+          880
+        ]
+      },
+      "kind": "artifact",
+      "label": "Пятно скана",
+      "reviewed": true
+    },
+    {
+      "id": "B",
+      "region": {
+        "sheet": "L1",
+        "box": [
+          610,
+          90,
+          780,
+          300
+        ]
+      },
+      "kind": "section",
+      "label": "Поперечный разрез",
+      "reviewed": true
+    }
+  ],
+  "dimensions": [
+    {
+      "id": "BaseSize",
+      "region": {
+        "sheet": "L1",
+        "box": [
+          100,
+          350,
+          150,
+          390
+        ]
+      },
+      "raw": "30",
+      "fields": [
+        {
+          "role": "nominal",
+          "value": 30,
+          "unit": "mm"
+        }
+      ],
+      "state": "used",
+      "reason": ""
+    },
+    {
+      "id": "RibsSize",
+      "region": {
+        "sheet": "L1",
+        "box": [
+          240,
+          350,
+          290,
+          390
+        ]
+      },
+      "raw": "10",
+      "fields": [
+        {
+          "role": "nominal",
+          "value": 10,
+          "unit": "mm"
+        },
+        {
+          "role": "count",
+          "value": 2,
+          "unit": "count"
+        }
+      ],
+      "state": "used",
+      "reason": ""
+    },
+    {
+      "id": "NotchesSize",
+      "region": {
+        "sheet": "L1",
+        "box": [
+          380,
+          350,
+          430,
+          390
+        ]
+      },
+      "raw": "15",
+      "fields": [
+        {
+          "role": "nominal",
+          "value": 15,
+          "unit": "mm"
+        },
+        {
+          "role": "count",
+          "value": 2,
+          "unit": "count"
+        }
+      ],
+      "state": "used",
+      "reason": ""
+    },
+    {
+      "id": "BoreSize",
+      "region": {
+        "sheet": "L1",
+        "box": [
+          500,
+          350,
+          550,
+          390
+        ]
+      },
+      "raw": "20",
+      "fields": [
+        {
+          "role": "depth",
+          "value": 20,
+          "unit": "mm"
+        }
+      ],
+      "state": "used",
+      "reason": ""
+    }
+  ],
+  "features": [
+    {
+      "id": "Base",
+      "name": "Base",
+      "views": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "sheet": "L1",
+          "box": [
+            100,
+            410,
+            150,
+            680
+          ]
+        },
+        {
+          "sheet": "L1",
+          "box": [
+            625,
+            98,
+            730,
+            128
+          ]
+        }
+      ],
+      "dimensions": [
+        "BaseSize"
+      ],
+      "state": "planned",
+      "reason": ""
+    },
+    {
+      "id": "Ribs",
+      "name": "Ribs",
+      "views": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "sheet": "L1",
+          "box": [
+            240,
+            410,
+            290,
+            680
+          ]
+        },
+        {
+          "sheet": "L1",
+          "box": [
+            625,
+            145,
+            730,
+            175
+          ]
+        }
+      ],
+      "dimensions": [
+        "RibsSize"
+      ],
+      "state": "planned",
+      "reason": ""
+    },
+    {
+      "id": "Notches",
+      "name": "Notches",
+      "views": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "sheet": "L1",
+          "box": [
+            380,
+            410,
+            430,
+            680
+          ]
+        },
+        {
+          "sheet": "L1",
+          "box": [
+            625,
+            191,
+            730,
+            221
+          ]
+        }
+      ],
+      "dimensions": [
+        "NotchesSize"
+      ],
+      "state": "planned",
+      "reason": ""
+    },
+    {
+      "id": "Bore",
+      "name": "Bore",
+      "views": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "sheet": "L1",
+          "box": [
+            500,
+            410,
+            550,
+            680
+          ]
+        },
+        {
+          "sheet": "L1",
+          "box": [
+            625,
+            231,
+            730,
+            261
+          ]
+        }
+      ],
+      "dimensions": [
+        "BoreSize"
+      ],
+      "state": "planned",
+      "reason": ""
+    }
+  ],
+  "steps": [
+    {
+      "id": "Base",
+      "operation": "Построить элемент",
+      "features": [
+        "Base"
+      ],
+      "dimensions": [
+        "BaseSize"
+      ],
+      "check": "Сверить форму, положение и число элементов",
+      "measurements": [
+        {
+          "dimension": "BaseSize",
+          "role": "nominal",
+          "value": 30,
+          "unit": "mm"
+        }
+      ]
+    },
+    {
+      "id": "Ribs",
+      "operation": "Построить элемент",
+      "features": [
+        "Ribs"
+      ],
+      "dimensions": [
+        "RibsSize"
+      ],
+      "check": "Сверить форму, положение и число элементов",
+      "measurements": [
+        {
+          "dimension": "RibsSize",
+          "role": "nominal",
+          "value": 10,
+          "unit": "mm"
+        },
+        {
+          "dimension": "RibsSize",
+          "role": "count",
+          "value": 2,
+          "unit": "count"
+        }
+      ]
+    },
+    {
+      "id": "Notches",
+      "operation": "Построить элемент",
+      "features": [
+        "Notches"
+      ],
+      "dimensions": [
+        "NotchesSize"
+      ],
+      "check": "Сверить форму, положение и число элементов",
+      "measurements": [
+        {
+          "dimension": "NotchesSize",
+          "role": "nominal",
+          "value": 15,
+          "unit": "mm"
+        },
+        {
+          "dimension": "NotchesSize",
+          "role": "count",
+          "value": 2,
+          "unit": "count"
+        }
+      ]
+    },
+    {
+      "id": "Bore",
+      "operation": "Построить элемент",
+      "features": [
+        "Bore"
+      ],
+      "dimensions": [
+        "BoreSize"
+      ],
+      "check": "Сверить форму, положение и число элементов",
+      "measurements": [
+        {
+          "dimension": "BoreSize",
+          "role": "depth",
+          "value": 20,
+          "unit": "mm"
+        }
+      ]
+    }
+  ],
+  "gaps": [],
+  "geometry": {
+    "features": [
+      {
+        "id": "Base",
+        "kind": "base",
+        "form": "rectangular",
+        "count": 1,
+        "location": "Относительно центральной оси",
+        "depends_on": [],
+        "requirements": []
+      },
+      {
+        "id": "Ribs",
+        "kind": "rib",
+        "form": "triangular",
+        "count": 2,
+        "location": "Относительно центральной оси",
+        "depends_on": [
+          "Base"
+        ],
+        "requirements": []
+      },
+      {
+        "id": "Notches",
+        "kind": "cut",
+        "form": "slot",
+        "count": 2,
+        "location": "Относительно центральной оси",
+        "depends_on": [
+          "Base"
+        ],
+        "requirements": []
+      },
+      {
+        "id": "Bore",
+        "kind": "blind_hole",
+        "form": "cylindrical",
+        "count": 1,
+        "location": "Относительно центральной оси",
+        "depends_on": [
+          "Base"
+        ],
+        "requirements": []
+      }
+    ],
+    "observations": [
+      {
+        "id": "ABase",
+        "view": "A",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            100,
+            410,
+            150,
+            680
+          ]
+        },
+        "contour": "Контур элемента на виде",
+        "kind": "base",
+        "form": "rectangular",
+        "count": 1,
+        "feature": "Base",
+        "dimensions": [
+          "BaseSize"
+        ]
+      },
+      {
+        "id": "BBase",
+        "view": "B",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            625,
+            98,
+            730,
+            128
+          ]
+        },
+        "contour": "Контур элемента на виде",
+        "kind": "base",
+        "form": "rectangular",
+        "count": 1,
+        "feature": "Base",
+        "dimensions": [
+          "BaseSize"
+        ]
+      },
+      {
+        "id": "ARibs",
+        "view": "A",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            240,
+            410,
+            290,
+            680
+          ]
+        },
+        "contour": "Контур элемента на виде",
+        "kind": "rib",
+        "form": "triangular",
+        "count": 2,
+        "feature": "Ribs",
+        "dimensions": [
+          "RibsSize"
+        ]
+      },
+      {
+        "id": "BRibs",
+        "view": "B",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            625,
+            145,
+            730,
+            175
+          ]
+        },
+        "contour": "Контур элемента на виде",
+        "kind": "rib",
+        "form": "triangular",
+        "count": 2,
+        "feature": "Ribs",
+        "dimensions": [
+          "RibsSize"
+        ]
+      },
+      {
+        "id": "ANotches",
+        "view": "A",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            380,
+            410,
+            430,
+            680
+          ]
+        },
+        "contour": "Контур элемента на виде",
+        "kind": "cut",
+        "form": "slot",
+        "count": 2,
+        "feature": "Notches",
+        "dimensions": [
+          "NotchesSize"
+        ]
+      },
+      {
+        "id": "BNotches",
+        "view": "B",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            625,
+            191,
+            730,
+            221
+          ]
+        },
+        "contour": "Контур элемента на виде",
+        "kind": "cut",
+        "form": "slot",
+        "count": 2,
+        "feature": "Notches",
+        "dimensions": [
+          "NotchesSize"
+        ]
+      },
+      {
+        "id": "ABore",
+        "view": "A",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            500,
+            410,
+            550,
+            680
+          ]
+        },
+        "contour": "Контур элемента на виде",
+        "kind": "blind_hole",
+        "form": "cylindrical",
+        "count": 1,
+        "feature": "Bore",
+        "dimensions": [
+          "BoreSize"
+        ]
+      },
+      {
+        "id": "BBore",
+        "view": "B",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            625,
+            231,
+            730,
+            261
+          ]
+        },
+        "contour": "Контур элемента на виде",
+        "kind": "blind_hole",
+        "form": "cylindrical",
+        "count": 1,
+        "feature": "Bore",
+        "dimensions": [
+          "BoreSize"
+        ]
+      }
+    ],
+    "provenance": [
+      {
+        "dimension": "BaseSize",
+        "status": "read",
+        "reason": "Размерная надпись",
+        "from_dimensions": [],
+        "user_quote": "",
+        "collision_check": ""
+      },
+      {
+        "dimension": "RibsSize",
+        "status": "read",
+        "reason": "Размерная надпись",
+        "from_dimensions": [],
+        "user_quote": "",
+        "collision_check": ""
+      },
+      {
+        "dimension": "NotchesSize",
+        "status": "read",
+        "reason": "Размерная надпись",
+        "from_dimensions": [],
+        "user_quote": "",
+        "collision_check": ""
+      },
+      {
+        "dimension": "BoreSize",
+        "status": "read",
+        "reason": "Размерная надпись",
+        "from_dimensions": [],
+        "user_quote": "",
+        "collision_check": ""
+      }
+    ]
+  }
+}

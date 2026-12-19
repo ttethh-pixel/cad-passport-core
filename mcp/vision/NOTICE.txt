@@ -1,4 +1,0 @@
-PP-OCRv5_mobile_det ONNX, PaddlePaddle, Apache License 2.0 (unmodified)
-https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/blob/main/inference.onnx
-SHA256 a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d
-See LICENSE-Apache-2.0.txt. Other dependencies are licensed by their respective authors.

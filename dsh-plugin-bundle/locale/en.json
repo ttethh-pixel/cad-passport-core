@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "T-FLEX MCP",
-    "description": "Connects DSH to T-FLEX CAD 17 for modelling, drawings and native geometry checks. Enable or disable @local/tflex-mcp under Plugins. After copying the project, ask the agent to connect tflex-mcp: it reads AGENTS.md, configures local paths and checks the bridge. Drawing passports use model vision by default; standalone OCR is optional. CAD operations require the bridge loaded in T-FLEX. Disabling the bundle removes its DSH tools and skills, not the installed CAD bridge."
-  }
-}
