@@ -6,6 +6,7 @@ import {namedSteppedSleeve} from './named-stepped-sleeve.mjs';
 import {namedRingPattern} from './named-ring-pattern.mjs';
 import {namedPassportStock} from './named-passport-stock.mjs';
 import {finishPackage,finishFeatures,finishViews,matchesExpected} from './build-result.mjs';
+import {operationMeasurement} from './operation-measurement.mjs';
 import {router,registerPdm,isPdmTool} from './pdm/router.mjs';
 import {cadStarter} from './cad-start.mjs';
 import {prepareInput} from './vision/pdf.mjs';
@@ -808,7 +809,8 @@ async function workflowRun(a,{expectedSourceSha256,outerOperationId}={}){
       }
       const child=childUuid(a.operation_id,step.key);parent.children.push(child);await record(parent);
       const result=await run({id:step.id,args,operation_id:child,document_id:a.document_id,expected_revision:context.document.revision});
-      parent.results.push({key:step.key,operation_id:child,status:result.status});
+      parent.results.push({key:step.key,operation_id:child,status:result.status,
+        ...(result.operation_measurement&&{operation_measurement:result.operation_measurement})});
       if(result.status!=='succeeded'){failedBatchStep(parent,result,child);break;}
       knownRevision=result.context.document.revision;
       refs[step.key]=result.created_ref;
@@ -1028,6 +1030,10 @@ async function autoSequence(a,fromPackage=false,presentation){
         break;
       }
       parent.results.at(-1).status=result.status;
+      if(result.operation_measurement)parent.results.at(-1).operation_measurement=result.operation_measurement;
+      const childMeasurements=result.results?.filter(row=>row.operation_measurement)
+        .map(({key,operation_id,operation_measurement})=>({key,operation_id,operation_measurement}));
+      if(childMeasurements?.length)parent.results.at(-1).operation_measurements=childMeasurements;
       if(result.status!=='succeeded'){failedBatchStep(parent,result,operation_id);break;}
       const after=result.context?.document;
       if(result.operation_id!==operation_id||result.id!==step.id||after?.document_id!==a.document_id||
@@ -1309,7 +1315,9 @@ async function run(args,{verifiedSectionChamfer=false,verifiedRevolution=false}=
   if(createsDrawing||createsSubsequentSheet)row.resolved_drawing_args=values;
   await record(row);unknown.add(args.operation_id);
   try{
-    const result=await post({...args,args:values,request_hash:hash,action:'run'});
+    const receipt=await post({...args,args:values,request_hash:hash,action:'run'});
+    const operation_measurement=operationMeasurement(receipt);
+    const result=operation_measurement?{...receipt,operation_measurement}:receipt;
     const pending=['running','outcome_unknown'].includes(result.status);
     await record(pending?{...row,...result}:result);
     if(!pending)unknown.delete(args.operation_id);
@@ -1371,6 +1379,8 @@ async function runWithPassportReserve(a,options){
       measurements:{model:{after:measurement},result:{after:{...measurement,bounds_valid:true,ref:receipt.created_ref}}},
       reserve:{...reserve,receipt,verification:measurement}};
     delete result.error;delete result.cad_entered;delete result.mutation_started;
+    const operation_measurement=operationMeasurement(result);
+    if(operation_measurement)result.operation_measurement=operation_measurement;
   }catch(error){
     result={...running,status:'outcome_unknown',error:{code:'RESERVE_OUTCOME_UNVERIFIED',message:error.message},
       note:'Резерв мог изменить документ. Остановка до отдельной сверки дочерней операции; автоматический повтор запрещён.'};
@@ -1993,7 +2003,7 @@ async function call(name,a={}){
     (name.includes('passport')||name==='tflex_vision_sweep'||vision.isVision(name)))activeSheet=result.drawing_id;
   if(dsh&&pdm.building()&&activeSheet&&!activePackage){
     if(name==='tflex_measure'&&!a.target_ref)lastModelMeasure={drawing:activeSheet,result};
-    if(name==='tflex_compare_cad_views'&&lastModelMeasure?.drawing===activeSheet&&a.drawing_id===activeSheet)
+    if(name==='tflex_compare_cad_views'&&result.reverse_projection?.status==='verified'&&lastModelMeasure?.drawing===activeSheet&&a.drawing_id===activeSheet)
       return finishViews(result,lastModelMeasure.result,pdm.mode());
     if(name==='tflex_verify_model_features')return finishFeatures(result,activeSheet,pdm.mode());
   }
@@ -2004,7 +2014,7 @@ async function dispatch(name,a={}){
     if(name==='tflex_build_cad_package'){
       const next=mutationQueue.then(()=>runPackage(a));mutationQueue=next.catch(()=>{});return next;
     }
-    if(vision.isVision(name))return vision.runVision(drawingPassports,name,a,previewModel,false,false,compactPassport);
+    if(vision.isVision(name))return vision.runVision(drawingPassports,name,a,previewModel,false,false,compactPassport,()=>post({action:'measure'}));
     if(name==='tflex_tesseract_check'&&optionalOcrDisabled)throw Error('OPTIONAL_OCR_DISABLED: используйте вырезку и уточнение оператора');
     if(disabled.has(name))throw Error('Use tflex_vision_sweep in Harness');
     if(name==='tflex_vision_sweep'&&a.action==='detail'){

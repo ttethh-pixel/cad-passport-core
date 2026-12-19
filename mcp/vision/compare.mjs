@@ -1,13 +1,21 @@
 import {PNG} from 'pngjs';
 import {valid} from './regions.mjs';
 const N=180;
-export function edges(src,box,mask=[]){
+export function edges(src,box,mask=[],{rendered=false}={}){
  const [x,y,w,h]=valid(box,src),{width,data}=src;
  let l=w,r=-1,t=h,b=-1;
  const m=new Uint8Array(w*h);
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   const k=4*((y+j)*width+x+i);
-  if(Math.min(data[k],data[k+1],data[k+2])<198)m[j*w+i]=1;
+  if(rendered){
+   if(i===0||j===0||i+1===w||j+1===h)continue;
+   const horizontal=4,vertical=4*width;
+   for(let channel=0;channel<3;channel++){
+    const c=k+channel;
+    if(Math.max(data[c-horizontal],data[c+horizontal],
+      data[c-vertical],data[c+vertical])-data[c]>=22){m[j*w+i]=1;break;}
+   }
+  }else if(Math.min(data[k],data[k+1],data[k+2])<198)m[j*w+i]=1;
  }
  for(const [a,c,d,e] of mask){
   const start=Math.max(0,a-x-2),end=Math.min(w,a+d-x+2);
@@ -37,18 +45,40 @@ function hit(a,b){
  for(let i=0;i<a.length;i++)if(a[i]){n++;if(b[i])count++;}
  return n?count/n:0;
 }
+function longestUnmatched(strokes,reference){
+ const pending=strokes.map((pixel,i)=>pixel&&!reference[i]?1:0);
+ let largest=0;
+ for(let i=0;i<pending.length;i++){
+  if(!pending[i])continue;
+  const queue=[i];
+  pending[i]=0;
+  for(let j=0;j<queue.length;j++){
+   const at=queue[j],x=at%N,y=Math.floor(at/N);
+   for(let row=Math.max(0,y-1);row<=Math.min(N-1,y+1);row++){
+    for(let col=Math.max(0,x-1);col<=Math.min(N-1,x+1);col++){
+     const next=row*N+col;
+     if(pending[next]){pending[next]=0;queue.push(next);}
+    }
+   }
+  }
+  largest=Math.max(largest,queue.length);
+ }
+ return largest;
+}
 export function compareEdges(a,b){
  if(!a||!b)return {status:'empty',score:0};
  const options=[];
  const pad=near(a.out);
  for(const mirror of [false,true]){
   const data=mirror?b.out.map((_,i)=>b.out[i+N-1-2*(i%N)]):b.out;
-  const found=hit(data,pad),coverage=hit(a.out,near(data));
+  const nearModel=near(data),found=hit(data,pad),coverage=hit(a.out,nearModel);
   const score=2*found*coverage/(found+coverage||1);
-  options.push({mirror,found,coverage,score});
+  options.push({mirror,found,coverage,score,...(!mirror&&{
+   largest_missing_px:longestUnmatched(a.out,nearModel),largest_extra_px:longestUnmatched(data,pad)
+  })});
  }
  const best=options.sort((a,b)=>b.score-a.score)[0],ratio_error=Math.abs(Math.log(b.ratio/a.ratio));
- return {...best,ratio_error,mirror_ambiguous:Math.abs(options[0].score-options[1].score)<.03,
+ return {...best,direct:options.find(option=>!option.mirror),ratio_error,mirror_ambiguous:Math.abs(options[0].score-options[1].score)<.03,
   status:ratio_error>.13||best.score<.45?'review':'candidate'};
 }
 export async function compareNative(src,found,views,a,preview){
@@ -65,7 +95,7 @@ export async function compareNative(src,found,views,a,preview){
    unavailable.push({view,reason:e.message});continue;
   }
   if(result.document_id!==a.document_id||result.revision!==a.expected_revision)throw Error('CAD_REVISION_CHANGED');
-  const png=PNG.sync.read(Buffer.from(result.png,'base64')),ref=edges(png,[0,0,png.width,png.height]);
+  const png=PNG.sync.read(Buffer.from(result.png,'base64')),ref=edges(png,[0,0,png.width,png.height],[],{rendered:true});
   const scores=options.map(v=>{
    const key=JSON.stringify(v.box);
    if(!cache.has(key))cache.set(key,edges(src,v.box,found.map(l=>l.box)));

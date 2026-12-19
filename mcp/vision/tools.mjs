@@ -133,6 +133,7 @@ import {reviewEvidence} from './crosscheck.mjs';
 import {stage} from './stage.mjs';
 import {draftBindings,checkRules,examine} from './repair.mjs';
 import {compareNative} from './compare.mjs';
+import {reverseProjection} from './reverse-projection.mjs';
 import {supportViews,supportOptions,validateSupportSelections} from './support-options.mjs';
 import {simpleStock,stockNominalCorrections,stockNominalRecheck} from './nominal-correction.mjs';
 import {analysisTools,analyze,automatic,material} from './analysis.mjs';
@@ -227,7 +228,7 @@ const specs={...analysisTools,
   tflex_review_rules:['Найди непригодные правила без потери корректных. Верни исправления по номерам.',{rules:list({type:'object'})},['rules']],
   tflex_review_candidate_plan:['Оценить материал и габариты в мм. propose предлагает вариант устранения лишнего торцевого элемента без выполнения. Проверь по исходнику.',{
    steps:list({type:'object'},128,1),size_mm:list(num,3,3),allow_rotation:{type:'boolean'},propose:{type:'boolean'},previous_steps:list({type:'object'},128,1)},['steps','size_mm']],
-  tflex_compare_cad_views:['Три нативных проекции CAD против листа. Не меняет модель. matches содержит view и необязательный box или view_id.',{
+  tflex_compare_cad_views:['Обратная проверка нативных проекций и габаритов по верифицированной ревизии паспорта. Для каждого вида укажи view_id; box годится для диагностики. Статус смотри в reverse_projection.',{
    document_id:str,expected_revision:{type:'integer',minimum:0},matches:list(obj({view:choice('front','back','left','right','top','bottom'),box,view_id:str},['view']),6,1)},['document_id','expected_revision']],
   tflex_preflight_plan:['До CAD проверь схему шагов, дуги, дубликаты вершин и заведомо пустые вычитания. Не меняет документ и не выдаёт допуск.',{
     steps:list(obj({id:str,key:str,args:{type:'object'}}),128,1)
@@ -352,7 +353,7 @@ export async function resolveLabels(store,a){
     return {...t,verifiedBox:l.box};
   })};
 }
-export async function runVision(store,name,a,preview,answerCheck=false,reviewNominals=false,compactPrimary=false){
+export async function runVision(store,name,a,preview,answerCheck=false,reviewNominals=false,compactPrimary=false,readback){
   if(name==='tflex_passport_reading'){
     const result=await managedReading(store,a,{source,labels,drawing,compactPrimary,run:(tool,args,review=false)=>runVision(store,tool,args,preview,a.action==='answer_dimension',review)});
     return {fragments:[],...result,...passportOutcome(result,a.action)};
@@ -999,9 +1000,14 @@ export async function runVision(store,name,a,preview,answerCheck=false,reviewNom
     return {...base,...draft,saved:true,revision:saved.revision,next:'tflex_resolve_analysis_issue'};
   }
   if(name==='tflex_compare_cad_views'){
-    const result=await compareNative(c.src,await labels(c),orthos(r).length?orthos(r):(await drawing(c)).views,a,preview);
+    const views=orthos(r);
+    const result=await compareNative(c.src,await labels(c),views.length?views:(await drawing(c)).views,a,preview);
+    const verified=approved.get(r.drawing_id)===r.revision;
+    const observation=verified&&readback?await readback():undefined;
+    const reverse_projection=reverseProjection({approved:verified,ir:r.body.passport.engineering,
+      sourceViews:views,request:a.matches,comparison:result,observation});
     if((await store.get(r.drawing_id)).revision!==r.revision)throw Error('Passport revision changed');
-    return {...base,...result};
+    return {...base,...result,reverse_projection};
   }
   if(name==='tflex_fork_passport'){
     const {source_file}=JSON.parse(await readFile(path.join(store.directory(r.drawing_id),'sheet.json'),'utf8'));
