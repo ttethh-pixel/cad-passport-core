@@ -205,11 +205,12 @@ const tools=[
   tool('tflex_review_drawing','Проверить составленную моделью карту элементов. Привязывайте размеры по стрелкам и видам. Передайте все OCR ID и перечислите явно разобранные служебные надписи или ложные срабатывания в ignored_ids.',{
     candidate_ids:{type:'array',items:text},ignored_ids:{type:'array',items:text},
     features:{type:'array',items:{...object,required:['id','label','required','parameters'],properties:{
-      id:text,label:text,view_ids:{type:'array',items:text},required:{type:'array',items:text},parameters:{type:'object',additionalProperties:{
+      id:text,label:text,view_ids:{type:'array',items:text},depends_on:{type:'array',items:text},required:{type:'array',items:text},parameters:{type:'object',additionalProperties:{
         ...object,required:['status'],properties:{status:{type:'string',enum:['confirmed','derived','assumed','estimated','ambiguous']},
           value:{anyOf:[text,{type:'number'}]},candidate_ids:{type:'array',items:text},
           source_box:{type:'array',items:{type:'number'},minItems:4,maxItems:4},note:text,
-          unit:text,quantity:drawingQuantity,confidence,source:text,locator:text,requirement_ids:{type:'array',items:text}}
+          unit:text,quantity:drawingQuantity,confidence,source:text,locator:text,requirement_ids:{type:'array',items:text},
+          provenance:{...object,required:['kind'],properties:{kind:{type:'string',enum:['read','calculated','confirmed','assumed']},from:{type:'array',items:text},formula:{type:'string',enum:['identity','half','sum','sub']},invalidated_by:{type:'array',items:text},invalidated_revision:{type:'integer',minimum:1}}}}
       }}
     }}},
     passport:{...object,required:['views','steps','gaps'],properties:{

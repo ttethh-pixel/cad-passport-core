@@ -1,3 +1,4 @@
+import {provenanceIssues,invalidateDependentFacts} from './vision/passport-core/geometry.mjs';
 import {nominal} from './dimension-text.mjs';
 import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, lstat, open, stat} from 'node:fs/promises';
 import {createHash, randomUUID} from 'node:crypto';
@@ -197,6 +198,8 @@ export function auditPassport(sheet, {candidate_ids, features, ignored_ids, pass
   const activeIds=superseded.size?candidate_ids.filter(id=>!superseded.has(id)):candidate_ids;
   const audit = reviewDrawing(activeIds,features,ignored_ids,passport,allow_assumptions);
   const mismatches=ocrValueIssues(features,readings);
+  const provenance=provenanceIssues({features},{confirmedRefs:new Set(readings.filter(r=>r.source_readback?.actor==='human').map(r=>r.id))});
+  if(provenance.length){audit.issues.push(...provenance);audit.needs_review=true;audit.complete_for_listed_features=false;}
   if (mismatches.length) {
     audit.issues.push(...mismatches);
     audit.needs_review=true;
@@ -722,8 +725,11 @@ export class DrawingPassports {
     }
     const sourceOcr=readingSession?{...(previous?.ocr??ocr),managed_reading:readingSession}:previous?.ocr??ocr;
     const restored=preserveParameterEvidence(sheet,body,previous);
+    const dependencyReview=previous&&invalidateDependentFacts(previous.body,body,{oldReadings:effectiveReadings(previous),
+      readings:effectiveReadings({drawing_id:id,source:sheet,body,ocr:sourceOcr}),revision});
     const audit=auditPassport(sheet,body,sourceOcr,id);
     if(restored.length)audit.restored_evidence=restored;
+    if(dependencyReview?.invalidated.length||dependencyReview?.features.length&&dependencyReview?.changed?.length){const {body:_,...report}=dependencyReview;audit.dependency_review=report;}
     if(reviewedSection)audit.reviewed_section_view=reviewedSection;
     if (checkOnly) {
       const covered=new Set((body.passport.source_requirements??[]).map(item=>item.feature_id));
@@ -731,6 +737,7 @@ export class DrawingPassports {
       return {status:'succeeded',drawing_id:id,revision:previous.revision,
         ready_for_construction:!sourceOcr?.geometry_review && audit.complete_for_listed_features && !audit.issues.length && !uncovered.length,
         missing:audit.missing,uncertain:audit.uncertain,issues:audit.issues,uncovered_features:uncovered,
+        ...(audit.dependency_review&&{dependency_review:audit.dependency_review}),
         next_stage:initialPassportStage({drawing_id:id,revision,body,audit}),
         automatic_review:audit.automatic_review,...(audit.c2cad_rules?.length&&{c2cad_rules:audit.c2cad_rules}),
         ...(restored.length&&{restored_evidence:restored}),
@@ -883,11 +890,14 @@ export class DrawingPassports {
     if(inspection?.datum)mergedOcr.datum=inspection.datum;
     if(inspection?.readingSession)mergedOcr.managed_reading=inspection.readingSession;
     if(inspection?.index!==undefined)mergedOcr.sweep={...ocr.sweep,[inspection.index]:inspection.row};
-    const body={...previous.body,
+    const body={...structuredClone(previous.body),
       candidate_ids:[...new Set([...(previous.body.candidate_ids??[]),...added,
         ...(previous.body.candidate_ids??[])])]};
     if(reviews.length)body.ignored_ids=[...new Set([...(body.ignored_ids??[]),...reviews.map(row=>row.id)])];
+    const dependencyReview=invalidateDependentFacts(previous.body,body,{oldReadings:effectiveReadings(previous),
+      readings:effectiveReadings({drawing_id:id,source:sheet,body,ocr:mergedOcr}),revision:previous.revision+1});
     const audit=auditPassport(sheet,body,mergedOcr,id);
+    if(dependencyReview.invalidated.length||dependencyReview.features.length&&dependencyReview.changed?.length){const {body:_,...report}=dependencyReview;audit.dependency_review=report;}
     const revision=previous.revision+1;
     const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),
       source:{...previous.source,...(previous.source?.layout_candidates?.length&&{layout_candidates:previous.source.layout_candidates})},

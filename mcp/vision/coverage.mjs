@@ -19,6 +19,7 @@ import {confirmedMetadata,confirmMetadata} from './sheet-metadata.mjs';
 import {applyInventory,inventoryStatuses} from './feature-inventory.mjs';
 import {provedGraphicsExclusions,repeatedObservations} from './evidence-identity.mjs';
 import {coverageTicket,readingRequest} from './passport-next.mjs';
+import {contourIssues} from './passport-core/geometry.mjs';
 
 const zoneFeatureKinds=['cavity','section','profile','hole','other'];
 export const zoneFeatureKindHint='Допустимые visible.kind: '+zoneFeatureKinds.join(', ')+'. Рамку листа и вспомогательную графику описывай в observation.';
@@ -130,6 +131,33 @@ export function ledger(r,m){
    status:disposition?'not_dimension':readings.length===1?readings[0].status:'disputed'};
  });
 }
+function groupedContourIssues(r,m,callouts,excluded){
+ if(!m.complete||m.sha256!==r.source.sha256)return [];
+ const ops=r.body.passport.engineering?.construction;
+ if(!Array.isArray(ops))return [];
+ const features=new Map(r.body.features.map(f=>[f.id,f]));
+ const parameter=(op,key)=>typeof op[key]==='string'&&op[key].startsWith(op.feature_id+'.')?
+  features.get(op.feature_id)?.parameters?.[op[key].slice(op.feature_id.length+1)]:undefined;
+ const contourConflicts=m.evidence.flatMap(e=>{
+  if(excluded.has(e.id)||e.status!=='linked'||e.kind!=='hole')return [];
+  const op=ops.find(o=>o.feature_id===e.feature_id);
+  return op&&['block','profile','pad','pocket','protrusion'].includes(op.type)?[{code:'CONTOUR_FEATURE_KIND_MISMATCH',id:e.id,feature_id:e.feature_id,zone:e.zone,box:e.box,observed_kind:e.kind,operation:op.type}]:[];
+ });
+ const groups=callouts.flatMap(l=>{
+  const [t]=l.readings;
+  if(l.status!=='accepted_reading'||t?.role!=='size'||t.mark?.kind!=='diameter'||!(t.mark.quantity>1))return [];
+  const matches=ops.filter(o=>['hole','pattern'].includes(o.type)&&parameter(o,'diameter')?.source_ref===t.source&&parameter(o,'diameter').status==='confirmed'&&parameter(o,'diameter').value===t.mark.value_mm);
+  return [{source:t.source,box:t.box,count:t.mark.quantity,feature_ids:matches.map(o=>o.feature_id),planned:matches.reduce((n,o)=>n+(o.type==='hole'?1:parameter(o,'count')?.status==='confirmed'&&parameter(o,'count').source_ref===t.source+'.count'?parameter(o,'count').value??0:0),0)}];
+ });
+ if(!groups.length)return contourConflicts;
+ const observations=m.evidence.flatMap(e=>{
+  if(excluded.has(e.id)||e.kind!=='circle_candidate'||e.status!=='linked'||!Array.isArray(e.center)||e.center.length!==2||!e.center.every(Number.isFinite)||!inventoryRepairIsCurrent(r,m,e))return [];
+  const z=m.zones.find(z=>z.id===e.zone),view=r.body.passport.views.find(v=>v.id===z?.view_id&&v.reviewed&&v.kind==='view');
+  if(!view||z.status!=='read'||z.inspection?.source_sha256!==r.source.sha256||!features.get(e.feature_id)?.view_ids?.includes(view.id)||!contains(view.box,e.center))return [];
+  return [{id:e.id,feature_id:e.feature_id,view_id:view.id,center:e.center,radius:e.radius,box:e.box}];
+ });
+ return [...contourConflicts,...contourIssues({groups,observations})];
+}
 export function semantic(r,m=r.ocr?.managed_reading?.coverage){
  if(!m)return [];
  const issues=[],marks=catalogue(r);
@@ -176,6 +204,7 @@ export function semantic(r,m=r.ocr?.managed_reading?.coverage){
    issues.push({code:'UNACCOUNTED_FEATURE',id:e.id,zone:e.zone,status:e.status,
     ...(e.status==='excluded'?{reason:'EXCLUSION_PROOF_REQUIRED'}:!current?{reason:'FEATURE_LINK_STALE'}:{})});
  }
+ issues.push(...groupedContourIssues(r,m,callouts,new Set([...duplicates,...exclusions])));
  const metadata=confirmedMetadata(r,m);
  for(const id of new Set(m.metadata_dispositions?.map(note=>note.label_id)??[])){
   if(!metadata.has(id))issues.push({code:'METADATA_PROOF_CHANGED',id});
