@@ -15,3 +15,6 @@ export {
 } from './geometry.mjs';
 
 export {typedContourIssues} from './typed-contours.js';
+export {parseMark,readTypedObservation,normalizeReading,observationFor,observationVersion} from './observations.mjs';
+export {normalizeSourceObservation} from './source-observations.mjs';
+export {preparePassport,applyPreparationAnswer,preparationVersion} from './preparation.mjs';

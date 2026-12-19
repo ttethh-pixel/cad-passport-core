@@ -23,7 +23,7 @@ export function descendants(seeds,graph){
  return affected;
 }
 
-function evaluate(formula,values){
+export function evaluateFormula(formula,values){
  if(formula==='identity'&&values.length===1)return values[0];
  if(formula==='half'&&values.length===1)return values[0]/2;
  if(formula==='sum'&&values.length>=2)return values.reduce((sum,n)=>sum+n,0);
@@ -80,7 +80,7 @@ export function provenanceIssues(body,{confirmedRefs=new Set(),requireProvenance
    const inputs=parents.map(ref=>rows.get(ref).p);
    if(!parents.length||!usable(p)||proof.kind==='calculated'&&p.status!=='derived'||
       inputs.some(x=>!usable(x)||x.status==='derived'&&!x.provenance||x.unit!==p.unit||!Number.isFinite(x.value))||
-      !Number.isFinite(p.value)||!close(evaluate(proof.formula,inputs.map(x=>x.value)),p.value))issue('FORMULA_OR_SOURCE_UNPROVED');
+      !Number.isFinite(p.value)||!close(evaluateFormula(proof.formula,inputs.map(x=>x.value)),p.value))issue('FORMULA_OR_SOURCE_UNPROVED');
   }else if(proof.kind==='confirmed'&&!(p.status==='confirmed'&&p.candidate_ids?.length===1&&confirmedRefs.has(p.candidate_ids[0])))issue('CONFIRMATION_UNPROVED');
   else if(proof.kind==='assumed'&&p.status!=='assumed')issue('ASSUMPTION_STATUS_MISMATCH');
  }

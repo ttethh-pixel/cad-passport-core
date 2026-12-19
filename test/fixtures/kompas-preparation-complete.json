@@ -1,0 +1,488 @@
+{
+  "sheet": {
+    "id": "L1",
+    "file": "four-holes-source.png",
+    "width": 1000,
+    "height": 1000,
+    "sha256": "746be7f812d6d3b8daa8ba8ae8abd7a2ff21e1b46b3439344eda9d673c2e89f5"
+  },
+  "views": [
+    {
+      "id": "Top",
+      "region": {
+        "sheet": "L1",
+        "box": [
+          90,
+          65,
+          940,
+          715
+        ]
+      },
+      "kind": "view",
+      "label": "Top",
+      "reviewed": true,
+      "projection": "top"
+    },
+    {
+      "id": "Front",
+      "region": {
+        "sheet": "L1",
+        "box": [
+          135,
+          745,
+          940,
+          890
+        ]
+      },
+      "kind": "view",
+      "label": "Front",
+      "reviewed": true,
+      "projection": "front"
+    }
+  ],
+  "evidence": {
+    "sheet_id": "L1",
+    "readings": [
+      {
+        "id": "Width",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            170,
+            75,
+            830,
+            175
+          ]
+        },
+        "view": "Top",
+        "raw": "80",
+        "fields": [
+          {
+            "role": "nominal",
+            "value": 80,
+            "unit": "mm"
+          }
+        ],
+        "state": "used",
+        "reason": ""
+      },
+      {
+        "id": "Height",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            810,
+            175,
+            930,
+            670
+          ]
+        },
+        "view": "Top",
+        "raw": "60",
+        "fields": [
+          {
+            "role": "nominal",
+            "value": 60,
+            "unit": "mm"
+          }
+        ],
+        "state": "used",
+        "reason": ""
+      },
+      {
+        "id": "Thickness",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            810,
+            780,
+            930,
+            850
+          ]
+        },
+        "view": "Front",
+        "raw": "6",
+        "fields": [
+          {
+            "role": "nominal",
+            "value": 6,
+            "unit": "mm"
+          }
+        ],
+        "state": "used",
+        "reason": ""
+      },
+      {
+        "id": "Diameter",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            690,
+            205,
+            830,
+            340
+          ]
+        },
+        "view": "Top",
+        "raw": "4 x D8",
+        "fields": [
+          {
+            "role": "nominal",
+            "value": 8,
+            "unit": "mm"
+          },
+          {
+            "role": "count",
+            "value": 4,
+            "unit": "count"
+          }
+        ],
+        "state": "used",
+        "reason": ""
+      },
+      {
+        "id": "XInset",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            170,
+            120,
+            310,
+            175
+          ]
+        },
+        "view": "Top",
+        "raw": "15",
+        "fields": [
+          {
+            "role": "nominal",
+            "value": 15,
+            "unit": "mm"
+          }
+        ],
+        "state": "used",
+        "reason": ""
+      },
+      {
+        "id": "YInset",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            95,
+            530,
+            180,
+            670
+          ]
+        },
+        "view": "Top",
+        "raw": "15",
+        "fields": [
+          {
+            "role": "nominal",
+            "value": 15,
+            "unit": "mm"
+          }
+        ],
+        "state": "used",
+        "reason": ""
+      }
+    ],
+    "required_parameters": [
+      {
+        "parameter": "Stock.Width_nominal",
+        "dimension": "Width",
+        "role": "nominal"
+      },
+      {
+        "parameter": "Stock.Height_nominal",
+        "dimension": "Height",
+        "role": "nominal"
+      },
+      {
+        "parameter": "Stock.Thickness_nominal",
+        "dimension": "Thickness",
+        "role": "nominal"
+      },
+      {
+        "parameter": "Holes.Diameter_nominal",
+        "dimension": "Diameter",
+        "role": "nominal"
+      },
+      {
+        "parameter": "Holes.Diameter_count",
+        "dimension": "Diameter",
+        "role": "count"
+      },
+      {
+        "parameter": "Holes.XInset_nominal",
+        "dimension": "XInset",
+        "role": "nominal"
+      },
+      {
+        "parameter": "Holes.YInset_nominal",
+        "dimension": "YInset",
+        "role": "nominal"
+      },
+      {
+        "parameter": "Holes.XRight_nominal",
+        "dimension": "XRight",
+        "role": "nominal",
+        "formula": "sub",
+        "from": [
+          "Stock.Width_nominal",
+          "Holes.XInset_nominal"
+        ]
+      },
+      {
+        "parameter": "Holes.YHigh_nominal",
+        "dimension": "YHigh",
+        "role": "nominal",
+        "formula": "sub",
+        "from": [
+          "Stock.Height_nominal",
+          "Holes.YInset_nominal"
+        ]
+      }
+    ],
+    "required_groups": [
+      {
+        "source": "Diameter",
+        "count": 4,
+        "feature_ids": [
+          "Holes"
+        ],
+        "view_ids": [
+          "Top"
+        ],
+        "region": {
+          "sheet": "L1",
+          "box": [
+            260,
+            260,
+            740,
+            580
+          ]
+        }
+      }
+    ],
+    "circles": [
+      {
+        "id": "C1",
+        "native_observation": "TopHoles",
+        "feature_id": "Holes",
+        "view_id": "Top",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            268,
+            268,
+            332,
+            332
+          ]
+        },
+        "center_px": [
+          300,
+          300
+        ],
+        "radius_px": 32
+      },
+      {
+        "id": "C2",
+        "native_observation": "TopHoles",
+        "feature_id": "Holes",
+        "view_id": "Top",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            668,
+            268,
+            732,
+            332
+          ]
+        },
+        "center_px": [
+          700,
+          300
+        ],
+        "radius_px": 32
+      },
+      {
+        "id": "C3",
+        "native_observation": "TopHoles",
+        "feature_id": "Holes",
+        "view_id": "Top",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            268,
+            508,
+            332,
+            572
+          ]
+        },
+        "center_px": [
+          300,
+          540
+        ],
+        "radius_px": 32
+      },
+      {
+        "id": "C4",
+        "native_observation": "TopHoles",
+        "feature_id": "Holes",
+        "view_id": "Top",
+        "region": {
+          "sheet": "L1",
+          "box": [
+            668,
+            508,
+            732,
+            572
+          ]
+        },
+        "center_px": [
+          700,
+          540
+        ],
+        "radius_px": 32
+      }
+    ],
+    "required_bindings": [
+      {
+        "parameter": "Stock.Width_nominal",
+        "ref": "Width",
+        "view": "Top",
+        "axis": "X"
+      },
+      {
+        "parameter": "Stock.Height_nominal",
+        "ref": "Height",
+        "view": "Top",
+        "axis": "Y"
+      },
+      {
+        "parameter": "Stock.Thickness_nominal",
+        "ref": "Thickness",
+        "view": "Front",
+        "axis": "Z"
+      }
+    ],
+    "support_options": [
+      {
+        "id": "WidthPair",
+        "ref": "Width",
+        "view_id": "Top",
+        "sheet_id": "L1",
+        "axis": "X",
+        "kind": "overall",
+        "status": "candidate",
+        "anchors_px": [
+          [
+            180,
+            180
+          ],
+          [
+            820,
+            180
+          ]
+        ],
+        "extension_ids": [
+          "WidthA",
+          "WidthB"
+        ]
+      },
+      {
+        "id": "HeightPair",
+        "ref": "Height",
+        "view_id": "Top",
+        "sheet_id": "L1",
+        "axis": "Y",
+        "kind": "overall",
+        "status": "candidate",
+        "anchors_px": [
+          [
+            820,
+            180
+          ],
+          [
+            820,
+            660
+          ]
+        ],
+        "extension_ids": [
+          "HeightA",
+          "HeightB"
+        ]
+      },
+      {
+        "id": "ThicknessPair",
+        "ref": "Thickness",
+        "view_id": "Front",
+        "sheet_id": "L1",
+        "axis": "Z",
+        "kind": "overall",
+        "status": "candidate",
+        "anchors_px": [
+          [
+            820,
+            790
+          ],
+          [
+            820,
+            838
+          ]
+        ],
+        "extension_ids": [
+          "ThicknessA",
+          "ThicknessB"
+        ]
+      }
+    ],
+    "bindings": [
+      {
+        "parameter": "Stock.Width_nominal",
+        "ref": "Width",
+        "view": "Top",
+        "axis": "X",
+        "support_id": "WidthPair",
+        "sheet_id": "L1",
+        "scope": {
+          "drawing_id": "De3d44f0e5edc4a76be096db7baa533ff",
+          "revision": 1,
+          "source_sha256": "746be7f812d6d3b8daa8ba8ae8abd7a2ff21e1b46b3439344eda9d673c2e89f5"
+        }
+      },
+      {
+        "parameter": "Stock.Height_nominal",
+        "ref": "Height",
+        "view": "Top",
+        "axis": "Y",
+        "support_id": "HeightPair",
+        "sheet_id": "L1",
+        "scope": {
+          "drawing_id": "De3d44f0e5edc4a76be096db7baa533ff",
+          "revision": 1,
+          "source_sha256": "746be7f812d6d3b8daa8ba8ae8abd7a2ff21e1b46b3439344eda9d673c2e89f5"
+        }
+      },
+      {
+        "parameter": "Stock.Thickness_nominal",
+        "ref": "Thickness",
+        "view": "Front",
+        "axis": "Z",
+        "support_id": "ThicknessPair",
+        "sheet_id": "L1",
+        "scope": {
+          "drawing_id": "De3d44f0e5edc4a76be096db7baa533ff",
+          "revision": 1,
+          "source_sha256": "746be7f812d6d3b8daa8ba8ae8abd7a2ff21e1b46b3439344eda9d673c2e89f5"
+        }
+      }
+    ],
+    "scope": {
+      "drawing_id": "De3d44f0e5edc4a76be096db7baa533ff",
+      "revision": 1,
+      "source_sha256": "746be7f812d6d3b8daa8ba8ae8abd7a2ff21e1b46b3439344eda9d673c2e89f5"
+    }
+  }
+}

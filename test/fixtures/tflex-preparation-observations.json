@@ -1,0 +1,958 @@
+{
+  "scope": {
+    "drawing_id": "cec67652-f99f-4d04-b9e6-8cbf6c5379ba",
+    "source_sha256": "db3fc84312ff284f2de78db97dd036b0c8bc2248d69456fa4972d0c9fd4a1634",
+    "revision": 13
+  },
+  "sheet": {
+    "width": 1120,
+    "height": 755
+  },
+  "candidates": [
+    {
+      "id": "m1",
+      "text": "?",
+      "angle": 0,
+      "box": [
+        987,
+        106,
+        19,
+        21
+      ],
+      "role": "note",
+      "engine": "model",
+      "source": "model_vision",
+      "kind": "note"
+    },
+    {
+      "id": "m2",
+      "text": "18",
+      "angle": 0,
+      "box": [
+        949,
+        123,
+        74,
+        48
+      ],
+      "role": "size",
+      "engine": "model",
+      "source": "model_vision",
+      "kind": "linear"
+    },
+    {
+      "id": "m3",
+      "text": "?",
+      "angle": 0,
+      "box": [
+        989,
+        199,
+        15,
+        15
+      ],
+      "role": "note",
+      "engine": "model",
+      "source": "model_vision",
+      "kind": "note"
+    },
+    {
+      "id": "m4",
+      "text": "66",
+      "angle": 0,
+      "box": [
+        288,
+        239,
+        41,
+        37
+      ],
+      "role": "size",
+      "engine": "model",
+      "source": "model_vision",
+      "kind": "linear"
+    },
+    {
+      "id": "m5",
+      "text": "?",
+      "angle": 0,
+      "box": [
+        110,
+        266,
+        20,
+        19
+      ],
+      "role": "note",
+      "engine": "model",
+      "source": "model_vision",
+      "kind": "note"
+    },
+    {
+      "id": "m6",
+      "text": "?",
+      "angle": 0,
+      "box": [
+        488,
+        266,
+        17,
+        17
+      ],
+      "role": "note",
+      "engine": "model",
+      "source": "model_vision",
+      "kind": "note"
+    },
+    {
+      "id": "m7",
+      "text": "?",
+      "angle": 0,
+      "box": [
+        585,
+        375,
+        9,
+        8
+      ],
+      "role": "note",
+      "engine": "model",
+      "source": "model_vision",
+      "kind": "note"
+    },
+    {
+      "id": "m8",
+      "text": "38",
+      "angle": 0,
+      "box": [
+        542,
+        448,
+        74,
+        46
+      ],
+      "role": "size",
+      "engine": "model",
+      "source": "model_vision",
+      "kind": "linear"
+    },
+    {
+      "id": "m9",
+      "text": "?",
+      "angle": 0,
+      "box": [
+        586,
+        587,
+        7,
+        5
+      ],
+      "role": "note",
+      "engine": "model",
+      "source": "model_vision",
+      "kind": "note"
+    }
+  ],
+  "zones": [
+    {
+      "id": "z1",
+      "box": [
+        653,
+        57,
+        408,
+        207
+      ],
+      "kind": "view_or_table",
+      "view_id": "V1",
+      "raw_box": [
+        695,
+        99,
+        324,
+        123
+      ],
+      "labels": [
+        "L1",
+        "L3"
+      ],
+      "status": "read",
+      "reason": "Вид V1 (боковой): только прямоугольный контур 324x123 px, без внутренних элементов. Справа размерная линия по вертикали с выносными элементами и стрелками L1 (верх) и L3 (низ); надпись L2 читается как 18 в повёрнутой ориентации. Окружностей, сечений и полостей нет.",
+      "inspection": {
+        "source_sha256": "db3fc84312ff284f2de78db97dd036b0c8bc2248d69456fa4972d0c9fd4a1634",
+        "revision": 5,
+        "frame_box": [
+          0,
+          0,
+          1120,
+          755
+        ]
+      }
+    },
+    {
+      "id": "z2",
+      "box": [
+        62,
+        57,
+        495,
+        275
+      ],
+      "kind": "view_or_table",
+      "view_id": "V2",
+      "raw_box": [
+        104,
+        99,
+        411,
+        191
+      ],
+      "labels": [
+        "L4",
+        "L5",
+        "L6"
+      ],
+      "status": "read",
+      "reason": "Вид V2 (спереди): прямоугольный контур 411x191 px, без внутренних элементов. Под контуром размерная линия со стрелками L5 и L6 и числом 66 (L4). circle1 и circle3 в этой зоне — глифы цифр надписи 66, а не геометрические окружности.",
+      "inspection": {
+        "source_sha256": "db3fc84312ff284f2de78db97dd036b0c8bc2248d69456fa4972d0c9fd4a1634",
+        "revision": 5,
+        "frame_box": [
+          0,
+          0,
+          1120,
+          755
+        ]
+      }
+    },
+    {
+      "id": "z3",
+      "box": [
+        62,
+        321,
+        592,
+        327
+      ],
+      "kind": "view_or_table",
+      "view_id": "V3",
+      "raw_box": [
+        104,
+        363,
+        508,
+        243
+      ],
+      "labels": [
+        "L7",
+        "L9"
+      ],
+      "status": "read",
+      "reason": "Вид V3 (план): прямоугольный контур 508x243 px, без внутренних элементов. Справа размерная линия со стрелками L7 и L9 и числом 38 (L8, читается в повёрнутой ориентации). circle2 и circle4 — глифы цифр надписи 38, не окружности.",
+      "inspection": {
+        "source_sha256": "db3fc84312ff284f2de78db97dd036b0c8bc2248d69456fa4972d0c9fd4a1634",
+        "revision": 5,
+        "frame_box": [
+          0,
+          0,
+          1120,
+          755
+        ]
+      }
+    },
+    {
+      "id": "z4",
+      "box": [
+        0,
+        0,
+        1120,
+        755
+      ],
+      "kind": "fallback",
+      "labels": [
+        "L2",
+        "L8"
+      ],
+      "status": "read",
+      "reason": "Фоновая зона = весь лист. Рамок, штампа и вспомогательной графики нет; здесь только три контура видов (те же, что в z1, z2, z3) и надписи L2=18, L8=38 в повёрнутой ориентации. circle1-circle4 — глифы цифр надписей 66 и 38, не геометрические окружности; отмечаю их как other, так как зона их содержит.",
+      "inspection": {
+        "source_sha256": "db3fc84312ff284f2de78db97dd036b0c8bc2248d69456fa4972d0c9fd4a1634",
+        "revision": 6,
+        "frame_box": [
+          0,
+          0,
+          1120,
+          755
+        ]
+      }
+    }
+  ],
+  "labels": [
+    {
+      "id": "L1",
+      "box": [
+        987,
+        106,
+        19,
+        21
+      ],
+      "context": [
+        892,
+        64,
+        162,
+        140
+      ],
+      "anchors": [
+        [
+          934,
+          106
+        ],
+        [
+          1005,
+          106
+        ]
+      ],
+      "extensions": [
+        null,
+        null
+      ],
+      "zone": "z1"
+    },
+    {
+      "id": "L2",
+      "box": [
+        949,
+        123,
+        74,
+        48
+      ],
+      "context": [
+        892,
+        63,
+        173,
+        194
+      ],
+      "anchors": [
+        [
+          996,
+          105
+        ],
+        [
+          996,
+          214
+        ]
+      ],
+      "extensions": [
+        "S81",
+        "S83"
+      ],
+      "zone": "z4"
+    },
+    {
+      "id": "L3",
+      "box": [
+        989,
+        199,
+        15,
+        15
+      ],
+      "context": [
+        921,
+        157,
+        127,
+        99
+      ],
+      "anchors": [
+        [
+          963,
+          213
+        ],
+        [
+          1005,
+          213
+        ]
+      ],
+      "extensions": [
+        null,
+        null
+      ],
+      "zone": "z1"
+    },
+    {
+      "id": "L4",
+      "box": [
+        288,
+        239,
+        41,
+        37
+      ],
+      "context": [
+        68,
+        176,
+        482,
+        149
+      ],
+      "anchors": [
+        [
+          110,
+          274
+        ],
+        [
+          507,
+          274
+        ]
+      ],
+      "extensions": [
+        "S90",
+        "S89"
+      ],
+      "zone": "z2"
+    },
+    {
+      "id": "L5",
+      "box": [
+        110,
+        266,
+        20,
+        19
+      ],
+      "context": [
+        68,
+        176,
+        104,
+        151
+      ],
+      "anchors": [
+        [
+          111,
+          218
+        ],
+        [
+          111,
+          282
+        ]
+      ],
+      "extensions": [
+        null,
+        null
+      ],
+      "zone": "z2"
+    },
+    {
+      "id": "L6",
+      "box": [
+        488,
+        266,
+        17,
+        17
+      ],
+      "context": [
+        68,
+        179,
+        482,
+        146
+      ],
+      "anchors": [
+        [
+          506,
+          221
+        ],
+        [
+          506,
+          277
+        ]
+      ],
+      "extensions": [
+        null,
+        "S1"
+      ],
+      "zone": "z2"
+    },
+    {
+      "id": "L7",
+      "box": [
+        585,
+        375,
+        9,
+        8
+      ],
+      "context": [
+        469,
+        327,
+        172,
+        98
+      ],
+      "anchors": [
+        [
+          586,
+          369
+        ],
+        [
+          586,
+          381
+        ]
+      ],
+      "extensions": [
+        "S74",
+        null
+      ],
+      "zone": "z3"
+    },
+    {
+      "id": "L8",
+      "box": [
+        542,
+        448,
+        74,
+        46
+      ],
+      "context": [
+        469,
+        327,
+        189,
+        314
+      ],
+      "anchors": [
+        [
+          589,
+          369
+        ],
+        [
+          589,
+          598
+        ]
+      ],
+      "extensions": [
+        "S74",
+        "S72"
+      ],
+      "zone": "z4"
+    },
+    {
+      "id": "L9",
+      "box": [
+        586,
+        587,
+        7,
+        5
+      ],
+      "context": [
+        469,
+        543,
+        172,
+        98
+      ],
+      "anchors": [
+        [
+          587,
+          585
+        ],
+        [
+          587,
+          598
+        ]
+      ],
+      "extensions": [
+        null,
+        "S72"
+      ],
+      "zone": "z3"
+    }
+  ],
+  "contours": [
+    {
+      "id": "circle1",
+      "zone": "z2",
+      "center": [
+        300,
+        259
+      ],
+      "radius": 5,
+      "box": [
+        295,
+        254,
+        11,
+        11
+      ],
+      "kind": "circle_candidate",
+      "status": "unsupported",
+      "reason": "Не геометрический признак: это глиф цифры 6 надписи L4 (66). Доказательство — форма глифа и совпадение рамки с текстом надписи, а не окружность на виде V2."
+    },
+    {
+      "id": "circle2",
+      "zone": "z3",
+      "center": [
+        577,
+        476
+      ],
+      "radius": 9,
+      "box": [
+        568,
+        467,
+        19,
+        19
+      ],
+      "kind": "circle_candidate",
+      "status": "unsupported",
+      "reason": "Не геометрический признак: это глиф цифры надписи L8 (38). Доказательство — форма глифа и совпадение рамки с текстом надписи, а не окружность на виде V3."
+    },
+    {
+      "id": "circle3",
+      "zone": "z2",
+      "center": [
+        315,
+        259
+      ],
+      "radius": 5,
+      "box": [
+        310,
+        254,
+        11,
+        11
+      ],
+      "kind": "circle_candidate",
+      "status": "unsupported",
+      "reason": "Не геометрический признак: это глиф цифры 6 надписи L4 (66). Доказательство — форма глифа и совпадение рамки с текстом надписи, а не окружность на виде V2."
+    },
+    {
+      "id": "circle4",
+      "zone": "z3",
+      "center": [
+        576,
+        467
+      ],
+      "radius": 8,
+      "box": [
+        568,
+        459,
+        17,
+        17
+      ],
+      "kind": "circle_candidate",
+      "status": "unsupported",
+      "reason": "Не геометрический признак: это глиф цифры надписи L8 (38). Доказательство — форма глифа и совпадение рамки с текстом надписи, а не окружность на виде V3."
+    },
+    {
+      "zone": "z1",
+      "id": "visible5",
+      "box": [
+        695,
+        99,
+        324,
+        123
+      ],
+      "kind": "profile",
+      "status": "unresolved",
+      "reason": "Прямоугольный контур вида V1 (боковой), 324x123 px.",
+      "proposed_feature_id": "V1"
+    },
+    {
+      "zone": "z2",
+      "id": "visible6",
+      "box": [
+        104,
+        99,
+        411,
+        191
+      ],
+      "kind": "profile",
+      "status": "unresolved",
+      "reason": "Прямоугольный контур вида V2 (спереди), 411x191 px.",
+      "proposed_feature_id": "V2"
+    },
+    {
+      "zone": "z3",
+      "id": "visible7",
+      "box": [
+        104,
+        363,
+        508,
+        243
+      ],
+      "kind": "profile",
+      "status": "unresolved",
+      "reason": "Прямоугольный контур вида V3 (план), 508x243 px.",
+      "proposed_feature_id": "V3"
+    },
+    {
+      "zone": "z4",
+      "id": "visible8",
+      "box": [
+        295,
+        254,
+        11,
+        11
+      ],
+      "kind": "other",
+      "status": "unsupported",
+      "reason": "Дубликат circle1 (тот же глиф цифры надписи 66); как отдельный признак не поддерживается графикой вида."
+    },
+    {
+      "zone": "z4",
+      "id": "visible9",
+      "box": [
+        310,
+        254,
+        11,
+        11
+      ],
+      "kind": "other",
+      "status": "unsupported",
+      "reason": "Дубликат circle3 (тот же глиф цифры надписи 66); как отдельный признак не поддерживается графикой вида."
+    },
+    {
+      "zone": "z4",
+      "id": "visible10",
+      "box": [
+        568,
+        467,
+        19,
+        19
+      ],
+      "kind": "other",
+      "status": "unsupported",
+      "reason": "Дубликат circle2 (тот же глиф цифр надписи 38); как отдельный признак не поддерживается графикой вида."
+    },
+    {
+      "zone": "z4",
+      "id": "visible11",
+      "box": [
+        568,
+        459,
+        17,
+        17
+      ],
+      "kind": "other",
+      "status": "unsupported",
+      "reason": "Дубликат circle4 (тот же глиф цифр надписи 38); как отдельный признак не поддерживается графикой вида."
+    }
+  ],
+  "views": [
+    {
+      "id": "V3",
+      "projection_view_id": "P1",
+      "role": "plan",
+      "axes": [
+        "X",
+        "Y"
+      ],
+      "shared": [
+        {
+          "axis": "x",
+          "with": "V2"
+        }
+      ],
+      "box": [
+        104,
+        363,
+        508,
+        243
+      ]
+    },
+    {
+      "id": "V2",
+      "projection_view_id": "P2",
+      "role": "front",
+      "axes": [
+        "X",
+        "Z"
+      ],
+      "shared": [
+        {
+          "axis": "x",
+          "with": "V3"
+        },
+        {
+          "axis": "y",
+          "with": "V1"
+        }
+      ],
+      "box": [
+        104,
+        99,
+        411,
+        191
+      ]
+    },
+    {
+      "id": "V1",
+      "projection_view_id": "P3",
+      "role": "side",
+      "axes": [
+        "Y",
+        "Z"
+      ],
+      "shared": [
+        {
+          "axis": "y",
+          "with": "V2"
+        }
+      ],
+      "box": [
+        695,
+        99,
+        324,
+        123
+      ]
+    }
+  ],
+  "supports": [
+    {
+      "id": "b68bae0a819a5f55",
+      "ref": "m2",
+      "view_id": "V1",
+      "projection_view_id": "P3",
+      "axis": "Z",
+      "kind": "overall",
+      "anchors_px": [
+        [
+          996,
+          105
+        ],
+        [
+          996,
+          214
+        ]
+      ],
+      "supports": [
+        {
+          "side": 0,
+          "point_px": [
+            927,
+            105
+          ]
+        },
+        {
+          "side": 1,
+          "point_px": [
+            927,
+            214
+          ]
+        }
+      ],
+      "extension_ids": [
+        "S81",
+        "S83"
+      ],
+      "outer_support": {
+        "wall": "S53",
+        "contacts": [
+          [
+            927,
+            105
+          ],
+          [
+            927,
+            214
+          ]
+        ],
+        "outline_at": 927
+      },
+      "shaft_segments": [
+        "S202",
+        "S102"
+      ],
+      "status": "candidate"
+    },
+    {
+      "id": "c42aaa22bd4cd6a7",
+      "ref": "m4",
+      "view_id": "V2",
+      "projection_view_id": "P2",
+      "axis": "X",
+      "kind": "overall",
+      "anchors_px": [
+        [
+          110,
+          274
+        ],
+        [
+          507,
+          274
+        ]
+      ],
+      "supports": [
+        {
+          "side": 0,
+          "point_px": [
+            110,
+            212
+          ]
+        },
+        {
+          "side": 1,
+          "point_px": [
+            507,
+            212
+          ]
+        }
+      ],
+      "extension_ids": [
+        "S90",
+        "S89"
+      ],
+      "outer_support": {
+        "wall": "S7",
+        "contacts": [
+          [
+            110,
+            212
+          ],
+          [
+            507,
+            212
+          ]
+        ],
+        "outline_at": 212
+      },
+      "shaft_segments": [
+        "S2"
+      ],
+      "status": "candidate"
+    },
+    {
+      "id": "2bb044227419f044",
+      "ref": "m8",
+      "view_id": "V3",
+      "projection_view_id": "P1",
+      "axis": "Y",
+      "kind": "overall",
+      "anchors_px": [
+        [
+          589,
+          369
+        ],
+        [
+          589,
+          598
+        ]
+      ],
+      "supports": [
+        {
+          "side": 0,
+          "point_px": [
+            504,
+            369
+          ]
+        },
+        {
+          "side": 1,
+          "point_px": [
+            504,
+            598
+          ]
+        }
+      ],
+      "extension_ids": [
+        "S74",
+        "S72"
+      ],
+      "outer_support": {
+        "wall": "S38",
+        "contacts": [
+          [
+            504,
+            369
+          ],
+          [
+            504,
+            598
+          ]
+        ],
+        "outline_at": 504
+      },
+      "shaft_segments": [
+        "S78",
+        "S46"
+      ],
+      "status": "candidate"
+    }
+  ],
+  "source_feature_count": 0
+}
