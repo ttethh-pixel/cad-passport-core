@@ -12,8 +12,15 @@ export function reserveArguments(operation){
   return {size_mm:size};
 }
 
-export function reserveAuthorization(env,passport,operation){
+export function reserveAuthorization(env,passport,operation,connection){
   if(env.TFLEX_CSHARP_RESERVE!=='1'||!passport)return false;
+  if(connection?.csharpReserve&&connection.csharpReserveTestProfile&&env.TFLEX_CSHARP_RESERVE_PROFILE_AUTHORIZATION){
+    try{
+      const approval=JSON.parse(env.TFLEX_CSHARP_RESERVE_PROFILE_AUTHORIZATION);
+      if(approval?.drawing_id===passport.drawing_id&&approval.revision===passport.revision&&
+         approval.template===reserveTemplate&&approval.instance_id===connection.instance_id)return true;
+    }catch{return false;}
+  }
   let approval;
   try{approval=JSON.parse(env.TFLEX_CSHARP_RESERVE_AUTHORIZATION??'null');}catch{return false;}
   return approval?.drawing_id===passport.drawing_id&&approval.revision===passport.revision&&
@@ -42,7 +49,9 @@ export function reserveGeometry(receipt,context,measured,operation,parameters,ch
   const bounds=(values,expected)=>Array.isArray(values)&&values.length===3&&values.every((value,i)=>near(value,expected[i]));
   return receipt?.status==='succeeded'&&receipt.operation_id===child.operation_id&&receipt.request_hash===child.request_hash&&
     receipt.template===reserveTemplate&&receipt.result_evidence?.verified===true&&context?.status==='succeeded'&&
-    doc?.document_id===operation.document_id&&doc.revision===operation.expected_revision+1&&doc.path===''&&doc.isolated_test_document===true&&
+    doc?.document_id===operation.document_id&&Number.isSafeInteger(doc.revision)&&doc.revision>operation.expected_revision&&doc.path===''&&doc.isolated_test_document===true&&
+    receipt.document_before?.document_id===operation.document_id&&receipt.document_before?.revision===operation.expected_revision&&
+    receipt.document_after?.document_id===doc.document_id&&receipt.document_after?.revision===doc.revision&&
     receipt.context?.document?.document_id===doc.document_id&&receipt.context?.document?.revision===doc.revision&&
     after?.document_id===doc.document_id&&after.revision===doc.revision&&r?.kind==='operation'&&sameRef(r,found)&&
     r.document_id===doc.document_id&&r.revision===doc.revision&&context.operations.length===1&&

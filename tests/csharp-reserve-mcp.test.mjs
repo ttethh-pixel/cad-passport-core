@@ -33,7 +33,7 @@ async function lab(t,mode){
     const {args:a}=JSON.parse(text);calls.push(a);
     let result={status:'succeeded'};
     if(a.action==='connect')result={...result,pid,instance_id,csharp_reserve_version:mode==='old'?0:1,
-      csharp_reserve_templates:['centered-block-v1']};
+      csharp_reserve_templates:['centered-block-v1'],csharp_reserve_test_profile:mode==='profile-reserve'};
     if(a.action==='context')result=context;
     if(a.action==='run'){
       primary={status:'failed',operation_id:a.operation_id,id:a.id,request_hash:a.request_hash,
@@ -45,16 +45,17 @@ async function lab(t,mode){
     if(a.action==='operation_status')result=mode==='unknown'?{...primary,status:'outcome_unknown'}:primary;
     if(a.action==='reserve_step'){
       assert.deepEqual(Object.keys(a.parameters),['size_mm']);
+      const document_before=structuredClone(context.document);
       const proc=spawnSync(stub,a.parameters.size_mm.map(String),{encoding:'utf8',windowsHide:true});
       assert.equal(proc.status,0,proc.stderr);
       const size_mm=proc.stdout.trim().split(',').map(Number);
-      context.document.revision++;
+      context.document.revision+=5;
       const ref={document_id,revision:context.document.revision,kind:'operation',id:1};
       context.operations=[{ref}];
       measurement={valid:true,body_count:1,size_mm,min_mm:size_mm.map(n=>-n/2),max_mm:size_mm.map(n=>n/2),volume_mm3:size_mm.reduce((x,y)=>x*y,1)};
       if(mode==='bad-measure')measurement.body_count=2;
       result={status:'succeeded',operation_id:a.operation_id,request_hash:a.request_hash,template:a.template,created_ref:ref,
-        context:structuredClone(context),result_evidence:{verified:true}};
+        document_before,document_after:structuredClone(context.document),context:structuredClone(context),result_evidence:{verified:true}};
     }
     if(a.action==='measure')result={status:'succeeded',measurement,context};
     res.end(JSON.stringify(result));
@@ -63,8 +64,9 @@ async function lab(t,mode){
   await writeFile(join(root,'instances',pid+'.json'),JSON.stringify({pid,instance_id,url:`http://127.0.0.1:${server.address().port}/command`,secret:randomUUID()}));
   const c=new McpClient(fileURLToPath(new URL('../mcp/engineer-server.mjs',import.meta.url)),{args:['--dsh-vision'],env:{
     TFLEX_ASSISTANT_DATA:root,TFLEX_BRIDGE_DATA:root,TFLEX_CSHARP_RESERVE:mode==='off'?'0':'1',TFLEX_DISABLE_OPTIONAL_OCR:'1',
-    TFLEX_CSHARP_RESERVE_AUTHORIZATION:JSON.stringify({drawing_id,revision:mode==='stale'?revision+1:revision,document_id,
-      expected_revision:0,template:'centered-block-v1',operation_id})}});
+    TFLEX_CSHARP_RESERVE_AUTHORIZATION:mode==='profile-reserve'?'':JSON.stringify({drawing_id,revision:mode==='stale'?revision+1:revision,document_id,
+      expected_revision:0,template:'centered-block-v1',operation_id}),
+    TFLEX_CSHARP_RESERVE_PROFILE_AUTHORIZATION:mode==='profile-reserve'?JSON.stringify({drawing_id,revision,instance_id,template:'centered-block-v1'}):''}});
   t.after(async()=>{c.close();server.close();await rm(root,{recursive:true,force:true,maxRetries:4});});
   await c.initialize();await c.tool('tflex_connect',{process_id:pid});
   if(mode==='unverified'){
@@ -87,13 +89,13 @@ async function lab(t,mode){
   return {c,calls,plan,args,result};
 }
 
-for(const mode of ['reserve','normal','off','old','permission','unknown','changed','stale','bad-measure','not-isolated','passport-stale','unverified']){
+for(const mode of ['reserve','profile-reserve','normal','off','old','permission','unknown','changed','stale','bad-measure','not-isolated','passport-stale','unverified']){
   test('MCP fixed C# reserve: '+mode,{skip},async t=>{
     const session=await lab(t,mode);if(!session)return;
     const {c,calls,plan,args,result}=session;
     const reserveCalls=()=>calls.filter(a=>a.action==='reserve_step').length;
-    assert.equal(reserveCalls(),['reserve','bad-measure'].includes(mode)?1:0);
-    if(mode==='reserve'){
+    assert.equal(reserveCalls(),['reserve','profile-reserve','bad-measure'].includes(mode)?1:0);
+    if(mode==='reserve'||mode==='profile-reserve'){
       assert.equal(result.status,'succeeded');assert.equal(result.reserve.attempted,true);
       const completed=await c.tool('tflex_next_build_step',{plan_id:plan.plan_id,operation_id:args.operation_id});
       assert.equal(completed.status,'succeeded');
@@ -107,7 +109,7 @@ for(const mode of ['reserve','normal','off','old','permission','unknown','change
     if(mode==='unknown')assert.equal(result.status,'outcome_unknown');
     const repeated=payload(await c.request('tools/call',{name:'tflex_run',arguments:args}));
     assert.equal(repeated.status,result.status);
-    assert.equal(reserveCalls(),['reserve','bad-measure'].includes(mode)?1:0);
+    assert.equal(reserveCalls(),['reserve','profile-reserve','bad-measure'].includes(mode)?1:0);
     assert.equal(calls.filter(a=>a.action==='run').length,1);
     const {tools}=await c.request('tools/list');assert(!tools.some(tool=>tool.name==='tflex_execute_csharp'));
   });

@@ -522,6 +522,7 @@ async function connect(pid){
     connection.nativeMassProperties=result.versions?.native_mass_properties;
     connection.massPropertyOperations=new Set(result.versions?.mass_properties_required_operations||[]);
     connection.csharpReserve=result.csharp_reserve_version===1&&Array.isArray(result.csharp_reserve_templates)&&result.csharp_reserve_templates.includes(reserveTemplate);
+    connection.csharpReserveTestProfile=connection.csharpReserve&&result.csharp_reserve_test_profile===true;
     try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
     return result;
   }catch(e){
@@ -1323,7 +1324,7 @@ async function runWithPassportReserve(a,options){
   const requested={id:a.id,args:validateOperation(a.id,a.args),document_id:a.document_id,expected_revision:a.expected_revision};
   const hash=requestHash(requested);
   const plan=[...buildPlans.values()].find(p=>p.passport&&p.current&&requestHash(p.current)===hash);
-  if(!parameters||!plan||!reserveAuthorization(process.env,plan.passport,a))return run(a,options);
+  if(!parameters||!plan||!reserveAuthorization(process.env,plan.passport,a,connection))return run(a,options);
   const verifyPassport=async()=>{
     const passport=await drawingPassports.get(plan.passport.drawing_id);
     if(passport.revision!==plan.passport.revision)throw Error('PASSPORT_REVISION_MISMATCH');
