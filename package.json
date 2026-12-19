@@ -1,6 +1,6 @@
 {
   "name": "cad-passport-core",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Portable CAD drawing passport preparation, evidence and dependency checks",
   "license": "MIT",
   "type": "module",
@@ -26,7 +26,9 @@
     "test",
     "README.md",
     "PREPARATION.md",
-    "LICENSE"
+    "LICENSE",
+    "coordinate-geometry.mjs",
+    "PREPARATION-0.3.md"
   ],
   "scripts": {
     "test": "node --test test/*.test.js"

@@ -1,0 +1,2280 @@
+{
+  "scope": {
+    "drawing_id": "907c5989-99cb-4e62-85f8-bbc23a4fc9ca",
+    "revision": 27,
+    "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3"
+  },
+  "sheet": {
+    "id": "L1",
+    "width": 1680,
+    "height": 1160
+  },
+  "views": [
+    {
+      "id": "V1",
+      "kind": "view",
+      "box": [
+        167,
+        172,
+        901,
+        605
+      ],
+      "reviewed": true,
+      "label": "V1"
+    },
+    {
+      "id": "V2",
+      "kind": "view",
+      "box": [
+        260,
+        859,
+        805,
+        132
+      ],
+      "reviewed": true,
+      "label": "V2"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "r1",
+      "box": [
+        580,
+        170,
+        53,
+        44
+      ],
+      "text": "84",
+      "role": "size",
+      "kind": "linear",
+      "source": "model_vision"
+    },
+    {
+      "id": "r5",
+      "box": [
+        548,
+        403,
+        146,
+        31
+      ],
+      "text": "Ø13 THRU",
+      "role": "size",
+      "kind": "diameter",
+      "source": "model_vision"
+    },
+    {
+      "id": "r6",
+      "box": [
+        1017,
+        462,
+        54,
+        49
+      ],
+      "text": "54",
+      "role": "size",
+      "kind": "linear",
+      "source": "model_vision"
+    },
+    {
+      "id": "r7",
+      "box": [
+        179,
+        566,
+        14,
+        18
+      ],
+      "text": "20",
+      "role": "location",
+      "kind": "linear",
+      "source": "model_vision"
+    },
+    {
+      "id": "r8",
+      "box": [
+        192,
+        612,
+        50,
+        43
+      ],
+      "text": "20",
+      "role": "location",
+      "kind": "linear",
+      "source": "model_vision"
+    },
+    {
+      "id": "r10",
+      "box": [
+        326,
+        719,
+        49,
+        42
+      ],
+      "text": "20",
+      "role": "location",
+      "kind": "linear",
+      "source": "model_vision"
+    },
+    {
+      "id": "r15",
+      "box": [
+        1019,
+        903,
+        50,
+        42
+      ],
+      "text": "11",
+      "role": "size",
+      "kind": "linear",
+      "source": "model_vision"
+    },
+    {
+      "id": "reading-1e1f6989-ea7c-4817-9257-57682583f411",
+      "text": "17",
+      "kind": "linear",
+      "role": "location",
+      "box": [
+        192,
+        612,
+        50,
+        43
+      ],
+      "source": "reconciled_observation",
+      "supersedes": "r8"
+    }
+  ],
+  "dispositions": [
+    {
+      "kind": "dimension_arrow",
+      "label_id": "L2",
+      "box": [
+        928,
+        204,
+        12,
+        14
+      ],
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 9,
+      "source_ref": "r1",
+      "source_reading": {
+        "id": "r1",
+        "box": [
+          580,
+          170,
+          53,
+          44
+        ],
+        "text": "84",
+        "role": "size",
+        "kind": "linear",
+        "source": "model_vision"
+      },
+      "view_id": "V1",
+      "view_box": [
+        167,
+        172,
+        901,
+        605
+      ],
+      "tip_px": [
+        942,
+        211
+      ],
+      "base_px": [
+        931,
+        211
+      ],
+      "supports_px": [
+        [
+          269,
+          211
+        ],
+        [
+          942,
+          211
+        ]
+      ],
+      "extensions": [
+        "S29",
+        "S31"
+      ]
+    },
+    {
+      "kind": "dimension_arrow",
+      "label_id": "L3",
+      "box": [
+        277,
+        206,
+        10,
+        11
+      ],
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 9,
+      "source_ref": "r1",
+      "source_reading": {
+        "id": "r1",
+        "box": [
+          580,
+          170,
+          53,
+          44
+        ],
+        "text": "84",
+        "role": "size",
+        "kind": "linear",
+        "source": "model_vision"
+      },
+      "view_id": "V1",
+      "view_box": [
+        167,
+        172,
+        901,
+        605
+      ],
+      "tip_px": [
+        269,
+        211
+      ],
+      "base_px": [
+        281,
+        211
+      ],
+      "supports_px": [
+        [
+          269,
+          211
+        ],
+        [
+          942,
+          211
+        ]
+      ],
+      "extensions": [
+        "S29",
+        "S31"
+      ]
+    },
+    {
+      "kind": "dimension_arrow",
+      "label_id": "L4",
+      "box": [
+        1008,
+        274,
+        9,
+        12
+      ],
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 9,
+      "source_ref": "r6",
+      "source_reading": {
+        "id": "r6",
+        "box": [
+          1017,
+          462,
+          54,
+          49
+        ],
+        "text": "54",
+        "role": "size",
+        "kind": "linear",
+        "source": "model_vision"
+      },
+      "view_id": "V1",
+      "view_box": [
+        167,
+        172,
+        901,
+        605
+      ],
+      "tip_px": [
+        1013,
+        272
+      ],
+      "base_px": [
+        1013,
+        281
+      ],
+      "supports_px": [
+        [
+          1013,
+          272
+        ],
+        [
+          1013,
+          703
+        ]
+      ],
+      "extensions": [
+        "S5",
+        "S1"
+      ]
+    },
+    {
+      "kind": "dimension_arrow",
+      "label_id": "L9",
+      "box": [
+        181,
+        688,
+        9,
+        9
+      ],
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 9,
+      "source_ref": "reading-1e1f6989-ea7c-4817-9257-57682583f411",
+      "source_reading": {
+        "id": "reading-1e1f6989-ea7c-4817-9257-57682583f411",
+        "text": "17",
+        "kind": "linear",
+        "role": "location",
+        "box": [
+          192,
+          612,
+          50,
+          43
+        ],
+        "source": "reconciled_observation",
+        "supersedes": "r8"
+      },
+      "view_id": "V1",
+      "view_box": [
+        167,
+        172,
+        901,
+        605
+      ],
+      "tip_px": [
+        186,
+        700
+      ],
+      "base_px": [
+        186,
+        691
+      ],
+      "supports_px": [
+        [
+          186,
+          565
+        ],
+        [
+          186,
+          700
+        ]
+      ],
+      "extensions": [
+        "S58",
+        "S1"
+      ]
+    },
+    {
+      "kind": "dimension_arrow",
+      "label_id": "L11",
+      "box": [
+        275,
+        752,
+        13,
+        13
+      ],
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 9,
+      "source_ref": "r10",
+      "source_reading": {
+        "id": "r10",
+        "box": [
+          326,
+          719,
+          49,
+          42
+        ],
+        "text": "20",
+        "role": "location",
+        "kind": "linear",
+        "source": "model_vision"
+      },
+      "view_id": "V1",
+      "view_box": [
+        167,
+        172,
+        901,
+        605
+      ],
+      "tip_px": [
+        272,
+        759
+      ],
+      "base_px": [
+        281,
+        759
+      ],
+      "supports_px": [
+        [
+          272,
+          759
+        ],
+        [
+          429,
+          759
+        ]
+      ],
+      "extensions": [
+        "S29",
+        "S78"
+      ]
+    },
+    {
+      "kind": "dimension_arrow",
+      "label_id": "L12",
+      "box": [
+        414,
+        752,
+        13,
+        13
+      ],
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 9,
+      "source_ref": "r10",
+      "source_reading": {
+        "id": "r10",
+        "box": [
+          326,
+          719,
+          49,
+          42
+        ],
+        "text": "20",
+        "role": "location",
+        "kind": "linear",
+        "source": "model_vision"
+      },
+      "view_id": "V1",
+      "view_box": [
+        167,
+        172,
+        901,
+        605
+      ],
+      "tip_px": [
+        429,
+        759
+      ],
+      "base_px": [
+        419,
+        759
+      ],
+      "supports_px": [
+        [
+          272,
+          759
+        ],
+        [
+          429,
+          759
+        ]
+      ],
+      "extensions": [
+        "S29",
+        "S78"
+      ]
+    },
+    {
+      "kind": "dimension_arrow",
+      "label_id": "L14",
+      "box": [
+        1008,
+        885,
+        11,
+        11
+      ],
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 9,
+      "source_ref": "r15",
+      "source_reading": {
+        "id": "r15",
+        "box": [
+          1019,
+          903,
+          50,
+          42
+        ],
+        "text": "11",
+        "role": "size",
+        "kind": "linear",
+        "source": "model_vision"
+      },
+      "view_id": "V2",
+      "view_box": [
+        260,
+        859,
+        805,
+        132
+      ],
+      "tip_px": [
+        1013,
+        882
+      ],
+      "base_px": [
+        1013,
+        891
+      ],
+      "supports_px": [
+        [
+          1013,
+          882
+        ],
+        [
+          1013,
+          969
+        ]
+      ],
+      "extensions": [
+        "S7",
+        "S10"
+      ]
+    },
+    {
+      "kind": "dimension_arrow",
+      "label_id": "L16",
+      "box": [
+        1008,
+        955,
+        9,
+        10
+      ],
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 9,
+      "source_ref": "r15",
+      "source_reading": {
+        "id": "r15",
+        "box": [
+          1019,
+          903,
+          50,
+          42
+        ],
+        "text": "11",
+        "role": "size",
+        "kind": "linear",
+        "source": "model_vision"
+      },
+      "view_id": "V2",
+      "view_box": [
+        260,
+        859,
+        805,
+        132
+      ],
+      "tip_px": [
+        1013,
+        969
+      ],
+      "base_px": [
+        1013,
+        957
+      ],
+      "supports_px": [
+        [
+          1013,
+          882
+        ],
+        [
+          1013,
+          969
+        ]
+      ],
+      "extensions": [
+        "S7",
+        "S10"
+      ]
+    }
+  ],
+  "metadata": [
+    {
+      "label_id": "L13",
+      "box": [
+        549,
+        791,
+        117,
+        26
+      ],
+      "literal": "TOP VIEW",
+      "kind": "view_caption",
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 14,
+      "receipt": {
+        "before": [],
+        "text": "TOP VIEW",
+        "role": "note",
+        "revision": 13,
+        "kind": "note",
+        "label_id": "L13",
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "box": [
+          549,
+          791,
+          117,
+          26
+        ],
+        "frame_revision": 13
+      },
+      "operator_confirmed": true,
+      "view_id": "V1",
+      "view_box": [
+        167,
+        172,
+        901,
+        605
+      ]
+    },
+    {
+      "label_id": "L17",
+      "box": [
+        535,
+        987,
+        144,
+        26
+      ],
+      "literal": "FRONT VIEW",
+      "kind": "view_caption",
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 17,
+      "receipt": {
+        "before": [],
+        "text": "FRONT VIEW",
+        "role": "note",
+        "revision": 16,
+        "kind": "note",
+        "label_id": "L17",
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "box": [
+          535,
+          987,
+          144,
+          26
+        ],
+        "frame_revision": 16
+      },
+      "operator_confirmed": true,
+      "view_id": "V2",
+      "view_box": [
+        260,
+        859,
+        805,
+        132
+      ]
+    },
+    {
+      "label_id": "L18",
+      "box": [
+        1385,
+        1060,
+        100,
+        33
+      ],
+      "literal": "PLATE",
+      "kind": "sheet_title",
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 20,
+      "receipt": {
+        "before": [],
+        "text": "PLATE",
+        "role": "note",
+        "revision": 19,
+        "kind": "note",
+        "label_id": "L18",
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "box": [
+          1385,
+          1060,
+          100,
+          33
+        ],
+        "frame_revision": 19
+      },
+      "operator_confirmed": true,
+      "cell_box": [
+        1251,
+        1041,
+        384,
+        74
+      ]
+    },
+    {
+      "label_id": "L19",
+      "box": [
+        98,
+        1064,
+        539,
+        27
+      ],
+      "literal": "ALL DIMENSIONS ARE IN MILLIMETERS",
+      "kind": "sheet_unit",
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "checked_revision": 23,
+      "receipt": {
+        "before": [],
+        "text": "ALL DIMENSIONS ARE IN MILLIMETERS",
+        "role": "note",
+        "revision": 22,
+        "kind": "note",
+        "label_id": "L19",
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "box": [
+          98,
+          1064,
+          539,
+          27
+        ],
+        "frame_revision": 22
+      },
+      "operator_confirmed": true,
+      "unit": "mm",
+      "cell_box": [
+        46,
+        1041,
+        1205,
+        74
+      ]
+    }
+  ],
+  "reconciliation": {
+    "question_id": "1e1f6989-ea7c-4817-9257-57682583f411",
+    "label_id": "L8",
+    "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+    "view_id": "V1",
+    "view_box": [
+      167,
+      172,
+      901,
+      605
+    ],
+    "original": {
+      "id": "r8",
+      "box": [
+        192,
+        612,
+        50,
+        43
+      ],
+      "text": "20",
+      "role": "location",
+      "kind": "linear",
+      "source": "model_vision"
+    },
+    "candidate": {
+      "id": "reading-1e1f6989-ea7c-4817-9257-57682583f411",
+      "text": "17",
+      "kind": "linear",
+      "role": "location",
+      "box": [
+        192,
+        612,
+        50,
+        43
+      ],
+      "source": "reconciled_observation",
+      "supersedes": "r8"
+    },
+    "checked_revision": 7,
+    "selected_revision": 8,
+    "support": {
+      "ref": "r8",
+      "field": "value",
+      "source_box": [
+        192,
+        612,
+        50,
+        43
+      ],
+      "view_id": "V1",
+      "axis": "y",
+      "label_id": "L8",
+      "datum_endpoint_px": [
+        186,
+        700
+      ],
+      "centre_endpoint_px": [
+        186,
+        565
+      ],
+      "extensions": [
+        "S58",
+        "S1"
+      ],
+      "scale_sources": [
+        "r1",
+        "r6"
+      ],
+      "px_per_mm": 7.996693121693122
+    },
+    "scale_readings": [
+      {
+        "id": "r1",
+        "box": [
+          580,
+          170,
+          53,
+          44
+        ],
+        "text": "84",
+        "role": "size",
+        "kind": "linear",
+        "source": "model_vision"
+      },
+      {
+        "id": "r6",
+        "box": [
+          1017,
+          462,
+          54,
+          49
+        ],
+        "text": "54",
+        "role": "size",
+        "kind": "linear",
+        "source": "model_vision"
+      }
+    ],
+    "sources": {
+      "operator": {
+        "revision": 5,
+        "question_id": "1e1f6989-ea7c-4817-9257-57682583f411",
+        "parameter": "draft.offset.r8",
+        "actor": "human",
+        "scope": "source_observation",
+        "confirmation": "operator_reported",
+        "approval_verified": false,
+        "check": "OBSERVATION_ONLY",
+        "ref": "r8",
+        "letters": [
+          "А"
+        ],
+        "value": 17,
+        "unit": "mm"
+      },
+      "addressed_readback": {
+        "before": [
+          {
+            "role": "location",
+            "source": "r8",
+            "box": [
+              192,
+              612,
+              50,
+              43
+            ],
+            "raw": "20",
+            "origin": "read",
+            "mark": {
+              "kind": "linear",
+              "value_mm": 20,
+              "quantity": 1
+            },
+            "status": "accepted_reading"
+          }
+        ],
+        "text": "17",
+        "role": "location",
+        "revision": 6,
+        "question_id": "1e1f6989-ea7c-4817-9257-57682583f411",
+        "source_ref": "r8",
+        "kind": "linear",
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "view_id": "V1",
+        "box": [
+          192,
+          612,
+          50,
+          43
+        ],
+        "review_only": true
+      }
+    }
+  },
+  "callouts": [
+    {
+      "id": "L1",
+      "zone": "z3",
+      "box": [
+        580,
+        170,
+        53,
+        44
+      ],
+      "readings": [
+        {
+          "role": "size",
+          "source": "r1",
+          "box": [
+            580,
+            170,
+            53,
+            44
+          ],
+          "raw": "84",
+          "origin": "read",
+          "mark": {
+            "kind": "linear",
+            "value_mm": 84,
+            "quantity": 1
+          },
+          "status": "accepted_reading"
+        }
+      ],
+      "status": "accepted_reading"
+    },
+    {
+      "id": "L2",
+      "zone": "z1",
+      "box": [
+        928,
+        204,
+        12,
+        14
+      ],
+      "readings": [],
+      "disposition": {
+        "kind": "dimension_arrow",
+        "label_id": "L2",
+        "box": [
+          928,
+          204,
+          12,
+          14
+        ],
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 9,
+        "source_ref": "r1",
+        "source_reading": {
+          "id": "r1",
+          "box": [
+            580,
+            170,
+            53,
+            44
+          ],
+          "text": "84",
+          "role": "size",
+          "kind": "linear",
+          "source": "model_vision"
+        },
+        "view_id": "V1",
+        "view_box": [
+          167,
+          172,
+          901,
+          605
+        ],
+        "tip_px": [
+          942,
+          211
+        ],
+        "base_px": [
+          931,
+          211
+        ],
+        "supports_px": [
+          [
+            269,
+            211
+          ],
+          [
+            942,
+            211
+          ]
+        ],
+        "extensions": [
+          "S29",
+          "S31"
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L3",
+      "zone": "z1",
+      "box": [
+        277,
+        206,
+        10,
+        11
+      ],
+      "readings": [],
+      "disposition": {
+        "kind": "dimension_arrow",
+        "label_id": "L3",
+        "box": [
+          277,
+          206,
+          10,
+          11
+        ],
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 9,
+        "source_ref": "r1",
+        "source_reading": {
+          "id": "r1",
+          "box": [
+            580,
+            170,
+            53,
+            44
+          ],
+          "text": "84",
+          "role": "size",
+          "kind": "linear",
+          "source": "model_vision"
+        },
+        "view_id": "V1",
+        "view_box": [
+          167,
+          172,
+          901,
+          605
+        ],
+        "tip_px": [
+          269,
+          211
+        ],
+        "base_px": [
+          281,
+          211
+        ],
+        "supports_px": [
+          [
+            269,
+            211
+          ],
+          [
+            942,
+            211
+          ]
+        ],
+        "extensions": [
+          "S29",
+          "S31"
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L4",
+      "zone": "z1",
+      "box": [
+        1008,
+        274,
+        9,
+        12
+      ],
+      "readings": [],
+      "disposition": {
+        "kind": "dimension_arrow",
+        "label_id": "L4",
+        "box": [
+          1008,
+          274,
+          9,
+          12
+        ],
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 9,
+        "source_ref": "r6",
+        "source_reading": {
+          "id": "r6",
+          "box": [
+            1017,
+            462,
+            54,
+            49
+          ],
+          "text": "54",
+          "role": "size",
+          "kind": "linear",
+          "source": "model_vision"
+        },
+        "view_id": "V1",
+        "view_box": [
+          167,
+          172,
+          901,
+          605
+        ],
+        "tip_px": [
+          1013,
+          272
+        ],
+        "base_px": [
+          1013,
+          281
+        ],
+        "supports_px": [
+          [
+            1013,
+            272
+          ],
+          [
+            1013,
+            703
+          ]
+        ],
+        "extensions": [
+          "S5",
+          "S1"
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L5",
+      "zone": "z1",
+      "box": [
+        548,
+        403,
+        146,
+        31
+      ],
+      "readings": [
+        {
+          "role": "size",
+          "source": "r5",
+          "box": [
+            548,
+            403,
+            146,
+            31
+          ],
+          "raw": "Ø13 THRU",
+          "origin": "read",
+          "mark": {
+            "kind": "diameter",
+            "value_mm": 13,
+            "quantity": 1,
+            "through": true
+          },
+          "through": true,
+          "status": "accepted_reading"
+        }
+      ],
+      "status": "accepted_reading"
+    },
+    {
+      "id": "L6",
+      "zone": "z3",
+      "box": [
+        1017,
+        462,
+        54,
+        49
+      ],
+      "readings": [
+        {
+          "role": "size",
+          "source": "r6",
+          "box": [
+            1017,
+            462,
+            54,
+            49
+          ],
+          "raw": "54",
+          "origin": "read",
+          "mark": {
+            "kind": "linear",
+            "value_mm": 54,
+            "quantity": 1
+          },
+          "status": "accepted_reading"
+        }
+      ],
+      "status": "accepted_reading"
+    },
+    {
+      "id": "L7",
+      "zone": "z1",
+      "box": [
+        179,
+        566,
+        14,
+        18
+      ],
+      "readings": [],
+      "disposition": {
+        "id": "d64c91cf-5914-41c1-9338-7eece424b03d",
+        "evidence_key": "09e4deda465f25912fcb2d4cc49e94f100dbeb4a1daf7767510773d754615a69",
+        "candidate_id": "r7",
+        "reading": "20",
+        "label_id": "L7",
+        "box": [
+          179,
+          566,
+          14,
+          18
+        ],
+        "source_ref": "reading-1e1f6989-ea7c-4817-9257-57682583f411",
+        "source_label_id": "L8",
+        "source_box": [
+          192,
+          612,
+          50,
+          43
+        ],
+        "tip_px": [
+          186,
+          565
+        ],
+        "base_px": [
+          186,
+          577
+        ],
+        "view_id": "V1",
+        "supports_px": [
+          [
+            186,
+            565
+          ],
+          [
+            186,
+            700
+          ]
+        ],
+        "extensions": [
+          "S58",
+          "S1"
+        ],
+        "crop": [
+          134,
+          520,
+          153,
+          225
+        ],
+        "drawing_id": "907c5989-99cb-4e62-85f8-bbc23a4fc9ca",
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "issued_revision": 11,
+        "decision": {
+          "choice": "graphics",
+          "operator_confirmed": true,
+          "revision": 12,
+          "source_ref": "reading-1e1f6989-ea7c-4817-9257-57682583f411"
+        }
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L8",
+      "zone": "z1",
+      "box": [
+        192,
+        612,
+        50,
+        43
+      ],
+      "readings": [
+        {
+          "role": "location",
+          "source": "reading-1e1f6989-ea7c-4817-9257-57682583f411",
+          "box": [
+            192,
+            612,
+            50,
+            43
+          ],
+          "raw": "17",
+          "origin": "read",
+          "mark": {
+            "kind": "linear",
+            "value_mm": 17,
+            "quantity": 1
+          },
+          "status": "accepted_reading"
+        }
+      ],
+      "status": "accepted_reading"
+    },
+    {
+      "id": "L9",
+      "zone": "z1",
+      "box": [
+        181,
+        688,
+        9,
+        9
+      ],
+      "readings": [],
+      "disposition": {
+        "kind": "dimension_arrow",
+        "label_id": "L9",
+        "box": [
+          181,
+          688,
+          9,
+          9
+        ],
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 9,
+        "source_ref": "reading-1e1f6989-ea7c-4817-9257-57682583f411",
+        "source_reading": {
+          "id": "reading-1e1f6989-ea7c-4817-9257-57682583f411",
+          "text": "17",
+          "kind": "linear",
+          "role": "location",
+          "box": [
+            192,
+            612,
+            50,
+            43
+          ],
+          "source": "reconciled_observation",
+          "supersedes": "r8"
+        },
+        "view_id": "V1",
+        "view_box": [
+          167,
+          172,
+          901,
+          605
+        ],
+        "tip_px": [
+          186,
+          700
+        ],
+        "base_px": [
+          186,
+          691
+        ],
+        "supports_px": [
+          [
+            186,
+            565
+          ],
+          [
+            186,
+            700
+          ]
+        ],
+        "extensions": [
+          "S58",
+          "S1"
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L10",
+      "zone": "z1",
+      "box": [
+        326,
+        719,
+        49,
+        42
+      ],
+      "readings": [
+        {
+          "role": "location",
+          "source": "r10",
+          "box": [
+            326,
+            719,
+            49,
+            42
+          ],
+          "raw": "20",
+          "origin": "read",
+          "mark": {
+            "kind": "linear",
+            "value_mm": 20,
+            "quantity": 1
+          },
+          "status": "accepted_reading"
+        }
+      ],
+      "status": "accepted_reading"
+    },
+    {
+      "id": "L11",
+      "zone": "z1",
+      "box": [
+        275,
+        752,
+        13,
+        13
+      ],
+      "readings": [],
+      "disposition": {
+        "kind": "dimension_arrow",
+        "label_id": "L11",
+        "box": [
+          275,
+          752,
+          13,
+          13
+        ],
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 9,
+        "source_ref": "r10",
+        "source_reading": {
+          "id": "r10",
+          "box": [
+            326,
+            719,
+            49,
+            42
+          ],
+          "text": "20",
+          "role": "location",
+          "kind": "linear",
+          "source": "model_vision"
+        },
+        "view_id": "V1",
+        "view_box": [
+          167,
+          172,
+          901,
+          605
+        ],
+        "tip_px": [
+          272,
+          759
+        ],
+        "base_px": [
+          281,
+          759
+        ],
+        "supports_px": [
+          [
+            272,
+            759
+          ],
+          [
+            429,
+            759
+          ]
+        ],
+        "extensions": [
+          "S29",
+          "S78"
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L12",
+      "zone": "z1",
+      "box": [
+        414,
+        752,
+        13,
+        13
+      ],
+      "readings": [],
+      "disposition": {
+        "kind": "dimension_arrow",
+        "label_id": "L12",
+        "box": [
+          414,
+          752,
+          13,
+          13
+        ],
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 9,
+        "source_ref": "r10",
+        "source_reading": {
+          "id": "r10",
+          "box": [
+            326,
+            719,
+            49,
+            42
+          ],
+          "text": "20",
+          "role": "location",
+          "kind": "linear",
+          "source": "model_vision"
+        },
+        "view_id": "V1",
+        "view_box": [
+          167,
+          172,
+          901,
+          605
+        ],
+        "tip_px": [
+          429,
+          759
+        ],
+        "base_px": [
+          419,
+          759
+        ],
+        "supports_px": [
+          [
+            272,
+            759
+          ],
+          [
+            429,
+            759
+          ]
+        ],
+        "extensions": [
+          "S29",
+          "S78"
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L13",
+      "zone": "z3",
+      "box": [
+        549,
+        791,
+        117,
+        26
+      ],
+      "readings": [],
+      "disposition": {
+        "label_id": "L13",
+        "box": [
+          549,
+          791,
+          117,
+          26
+        ],
+        "literal": "TOP VIEW",
+        "kind": "view_caption",
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 14,
+        "receipt": {
+          "before": [],
+          "text": "TOP VIEW",
+          "role": "note",
+          "revision": 13,
+          "kind": "note",
+          "label_id": "L13",
+          "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+          "box": [
+            549,
+            791,
+            117,
+            26
+          ],
+          "frame_revision": 13
+        },
+        "operator_confirmed": true,
+        "view_id": "V1",
+        "view_box": [
+          167,
+          172,
+          901,
+          605
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L14",
+      "zone": "z2",
+      "box": [
+        1008,
+        885,
+        11,
+        11
+      ],
+      "readings": [],
+      "disposition": {
+        "kind": "dimension_arrow",
+        "label_id": "L14",
+        "box": [
+          1008,
+          885,
+          11,
+          11
+        ],
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 9,
+        "source_ref": "r15",
+        "source_reading": {
+          "id": "r15",
+          "box": [
+            1019,
+            903,
+            50,
+            42
+          ],
+          "text": "11",
+          "role": "size",
+          "kind": "linear",
+          "source": "model_vision"
+        },
+        "view_id": "V2",
+        "view_box": [
+          260,
+          859,
+          805,
+          132
+        ],
+        "tip_px": [
+          1013,
+          882
+        ],
+        "base_px": [
+          1013,
+          891
+        ],
+        "supports_px": [
+          [
+            1013,
+            882
+          ],
+          [
+            1013,
+            969
+          ]
+        ],
+        "extensions": [
+          "S7",
+          "S10"
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L15",
+      "zone": "z3",
+      "box": [
+        1019,
+        903,
+        50,
+        42
+      ],
+      "readings": [
+        {
+          "role": "size",
+          "source": "r15",
+          "box": [
+            1019,
+            903,
+            50,
+            42
+          ],
+          "raw": "11",
+          "origin": "read",
+          "mark": {
+            "kind": "linear",
+            "value_mm": 11,
+            "quantity": 1
+          },
+          "status": "accepted_reading"
+        }
+      ],
+      "status": "accepted_reading"
+    },
+    {
+      "id": "L16",
+      "zone": "z2",
+      "box": [
+        1008,
+        955,
+        9,
+        10
+      ],
+      "readings": [],
+      "disposition": {
+        "kind": "dimension_arrow",
+        "label_id": "L16",
+        "box": [
+          1008,
+          955,
+          9,
+          10
+        ],
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 9,
+        "source_ref": "r15",
+        "source_reading": {
+          "id": "r15",
+          "box": [
+            1019,
+            903,
+            50,
+            42
+          ],
+          "text": "11",
+          "role": "size",
+          "kind": "linear",
+          "source": "model_vision"
+        },
+        "view_id": "V2",
+        "view_box": [
+          260,
+          859,
+          805,
+          132
+        ],
+        "tip_px": [
+          1013,
+          969
+        ],
+        "base_px": [
+          1013,
+          957
+        ],
+        "supports_px": [
+          [
+            1013,
+            882
+          ],
+          [
+            1013,
+            969
+          ]
+        ],
+        "extensions": [
+          "S7",
+          "S10"
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L17",
+      "zone": "z3",
+      "box": [
+        535,
+        987,
+        144,
+        26
+      ],
+      "readings": [],
+      "disposition": {
+        "label_id": "L17",
+        "box": [
+          535,
+          987,
+          144,
+          26
+        ],
+        "literal": "FRONT VIEW",
+        "kind": "view_caption",
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 17,
+        "receipt": {
+          "before": [],
+          "text": "FRONT VIEW",
+          "role": "note",
+          "revision": 16,
+          "kind": "note",
+          "label_id": "L17",
+          "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+          "box": [
+            535,
+            987,
+            144,
+            26
+          ],
+          "frame_revision": 16
+        },
+        "operator_confirmed": true,
+        "view_id": "V2",
+        "view_box": [
+          260,
+          859,
+          805,
+          132
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L18",
+      "zone": "z6",
+      "box": [
+        1385,
+        1060,
+        100,
+        33
+      ],
+      "readings": [],
+      "disposition": {
+        "label_id": "L18",
+        "box": [
+          1385,
+          1060,
+          100,
+          33
+        ],
+        "literal": "PLATE",
+        "kind": "sheet_title",
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 20,
+        "receipt": {
+          "before": [],
+          "text": "PLATE",
+          "role": "note",
+          "revision": 19,
+          "kind": "note",
+          "label_id": "L18",
+          "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+          "box": [
+            1385,
+            1060,
+            100,
+            33
+          ],
+          "frame_revision": 19
+        },
+        "operator_confirmed": true,
+        "cell_box": [
+          1251,
+          1041,
+          384,
+          74
+        ]
+      },
+      "status": "not_dimension"
+    },
+    {
+      "id": "L19",
+      "zone": "z5",
+      "box": [
+        98,
+        1064,
+        539,
+        27
+      ],
+      "readings": [],
+      "disposition": {
+        "label_id": "L19",
+        "box": [
+          98,
+          1064,
+          539,
+          27
+        ],
+        "literal": "ALL DIMENSIONS ARE IN MILLIMETERS",
+        "kind": "sheet_unit",
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+        "checked_revision": 23,
+        "receipt": {
+          "before": [],
+          "text": "ALL DIMENSIONS ARE IN MILLIMETERS",
+          "role": "note",
+          "revision": 22,
+          "kind": "note",
+          "label_id": "L19",
+          "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+          "box": [
+            98,
+            1064,
+            539,
+            27
+          ],
+          "frame_revision": 22
+        },
+        "operator_confirmed": true,
+        "unit": "mm",
+        "cell_box": [
+          46,
+          1041,
+          1205,
+          74
+        ]
+      },
+      "status": "not_dimension"
+    }
+  ],
+  "numeric_graphics": [
+    {
+      "id": "d64c91cf-5914-41c1-9338-7eece424b03d",
+      "evidence_key": "09e4deda465f25912fcb2d4cc49e94f100dbeb4a1daf7767510773d754615a69",
+      "candidate_id": "r7",
+      "reading": "20",
+      "label_id": "L7",
+      "box": [
+        179,
+        566,
+        14,
+        18
+      ],
+      "source_ref": "reading-1e1f6989-ea7c-4817-9257-57682583f411",
+      "source_label_id": "L8",
+      "source_box": [
+        192,
+        612,
+        50,
+        43
+      ],
+      "tip_px": [
+        186,
+        565
+      ],
+      "base_px": [
+        186,
+        577
+      ],
+      "view_id": "V1",
+      "supports_px": [
+        [
+          186,
+          565
+        ],
+        [
+          186,
+          700
+        ]
+      ],
+      "extensions": [
+        "S58",
+        "S1"
+      ],
+      "crop": [
+        134,
+        520,
+        153,
+        225
+      ],
+      "drawing_id": "907c5989-99cb-4e62-85f8-bbc23a4fc9ca",
+      "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3",
+      "issued_revision": 11,
+      "decision": {
+        "choice": "graphics",
+        "operator_confirmed": true,
+        "revision": 12,
+        "source_ref": "reading-1e1f6989-ea7c-4817-9257-57682583f411"
+      }
+    }
+  ],
+  "observed": [
+    {
+      "id": "circle1",
+      "zone": "z1",
+      "center": [
+        429,
+        566
+      ],
+      "radius": 51,
+      "box": [
+        378,
+        515,
+        103,
+        103
+      ],
+      "kind": "circle_candidate",
+      "status": "linked",
+      "feature_id": "f2"
+    }
+  ],
+  "coordinates": [
+    {
+      "parameter": "f2.cx_0",
+      "candidate_id": "r10",
+      "view_id": "V1",
+      "axis": "X",
+      "from": "min",
+      "supports": {
+        "overall": [
+          [
+            269,
+            211
+          ],
+          [
+            942,
+            211
+          ]
+        ],
+        "offset": [
+          [
+            272,
+            759
+          ],
+          [
+            429,
+            759
+          ]
+        ]
+      }
+    },
+    {
+      "parameter": "f2.cy_0",
+      "candidate_id": "reading-1e1f6989-ea7c-4817-9257-57682583f411",
+      "view_id": "V1",
+      "axis": "Y",
+      "from": "min",
+      "supports": {
+        "overall": [
+          [
+            1013,
+            272
+          ],
+          [
+            1013,
+            703
+          ]
+        ],
+        "offset": [
+          [
+            186,
+            565
+          ],
+          [
+            186,
+            700
+          ]
+        ]
+      }
+    }
+  ],
+  "projection": [
+    {
+      "kind": "stock_span",
+      "pair": {
+        "feature_id": "f1",
+        "axis": "X",
+        "first": {
+          "view_id": "V1",
+          "origin": [
+            269,
+            211
+          ],
+          "target": [
+            942,
+            211
+          ],
+          "direction": "x",
+          "px_per_mm": 8.011904761904763
+        },
+        "second": {
+          "view_id": "V2",
+          "origin": [
+            272,
+            882
+          ],
+          "target": [
+            941,
+            882
+          ],
+          "direction": "x",
+          "px_per_mm": 8
+        }
+      }
+    },
+    {
+      "kind": "hole_span",
+      "pair": {
+        "feature_id": "f2",
+        "axis": "X",
+        "first": {
+          "view_id": "V1",
+          "origin": [
+            378,
+            566
+          ],
+          "target": [
+            480,
+            566
+          ],
+          "direction": "x",
+          "px_per_mm": 8.011904761904763
+        },
+        "second": {
+          "view_id": "V2",
+          "origin": [
+            379,
+            925.5
+          ],
+          "target": [
+            483,
+            925.5
+          ],
+          "direction": "x",
+          "px_per_mm": 8
+        }
+      }
+    },
+    {
+      "kind": "hole_from_left_datum",
+      "pair": {
+        "feature_id": "f2",
+        "axis": "X",
+        "first": {
+          "view_id": "V1",
+          "origin": [
+            269,
+            566
+          ],
+          "target": [
+            429,
+            566
+          ],
+          "direction": "x",
+          "px_per_mm": 8.011904761904763
+        },
+        "second": {
+          "view_id": "V2",
+          "origin": [
+            272,
+            925.5
+          ],
+          "target": [
+            431,
+            925.5
+          ],
+          "direction": "x",
+          "px_per_mm": 8
+        }
+      }
+    }
+  ],
+  "leader": {
+    "segment_id": "S57",
+    "tip_px": [
+      463,
+      528
+    ],
+    "end_px": [
+      543,
+      442
+    ],
+    "source_box": [
+      548,
+      403,
+      146,
+      31
+    ]
+  },
+  "coverage_complete": true,
+  "zones": [
+    {
+      "id": "z1",
+      "box": [
+        103,
+        108,
+        1029,
+        733
+      ],
+      "kind": "view_or_table",
+      "view_id": "V1",
+      "raw_box": [
+        167,
+        172,
+        901,
+        605
+      ],
+      "labels": [
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12"
+      ],
+      "status": "read",
+      "reason": "Контрольный офлайн-осмотр",
+      "inspection": {
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3"
+      }
+    },
+    {
+      "id": "z2",
+      "box": [
+        196,
+        795,
+        933,
+        260
+      ],
+      "kind": "view_or_table",
+      "view_id": "V2",
+      "raw_box": [
+        260,
+        859,
+        805,
+        132
+      ],
+      "labels": [
+        "L14",
+        "L16"
+      ],
+      "status": "read",
+      "reason": "Контрольный офлайн-осмотр",
+      "inspection": {
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3"
+      }
+    },
+    {
+      "id": "z3",
+      "box": [
+        0,
+        0,
+        1152,
+        1152
+      ],
+      "kind": "fallback",
+      "labels": [
+        "L1",
+        "L6",
+        "L13",
+        "L15",
+        "L17"
+      ],
+      "status": "read",
+      "reason": "Контрольный офлайн-осмотр",
+      "inspection": {
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3"
+      }
+    },
+    {
+      "id": "z4",
+      "box": [
+        528,
+        0,
+        1152,
+        1152
+      ],
+      "kind": "fallback",
+      "labels": [],
+      "status": "read",
+      "reason": "Контрольный офлайн-осмотр",
+      "inspection": {
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3"
+      }
+    },
+    {
+      "id": "z5",
+      "box": [
+        0,
+        8,
+        1152,
+        1152
+      ],
+      "kind": "fallback",
+      "labels": [
+        "L19"
+      ],
+      "status": "read",
+      "reason": "Контрольный офлайн-осмотр",
+      "inspection": {
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3"
+      }
+    },
+    {
+      "id": "z6",
+      "box": [
+        528,
+        8,
+        1152,
+        1152
+      ],
+      "kind": "fallback",
+      "labels": [
+        "L18"
+      ],
+      "status": "read",
+      "reason": "Контрольный офлайн-осмотр",
+      "inspection": {
+        "source_sha256": "b8c98ada3c9ba686d0e98847f4cd89038a9779dbbec5204fbbab67d6a2b8e3a3"
+      }
+    }
+  ]
+}

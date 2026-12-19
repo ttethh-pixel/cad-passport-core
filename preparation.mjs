@@ -2,8 +2,9 @@ import {createHash} from 'node:crypto';
 import {checkRevision,checkSupportId} from './v1.mjs';
 import {contourIssues,evaluateFormula,provenanceIssues} from './geometry.mjs';
 import {normalizeSourceObservation} from './source-observations.mjs';
+import {coordinateCandidate,geometryCompleteness} from './coordinate-geometry.mjs';
 
-export const preparationVersion='1.0.0';
+export const preparationVersion='1.1.0';
 const identity=value=>typeof value==='string'&&value.trim().length>0;
 const unique=values=>Array.isArray(values)&&values.every(identity)&&new Set(values).size===values.length;
 const validBox=(box,sheet)=>Array.isArray(box)&&box.length===4&&box.every(Number.isFinite)&&
@@ -30,7 +31,7 @@ function validateCatalogue(evidence,proposal){
     !unique(evidence.groups.map(g=>g?.source))||!unique(evidence.contours.map(c=>c?.id)))return 'CATALOGUE_ID_AMBIGUOUS';
   if(!Array.isArray(proposal.parameters)||!unique(proposal.parameters.map(keyOf)))return 'PARAMETER_PROPOSAL_INVALID';
   if(!evidence.required_parameters.length||evidence.required_parameters.some(r=>
-    !/^[^.]+\.[^.]+$/u.test(r.parameter)||!['overall','group','formula','unresolved'].includes(r.proof)||!identity(r.field)))return 'PARAMETER_REQUIREMENT_INVALID';
+    !/^[^.]+\.[^.]+$/u.test(r.parameter)||!['overall','coordinate','group','formula','unresolved'].includes(r.proof)||!identity(r.field)))return 'PARAMETER_REQUIREMENT_INVALID';
   const viewIds=new Set(evidence.views.map(v=>v.id));
   if(evidence.views.some(v=>typeof v.reviewed!=='boolean'||!Array.isArray(v.box)||!validBox(v.box,sheet)))return 'VIEW_CATALOGUE_INVALID';
   if(evidence.readings.some(r=>r.sheet_id!==sheet.id||r.scope&&!checkRevision(evidence.scope,r.scope).ok||!validBox(r.box,sheet)||
@@ -73,13 +74,14 @@ function resolveGroups(evidence,readings,issues){
   for(const group of evidence.groups){
     const groupRequirements=evidence.required_parameters.filter(r=>r.proof==='group'&&r.source_ref===group.source&&
       group.feature_ids.includes(r.parameter.split('.')[0]));
-    if(group.feature_ids.length!==1||!['nominal','count'].every(field=>groupRequirements.some(r=>r.field===field))){
+    if(group.feature_ids.length!==1||!['nominal',...(group.count===1&&evidence.geometry_review?[]:['count'])].every(field=>groupRequirements.some(r=>r.field===field))){
       issues.push({code:'CONTOUR_PARAMETER_CATALOGUE_REQUIRED',source:group.source});
       continue;
     }
     const row=readings.get(group.source);
     const count=fieldOf(row,'count');
-    if(row?.status!=='read'||row.kind!=='diameter'||!group.view_ids.includes(row.view_id)||count?.value!==group.count||count.unit!=='pcs'){
+    const implicitSingle=Boolean(evidence.geometry_review)&&group.count===1&&row?.status==='read'&&row.kind==='diameter'&&!count;
+    if(row?.status!=='read'||row.kind!=='diameter'||!group.view_ids.includes(row.view_id)||(!implicitSingle&&(count?.value!==group.count||count.unit!=='pcs'))){
       issues.push({code:'CONTOUR_COUNT_SOURCE_UNPROVED',source:group.source});
       continue;
     }
@@ -95,6 +97,7 @@ function resolveGroups(evidence,readings,issues){
   }
   for(const contour of evidence.contours){
     if(contour.status==='excluded'&&identity(contour.exclusion_proof))continue;
+    if(evidence.geometry_review&&contour.kind==='profile'&&contour.status==='observed')continue;
     // Non-circular observations remain visible for the next geometry profile.
     if(contour.kind!=='circle'||contour.status!=='observed'||
        !evidence.groups.some(g=>g.feature_ids.includes(contour.feature_id)&&g.view_ids.includes(contour.view_id)))
@@ -125,7 +128,8 @@ export function preparePassport(evidence,proposal,operatorSelections=[]){
     issues.push({code:'PARAMETER_PROPOSAL_INVALID',parameter:p.parameter});
 
   const pending=[];
-  for(const req of evidence.required_parameters){
+  const ordered=[...evidence.required_parameters].sort((a,b)=>Number(a.proof==='coordinate')-Number(b.proof==='coordinate'));
+  for(const req of ordered){
     const [feature,name]=req.parameter.split('.');
     if(!features.has(feature))features.set(feature,{id:feature,required:[],view_ids:[],parameters:{}});
     const item=features.get(feature);
@@ -137,13 +141,16 @@ export function preparePassport(evidence,proposal,operatorSelections=[]){
     const proposalRow=selected.get(req.parameter);
     const considered=evidence.support_options.filter(s=>{
       const row=readings.get(s.ref);
-      return req.proof==='overall'&&req.field==='nominal'&&row?.status==='read'&&row.kind==='linear'&&
+      return (req.proof==='overall'&&s.kind!=='coordinate'||req.proof==='coordinate'&&s.kind==='coordinate')&&req.field==='nominal'&&row?.status==='read'&&row.kind==='linear'&&
         row.view_id===req.view_id&&s.view_id===req.view_id&&s.axis===req.axis&&
         reviewedView(evidence.views,req.view_id)&&(!req.source_ref||req.source_ref===s.ref)&&
         fieldOf(row,req.field)?.unit==='mm';
     }).map(s=>{
-      const check=checkSupportId(evidence.support_options,{support_id:s.id,ref:s.ref,view:s.view_id,axis:s.axis},{overallPair:true});
-      return {...candidateFor(readings.get(s.ref),s,req.field),selectable:check.ok,...(!check.ok&&{reason:check.reason})};
+      const coordinateOptions=evidence.support_options.filter(o=>o.kind==='coordinate'&&o.ref===s.ref&&o.view_id===s.view_id&&o.axis===s.axis&&o.status==='candidate');
+      const check=req.proof==='coordinate'?(coordinateOptions.length===1?coordinateCandidate(evidence,req,s,readings.get(s.ref),parameters):
+        {ok:false,reason:'COORDINATE_SUPPORT_AMBIGUOUS'}):
+        checkSupportId(evidence.support_options,{support_id:s.id,ref:s.ref,view:s.view_id,axis:s.axis},{overallPair:true});
+      return {...candidateFor(readings.get(s.ref),s,req.field),selectable:check.ok,...(check.ok&&req.proof==='coordinate'&&{coordinate:check}),...(!check.ok&&{reason:check.reason})};
     }).sort((a,b)=>a.ref.localeCompare(b.ref)||a.support_id.localeCompare(b.support_id));
     const eligible=considered.filter(c=>c.selectable);
     const supportQuestion=question(evidence.scope,req,'SUPPORT_NOT_PROVED',considered);
@@ -160,7 +167,7 @@ export function preparePassport(evidence,proposal,operatorSelections=[]){
       continue;
     }
     const group=req.proof==='group'&&evidence.groups.find(g=>g.source===req.source_ref&&g.feature_ids.includes(feature)&&g.view_ids.includes(req.view_id));
-    if(group&&group.feature_ids.length===1&&groupProof.has(group.source)&&['nominal','count'].includes(req.field)&&
+    if(group&&group.feature_ids.length===1&&groupProof.has(group.source)&&fieldOf(readings.get(group.source),req.field)&&['nominal','count','through','depth'].includes(req.field)&&
        (!proposalRow||proposalRow.ref===group.source&&!Object.hasOwn(proposalRow,'value'))){
       put({...readingParameter(readings.get(group.source),req.field),binding:{kind:'contour_group',source:group.source,
         feature_id:feature,view_ids:group.view_ids,contour_ids:evidence.contours.filter(c=>c.kind==='circle'&&c.status==='observed'&&
@@ -168,7 +175,7 @@ export function preparePassport(evidence,proposal,operatorSelections=[]){
       continue;
     }
     const row=readings.get(req.source_ref);
-    const reason=req.proof==='overall'?'SUPPORT_NOT_PROVED':req.proof==='group'?'CONTOUR_LINK_UNPROVED':'PARAMETER_BINDING_REQUIRED';
+    const reason=['overall','coordinate'].includes(req.proof)?'SUPPORT_NOT_PROVED':req.proof==='group'?'CONTOUR_LINK_UNPROVED':'PARAMETER_BINDING_REQUIRED';
     const candidates=considered.length?considered:row?[{ref:row.id,field:req.field,view_id:row.view_id,box:row.box}]:[];
     questions.push(question(evidence.scope,req,reason,candidates));
     put({value:null,status:'ambiguous',...(row&&{source_ref:sourceField(row.id,req.field),source_box:row.box})});
@@ -204,10 +211,41 @@ export function preparePassport(evidence,proposal,operatorSelections=[]){
   }
   // Existing core verifies arithmetic, sources and cycles for proved parameters.
   issues.push(...provenanceIssues(body));
+  if(evidence.geometry_review){
+    const geometryIssues=geometryCompleteness(evidence,parameters);
+    issues.push(...geometryIssues);
+    for(const error of geometryIssues){
+      const contour=evidence.contours.find(c=>c.id===error.id);
+      const feature=Array.isArray(evidence.geometry_review.features)?evidence.geometry_review.features.find(f=>f?.id===error.feature_id):null;
+      const diameter=parameters.get(feature?.diameter_parameter);
+      const row=readings.get(diameter?.source_ref);
+      if(['HOLE_EXTENT_UNPROVED','GEOMETRY_DIAMETER_LEADER_UNPROVED','GEOMETRY_LOCATION_INCOMPLETE','GEOMETRY_CONTOUR_UNPROVED'].includes(error.code)){
+        const parameter=error.parameter??(error.code==='HOLE_EXTENT_UNPROVED'?feature?.through_parameter:feature?.diameter_parameter)??null;
+        questions.push(question(evidence.scope,{parameter,view_id:contour?.view_id??row?.view_id,
+          ref:contour?.id??row?.id,box:contour?.box??row?.box},error.code,[]));
+      }
+    }
+    body.passport.gaps=questions.map(q=>({parameter:q.parameter,reason:q.reason}));
+    body.passport.geometry_review=structuredClone(evidence.geometry_review);
+    body.passport.source_scope=structuredClone(evidence.scope);
+    if(Array.isArray(evidence.geometry_review.features))for(const feature of body.features){
+      const geometry=evidence.geometry_review.features.find(f=>f?.id===feature.id);
+      if(geometry)feature.geometry=structuredClone(geometry);
+    }
+  }
   const ready=!issues.length&&!questions.length;
   return {...base,state:ready?'ready_for_passport':questions.length?'needs_clarification':'blocked',
     ready_for_passport:ready,body,readings:[...readings.values()],observed_contours:structuredClone(evidence.contours),
     issues,questions,operatorSelections:structuredClone(operatorSelections)};
+}
+
+// Strict admission for new product integration. The historical draft API stays
+// compatible, but cannot be mistaken for the full engineering admission.
+export function prepareCompletePassport(evidence,proposal,operatorSelections=[]){
+  const result=preparePassport(evidence,proposal,operatorSelections);
+  if(!evidence?.geometry_review)return {...result,ready_for_passport:false,passport_admitted:false,state:'blocked',
+    issues:[...result.issues,{code:'GEOMETRY_REVIEW_REQUIRED'}]};
+  return {...result,passport_admitted:result.ready_for_passport};
 }
 
 export function applyPreparationAnswer(evidence,proposal,previous,answer){
@@ -232,4 +270,11 @@ export function applyPreparationAnswer(evidence,proposal,previous,answer){
     ref:selected.ref,support_id:selected.support_id,operator_confirmed:true}];
   const result=preparePassport(evidence,next,operatorSelections);
   return {ok:true,proposal:next,result,decision:'select'};
+}
+
+// The same authenticated support answer mechanism is used by both products.
+export function applyCompletePreparationAnswer(evidence,proposal,previous,answer){
+  const response=applyPreparationAnswer(evidence,proposal,previous,answer);
+  if(!response.ok)return response;
+  return {...response,result:prepareCompletePassport(evidence,response.proposal,response.result.operatorSelections)};
 }

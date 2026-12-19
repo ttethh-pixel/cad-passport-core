@@ -17,4 +17,4 @@ export {
 export {typedContourIssues} from './typed-contours.js';
 export {parseMark,readTypedObservation,normalizeReading,observationFor,observationVersion} from './observations.mjs';
 export {normalizeSourceObservation} from './source-observations.mjs';
-export {preparePassport,applyPreparationAnswer,preparationVersion} from './preparation.mjs';
+export {preparePassport,prepareCompletePassport,applyCompletePreparationAnswer,applyPreparationAnswer,preparationVersion} from './preparation.mjs';
