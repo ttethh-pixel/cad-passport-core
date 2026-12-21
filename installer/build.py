@@ -50,7 +50,7 @@ def build(node, output, test_version=None):
     exe = output / name
     compiler = Path(os.environ['SystemRoot']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     subprocess.run([str(compiler), '/nologo', '/target:exe', '/platform:x64', '/codepage:65001',
-                    '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll', '/reference:System.Windows.Forms.dll',
+                    '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll', '/reference:System.Windows.Forms.dll', '/reference:System.Web.Extensions.dll',
                     '/out:' + str(exe.resolve()), '/resource:' + str(archive.resolve()) + ',CadPassportCore.zip',
                     str(HERE / 'Setup.cs')], check=True)
     checksum = sha(exe.read_bytes())
